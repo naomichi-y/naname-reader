@@ -23,7 +23,7 @@ The same content in Japanese is in [../ja/](../ja/README.md). Always update both
 ```
 Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.db)
                                          ├─ Feeds and original articles of each site
-                                         ├─ LLM (a model on Amazon Bedrock, or Claude on the Anthropic API. Summarization, and translation by an LLM)
+                                         ├─ LLM (a model on Amazon Bedrock, Claude on the Anthropic API, or a model on the OpenAI API. Summarization, and translation by an LLM)
                                          └─ Translation engines (Google Cloud Translation, DeepL. Only when chosen)
 ```
 
@@ -44,9 +44,9 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/opml.js` | Reading and writing OPML |
 | `app/server/translate.js` | Choosing the translation engine, splitting the body text, recording and aggregating usage |
 | `app/server/translate-llm.js`, `translate-google.js`, `translate-deepl.js` | The call for each translation engine |
-| `app/server/llm-client.js` | The client for the LLM (Amazon Bedrock, the Anthropic API). Shared by summarization and translation by an LLM. Bedrock is called in the form of the Messages API or with the Converse API, depending on the model. The list of models is also fetched here, from Bedrock and the Anthropic API |
+| `app/server/llm-client.js` | The client for the LLM (Amazon Bedrock, the Anthropic API, the OpenAI API). Shared by summarization and translation by an LLM. Bedrock is called in the form of the Messages API or with the Converse API, depending on the model. The list of models is also fetched here, from Bedrock and the Anthropic API |
 | `app/server/connection-test.js` | "Test" in the settings (checks the LLM model and the translation engine by actually calling them once) |
-| `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the period for keeping read articles) |
+| `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the period for keeping read articles) |
 | `app/server/i18n.js`, `app/server/locales/` | Text the server returns, by message ID, one table per language (`en.js`, `ja.js`) |
 | `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
 | `app/server/summarize.js` | Summarization by an LLM and recording usage |
@@ -107,18 +107,18 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `cleanup.test.js` | The conditions for deleting old articles and usage records, and that deleted articles are not taken in again | [operations.md](operations.md) |
 | `opml.test.js` | Reading OPML, and writing it (the order, escaping, that the written file can be read back) | [feeds.md](feeds.md) |
 | `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, recording usage and the estimated cost | [translation.md](translation.md) |
-| `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock and Anthropic models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API, the handling of a refusal, recording usage | [summary.md](summary.md) |
+| `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock, Anthropic, and OpenAI models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API and the OpenAI API, the handling of a refusal, recording usage | [summary.md](summary.md) |
 | `connection-test.test.js` | The results and failure reasons that "Test" in the settings returns, recording to usage | [summary.md](summary.md), [translation.md](translation.md) |
 | `pricing.test.js` | The rules for taking unit prices from the price list, the defaults when they cannot be taken | [analytics.md](analytics.md) |
 | `i18n.test.js` | Message IDs missing from or unused in the language tables, and tables that do not match each other, the display language setting | [display-language.md](display-language.md) |
 | `auth-password.test.js` | Login (the handling when not logged in, the setup code, registration, verification of the cookie, the return destination, protection against brute force, changing the ID and the password, the profile icon, deleting the account, missing configuration) | [operations.md](operations.md) |
-| `passkey.test.js` | Passkeys (registration and verification, login, rejecting a reused response, required user verification, the limit, deletion). Instead of a device, the test creates a key and signs with it | [operations.md](operations.md) |
+| `passkey.test.js` | Passkeys (registration and verification, login, rejecting a reused response, required user verification, the limit, renaming, deletion). Instead of a device, the test creates a key and signs with it | [operations.md](operations.md) |
 | `net.test.js` | Fetching external URLs (rejecting internal networks, redirects, limits) | [operations.md](operations.md) |
 | `sanitize.test.js` | Sanitizing the HTML taken in | [operations.md](operations.md) |
 
 - They run on the standard test runner of Node.js. No additional packages are used.
 - They create the database in a temporary directory. They do not touch the live data.
-- All communication to the outside (each site, Amazon Bedrock, Anthropic, Google, DeepL) is replaced, and nothing goes out to the network.
+- All communication to the outside (each site, Amazon Bedrock, Anthropic, OpenAI, Google, DeepL) is replaced, and nothing goes out to the network.
 - The API tests check by actually starting the server. They wait for the automatic fetch right after startup, so the whole run takes about 10 seconds.
 - They cover only the server-side processing and the URL mapping. The operation of the UI is checked by the E2E tests below.
 - The test names are the sentences of the specification as they are. When you change the specification, fix the corresponding tests as well.
@@ -137,7 +137,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview | "Sidebar" in this document |
-| `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
+| `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, renaming, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
 | `fixtures.js` | Shared preparation (the test server, the data, a logged-in page) | — |
 
 | Item | Rule |

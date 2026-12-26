@@ -23,7 +23,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 ```
 ブラウザ ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.db)
                                        ├─ 各サイトのフィード・元記事
-                                       ├─ LLM（Amazon Bedrock のモデルか、Anthropic の API の Claude。要約と、LLM での翻訳）
+                                       ├─ LLM（Amazon Bedrock のモデル、Anthropic の API の Claude、OpenAI の API のモデルのどれか。要約と、LLM での翻訳）
                                        └─ 翻訳エンジン（Google Cloud Translation、DeepL。選んだときだけ）
 ```
 
@@ -44,9 +44,9 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `app/server/opml.js` | OPML の読み取りと書き出し |
 | `app/server/translate.js` | 翻訳エンジンの選択、本文の分割、使用量の記録と集計 |
 | `app/server/translate-llm.js`、`translate-google.js`、`translate-deepl.js` | 翻訳エンジンごとの呼び出し |
-| `app/server/llm-client.js` | LLM（Amazon Bedrock、Anthropic の API）のクライアント。要約と、LLM での翻訳で共有。Bedrock は、モデルに合わせて Messages API の形か Converse API で呼ぶ。モデルの一覧も、ここで Bedrock と Anthropic の API から取る |
+| `app/server/llm-client.js` | LLM（Amazon Bedrock、Anthropic の API、OpenAI の API）のクライアント。要約と、LLM での翻訳で共有。Bedrock は、モデルに合わせて Messages API の形か Converse API で呼ぶ。モデルの一覧も、ここで Bedrock と Anthropic の API から取る |
 | `app/server/connection-test.js` | 設定の「テスト」（LLM のモデルと翻訳エンジンを、実際に 1 回呼んで確かめる） |
-| `app/server/settings.js` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、既読の記事を残す期間） |
+| `app/server/settings.js` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、既読の記事を残す期間） |
 | `app/server/i18n.js`、`app/server/locales/` | サーバーが返す文。メッセージ ID ごとに、言語ごとの表（`en.js`、`ja.js`）で持つ |
 | `app/server/pricing.js` | 概算額の単価（AWS の料金表から取る。Google Cloud Translation と DeepL は固定の値） |
 | `app/server/summarize.js` | LLM での要約と使用量の記録 |
@@ -107,18 +107,18 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `cleanup.test.js` | 古い記事と使用量の記録を消す条件、消した記事を取り込み直さないこと | [operations.md](operations.md) |
 | `opml.test.js` | OPML の読み取りと書き出し（並び順、エスケープ、書き出したファイルを読み戻せること） | [feeds.md](feeds.md) |
 | `translate.test.js` | 翻訳エンジンの選び方とエンジンごとの送り方、訳す先の言語、元の言語の自動判定、分割して送る決まり、使用量の記録と概算額 | [translation.md](translation.md) |
-| `summarize.test.js` | LLM のモデルと提供元の選び方、Bedrock と Anthropic のモデルの一覧の取得、Bedrock（Messages API の形、Converse API）と Anthropic の API に送る内容、断られたときの扱い、使用量の記録 | [summary.md](summary.md) |
+| `summarize.test.js` | LLM のモデルと提供元の選び方、Bedrock、Anthropic、OpenAI のモデルの一覧の取得、Bedrock（Messages API の形、Converse API）と Anthropic の API、OpenAI の API に送る内容、断られたときの扱い、使用量の記録 | [summary.md](summary.md) |
 | `connection-test.test.js` | 設定の「テスト」が返す結果と失敗の理由、使用量への記録 | [summary.md](summary.md)、[translation.md](translation.md) |
 | `pricing.test.js` | 料金表から単価を取る決まり、取れないときの既定値 | [analytics.md](analytics.md) |
 | `i18n.test.js` | 言語の表にない ID、使われていない ID、表どうしの食い違い、表示言語の設定 | [display-language.md](display-language.md) |
 | `auth-password.test.js` | ログイン（未ログインの扱い、セットアップのコード、登録、Cookie の検証、戻り先、総当たりへの対策、ID とパスワードの変更、プロフィールアイコン、アカウントの消去、設定不足） | [operations.md](operations.md) |
-| `passkey.test.js` | パスキー（登録と検証、ログイン、応答の使い回しの拒否、本人確認の必須、上限、削除）。端末の代わりに、テストの中で鍵を作って署名する | [operations.md](operations.md) |
+| `passkey.test.js` | パスキー（登録と検証、ログイン、応答の使い回しの拒否、本人確認の必須、上限、名前の変更、削除）。端末の代わりに、テストの中で鍵を作って署名する | [operations.md](operations.md) |
 | `net.test.js` | 外部 URL の取得（内部ネットワークの拒否、リダイレクト、上限） | [operations.md](operations.md) |
 | `sanitize.test.js` | 取り込んだ HTML の無害化 | [operations.md](operations.md) |
 
 - Node.js 標準のテストランナーで動きます。追加のパッケージは使いません。
 - 一時ディレクトリにデータベースを作ります。稼働中のデータには触れません。
-- 外部への通信（各サイト、Amazon Bedrock、Anthropic、Google、DeepL）はすべて差し替えてあり、ネットワークには出ません。
+- 外部への通信（各サイト、Amazon Bedrock、Anthropic、OpenAI、Google、DeepL）はすべて差し替えてあり、ネットワークには出ません。
 - API のテストは、サーバーを実際に起動して確かめます。起動直後の自動取得を待つので、全体で 10 秒ほどかかります。
 - サーバー側の処理と、URL の対応だけを対象にしています。画面の操作は、次の E2E テストで確かめます。
 - テスト名は、仕様の文をそのまま書いています。仕様を変えたら、対応するテストも直してください。
@@ -137,7 +137,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `display-language.spec.js` | 表示言語を変えると画面の文言が切り替わること | [display-language.md](display-language.md) |
 | `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
 | `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え | この文書の「サイドバー」 |
-| `auth-password.spec.js` | セットアップ、ログイン、ログアウト、ID とパスワードの変更（アカウントのない状態でサーバーを起動し、ログに出たコードで登録する）。パスキーの登録、ログイン、削除（ブラウザに仮想の認証器を付け、`localhost` で開く） | [operations.md](operations.md) |
+| `auth-password.spec.js` | セットアップ、ログイン、ログアウト、ID とパスワードの変更（アカウントのない状態でサーバーを起動し、ログに出たコードで登録する）。パスキーの登録、ログイン、名前の変更、削除（ブラウザに仮想の認証器を付け、`localhost` で開く） | [operations.md](operations.md) |
 | `fixtures.js` | 共通の準備（テスト用のサーバー、データ、ログイン済みのページ） | — |
 
 | 項目 | 決まり |

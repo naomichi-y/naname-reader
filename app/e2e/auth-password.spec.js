@@ -190,8 +190,20 @@ test.describe('passkeys', () => {
     await expect(accountButton(page)).toContainText('reader');
     await expect(page.locator('.passkey-list li')).toContainText('Last used');
 
+    await page.getByRole('button', { name: 'Rename the passkey "Work PC"' }).click();
+    await page.getByLabel('New name for "Work PC"').fill('Abandoned');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.passkey-list li')).toContainText('Work PC');
+    await page.getByRole('button', { name: 'Rename the passkey "Work PC"' }).click();
+    await page.getByLabel('New name for "Work PC"').fill('Home laptop');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Passkey renamed.')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toContainText('Home laptop');
+    await page.reload();
+    await expect(page.locator('.passkey-list li')).toContainText('Home laptop');
+
     page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Delete the passkey "Work PC"' }).click();
+    await page.getByRole('button', { name: 'Delete the passkey "Home laptop"' }).click();
     await expect(page.getByText('Passkey deleted.')).toBeVisible();
     await expect(page.locator('.passkey-list li')).toHaveCount(0);
     await accountButton(page).click();

@@ -61,6 +61,6 @@ test('the choices in the General tab are listed in name order, with "Do not use"
   await expect(page.getByLabel('Translation engine')).toBeVisible();
   expect(await options('Display language')).toEqual(['English', '日本語']);
   expect(await options('Translation language')).toEqual(['English', 'Japanese']);
-  expect(await options('Provider')).toEqual(['Do not use', 'Amazon Bedrock', 'Anthropic (API key required)']);
+  expect(await options('Provider')).toEqual(['Do not use', 'Amazon Bedrock', 'Anthropic (API key required)', 'OpenAI (API key required)']);
   expect(await options('Translation engine')).toEqual(['Do not use', 'DeepL (no API key set)', 'Google Cloud Translation (no API key set)', 'LLM']);
 });

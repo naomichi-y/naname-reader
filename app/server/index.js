@@ -18,12 +18,12 @@ import {
   languageName, languageId, sameLanguage, savedIn,
   THEMES, getTheme, setTheme,
   ARTICLE_RETENTION_CHOICES, getArticleRetentionDays, setArticleRetentionDays,
-  HOME_DAYS_CHOICES, getHomeDays, setHomeDays,
+  HOME_DAYS_CHOICES, getHomeDays, setHomeDays, UNCATEGORIZED, getHomeHiddenCategories, setHomeHiddenCategories,
 } from './settings.js';
 import { t } from './i18n.js';
 import { refreshPrices, PRICE_REFRESH_MS } from './pricing.js';
 import { toText } from './sanitize.js';
-import { refreshAnthropicModels, refreshBedrockModels, providerModelsError } from './llm-client.js';
+import { refreshAnthropicModels, refreshOpenAiModels, refreshBedrockModels, providerModelsError } from './llm-client.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS } from './summarize.js';
 import { installAuth } from './auth.js';
 import { runCleanup, CLEANUP_INTERVAL_MS } from './cleanup.js';
@@ -119,6 +119,8 @@ api.delete('/categories/:id', (c) => {
   try {
     const { changes } = db.prepare('UPDATE feeds SET category_id = NULL WHERE category_id = ?').run(category.id);
     db.prepare('DELETE FROM categories WHERE id = ?').run(category.id);
+    // Category IDs are reused, so a new category would otherwise start hidden from Home
+    setHomeHiddenCategories(getHomeHiddenCategories().filter((id) => id !== category.id));
     db.exec('COMMIT');
     return c.json({ ok: true, moved: changes });
   } catch (err) {
@@ -290,10 +292,11 @@ api.get('/home', (c) => {
       SELECT ${ARTICLE_TILE_COLUMNS}
       FROM articles a JOIN feeds f ON f.id = a.feed_id
       WHERE a.published_at >= ?
+        AND COALESCE(f.category_id, '${UNCATEGORIZED}') NOT IN (SELECT value FROM json_each(?))
       ORDER BY a.published_at DESC, a.id DESC
       LIMIT ${HOME_MAX_ARTICLES}
     `)
-    .all(since(days));
+    .all(since(days), JSON.stringify(getHomeHiddenCategories()));
   return c.json({ days: { articles: days }, articles });
 });
 
@@ -541,6 +544,16 @@ api.get('/translate/usage', (c) => c.json(translateUsage()));
 
 api.get('/summary/usage', (c) => c.json(summaryUsage()));
 
+const homeCategories = () => {
+  const hidden = getHomeHiddenCategories();
+  const categories = db.prepare('SELECT id, name FROM categories ORDER BY position IS NULL, position, name COLLATE NOCASE').all();
+  if (hidden.includes(UNCATEGORIZED) || db.prepare('SELECT 1 FROM feeds WHERE category_id IS NULL').get()) categories.push({ id: UNCATEGORIZED, name: null });
+  return categories.map(({ id, name }) => ({ id, name, shown: !hidden.includes(id) }));
+};
+
+const isHomeCategoryList = (ids) =>
+  Array.isArray(ids) && ids.every((id) => id === UNCATEGORIZED || (Number.isInteger(id) && db.prepare('SELECT 1 FROM categories WHERE id = ?').get(id)));
+
 const settings = () => ({
   display_language: getDisplayLanguage(),
   display_languages: DISPLAY_LANGUAGES,
@@ -550,6 +563,7 @@ const settings = () => ({
   article_retention_choices: ARTICLE_RETENTION_CHOICES,
   home_days: getHomeDays(),
   home_days_choices: HOME_DAYS_CHOICES,
+  home_categories: homeCategories(),
   language: getLanguage(),
   languages: LANGUAGES.map((l) => ({ ...l, name: t(languageId(l.code)) })),
   translate_engine: getTranslateEngine(),
@@ -597,7 +611,7 @@ api.post('/settings/test', async (c) => {
 api.put('/settings', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const has = (key) => body[key] !== undefined;
-  if (!['display_language', 'theme', 'language', 'translate_engine', 'llm_model', 'article_retention_days', 'home_days'].some(has)) throw new HttpError(400, t('api.settings.nothing_to_change'));
+  if (!['display_language', 'theme', 'language', 'translate_engine', 'llm_model', 'article_retention_days', 'home_days', 'home_hidden_categories'].some(has)) throw new HttpError(400, t('api.settings.nothing_to_change'));
   // If any value is not selectable, refuse without changing anything
   if (has('language') && !LANGUAGES.some((l) => l.code === body.language)) throw new HttpError(400, t('api.settings.language_invalid'));
   if (has('display_language') && !DISPLAY_LANGUAGES.some((l) => l.code === body.display_language)) {
@@ -606,12 +620,14 @@ api.put('/settings', async (c) => {
   if (has('theme') && !THEMES.includes(body.theme)) throw new HttpError(400, t('api.settings.theme_invalid'));
   if (has('article_retention_days') && !ARTICLE_RETENTION_CHOICES.includes(body.article_retention_days)) throw new HttpError(400, t('api.settings.retention_invalid'));
   if (has('home_days') && !HOME_DAYS_CHOICES.includes(body.home_days)) throw new HttpError(400, t('api.settings.home_days_invalid'));
+  if (has('home_hidden_categories') && !isHomeCategoryList(body.home_hidden_categories)) throw new HttpError(400, t('api.settings.home_categories_invalid'));
   if (has('llm_model') && !isLlmModelAvailable(body.llm_model)) throw new HttpError(400, t('api.settings.model_invalid'));
   if (has('translate_engine') && !isEngineAvailable(body.translate_engine, has('llm_model') ? body.llm_model : getLlmModel())) throw new HttpError(400, t('api.settings.engine_invalid'));
   if (has('display_language')) setDisplayLanguage(body.display_language);
   if (has('theme')) setTheme(body.theme);
   if (has('article_retention_days')) setArticleRetentionDays(body.article_retention_days);
   if (has('home_days')) setHomeDays(body.home_days);
+  if (has('home_hidden_categories')) setHomeHiddenCategories(body.home_hidden_categories);
   if (has('language')) setLanguage(body.language);
   const usedBedrock = usesBedrock();
   if (has('llm_model')) setLlmModel(body.llm_model);
@@ -653,5 +669,7 @@ refreshBedrock();
 setInterval(refreshBedrock, PRICE_REFRESH_MS);
 refreshAnthropicModels();
 setInterval(refreshAnthropicModels, PRICE_REFRESH_MS);
+refreshOpenAiModels();
+setInterval(refreshOpenAiModels, PRICE_REFRESH_MS);
 setInterval(() => isRefreshing() || refreshAll(), REFRESH_INTERVAL_MS);
 

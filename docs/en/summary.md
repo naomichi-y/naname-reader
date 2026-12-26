@@ -1,6 +1,6 @@
 # Article summaries
 
-Naname Reader summarizes an article with an LLM (a model on Amazon Bedrock, or Claude on the Anthropic API) in the translation language ([translation.md](translation.md); Japanese at first).
+Naname Reader summarizes an article with an LLM (a model on Amazon Bedrock, Claude on the Anthropic API, or a model on the OpenAI API) in the translation language ([translation.md](translation.md); Japanese at first).
 
 ## Usage
 
@@ -41,7 +41,7 @@ The model used for summaries is chosen under "LLM model" on the "General" tab of
 
 | Item | Specification |
 |---|---|
-| Selectable models | The table below (`LLM_MODELS` in `settings.js`; the lists fetched from Bedrock and from Anthropic, combined). On the screen, choosing a provider in the "Provider" field ("Do not use" first, then the providers in name order) lists its models in the "Model" field. Anthropic without an API key is shown as "Anthropic (API key required)" and cannot be chosen |
+| Selectable models | The table below (`LLM_MODELS` in `settings.js`; the lists fetched from Bedrock, from Anthropic, and from OpenAI, combined). On the screen, choosing a provider in the "Provider" field ("Do not use" first, then the providers in name order) lists its models in the "Model" field. A provider without its API key is shown as "Anthropic (API key required)" or "OpenAI (API key required)" and cannot be chosen |
 | Vendor | Amazon Bedrock models are grouped by vendor inside the model field (Anthropic, Amazon, OpenAI, and so on). The vendor is read from the second part of the ID (`global.openai.…` → OpenAI; `VENDOR_NAMES` in `settings.js`) |
 | Initial value of the provider field | The provider of the currently selected model, or "Do not use" when none is chosen. Switching the provider alone does not save; saving happens when a model is chosen. Choosing "Do not use" saves at once |
 | Initial value | "Do not use" (`none`). Nothing is called, and nothing is billed, until a model is chosen. An install that already had feeds when this became the initial value keeps Claude Sonnet 5.6 on Amazon Bedrock, the former initial value (it is written to the settings once at startup; `db.js`) |
@@ -56,6 +56,7 @@ The model used for summaries is chosen under "LLM model" on the "General" tab of
 |---|---|---|---|
 | Amazon Bedrock (`bedrock`) | The list of inference profiles fetched from AWS ("Bedrock model list" below) | Always (called with the EC2 instance role, or with the access key when one is set). However, only models for which `bedrock:InvokeModel` is allowed work | For Claude, the values in the Anthropic rate table are the default, replaced by the values from the AWS price list when they can be fetched. Models other than Claude have no rates, and no estimated cost is shown |
 | Anthropic (`anthropic`) | The list fetched from the Anthropic Models API ("Anthropic model list" below) | When an API key is set in the environment variable `ANTHROPIC_API_KEY` | The rate table in `settings.js` (`ANTHROPIC_PRICES`) |
+| OpenAI (`openai`) | The list fetched from the OpenAI Models API ("OpenAI model list" below) | When an API key is set in the environment variable `OPENAI_API_KEY` | None. No estimated cost is shown ("—") |
 
 ### Bedrock model list
 
@@ -87,7 +88,7 @@ The message is shown while that provider is the one picked in the "Provider" fie
 
 | Failure | `models_error` | Provider heading | Message below the select field (in the error color) |
 |---|---|---|---|
-| No permission (status code 401 or 403, `AccessDeniedException`) | `denied` | "Amazon Bedrock (no permission to fetch the list)" | For Bedrock, tells you to allow `bedrock:ListInferenceProfiles`. For Anthropic, tells you to check the API key |
+| No permission (status code 401 or 403, `AccessDeniedException`) | `denied` | "Amazon Bedrock (no permission to fetch the list)" | For Bedrock, tells you to allow `bedrock:ListInferenceProfiles`. For Anthropic and OpenAI, tells you to check the API key |
 | Other (network failure, not a single usable model) | `failed` | "… (could not fetch the list)" | Tells you that the list could not be fetched |
 
 In both cases, a model can be chosen from the previously fetched list (or the one fixed model if there is none). This is because summaries and translations work as long as there is permission to call the model, even without permission to fetch the list.
@@ -109,8 +110,24 @@ The list of Anthropic models is not fixed in the code; it is fetched from the An
 - A new model becomes selectable the next time the list is fetched again (one day later at the latest, or after a restart). While it is not in the rate table, the estimated cost may differ from the actual cost. Fix the table then, and when prices change.
 
 - Anthropic models send the article content outside AWS (to the Anthropic API).
+
+### OpenAI model list
+
+The list of OpenAI models is fetched from the OpenAI Models API (`GET /v1/models`) (`refreshOpenAiModels` in `llm-client.js`). OpenAI was added as a provider on 2026-12-26.
+
+| Item | Rule |
+|---|---|
+| When it is fetched | At startup, and every 24 hours after that. If no API key is set, it is not fetched |
+| Models shown | The API does not return the kind of a model, so text generation models are picked by ID: those starting with `gpt-`, `chatgpt-`, or `o` and a digit, except audio, realtime, speech, image, embedding, moderation, search, instruct, codex, computer use, and deep research models, and except dated snapshots (IDs ending in `-YYYY-MM-DD`) |
+| Order | In the saved list, newest first (`created`). On the settings screen, name order. The name is the model ID, because the API returns no display name |
+| Storage | The fetched list is kept in the `settings` table (`openai_models`) and is used after a restart too |
+| When it cannot be fetched | The previously fetched list stays. If it has never been fetched, a fixed list (`gpt-6.2-sol`, `gpt-6.3-astra`, `gpt-6-luna`; `FALLBACK_MODELS`) |
+| When the chosen model disappears from the list | It is treated as "Do not use" |
+| Rates | None. OpenAI has no API that returns prices, and no price table is kept, so the usage is recorded in tokens and the estimated cost is "—", left out of the totals |
+
+- OpenAI models send the article content outside AWS (to the OpenAI API).
 - Both lists are fetched from an API, so there is no work to add a model (only the rate table is fixed, if needed).
-- Rates for the estimated cost are held per model (for Claude on Bedrock, the values from the AWS price list when they can be fetched; Anthropic models are not in the price list, so the values in the rate table in `settings.js`; no rates for models other than Claude on Bedrock). The estimated cost of a summary is calculated with the rates of the model used when it was summarized ([analytics.md](analytics.md)).
+- Rates for the estimated cost are held per model (for Claude on Bedrock, the values from the AWS price list when they can be fetched; Anthropic models are not in the price list, so the values in the rate table in `settings.js`; no rates for models other than Claude on Bedrock, nor for OpenAI models). The estimated cost of a summary is calculated with the rates of the model used when it was summarized ([analytics.md](analytics.md)).
 
 ### Test
 
@@ -132,6 +149,7 @@ The client is in `llm-client.js`, and summaries and LLM translation call only `c
 |---|---|
 | Model | The model chosen in the settings screen ("LLM model" above) |
 | Destination (Anthropic) | The Anthropic API (the Messages API at `api.anthropic.com`). Authentication is the API key in `ANTHROPIC_API_KEY` |
+| Destination (OpenAI) | The OpenAI API (Chat Completions at `api.openai.com`). Authentication is the API key in `OPENAI_API_KEY`. The instruction is sent as a `developer` message, the length limit as `max_completion_tokens`, and `reasoning_effort` is `low`. A model that refuses `reasoning_effort` (400) is asked once more without it. The usage record keeps the ID chosen in the settings, not the dated snapshot named in the response |
 | Destination (models other than Claude on Bedrock, and Claude before 4.7) | The Bedrock Converse API (Converse on `bedrock-runtime`). It can be called in the same shape regardless of the model. The permission is the same `bedrock:InvokeModel`. `effort` is not sent. For a model that does not accept the requested output length, the call is retried without specifying the length (the model's default length applies) |
 | Destination (Claude 4.7 and later on Bedrock) | Bedrock `bedrock-runtime` (InvokeModel). Called with the ID of the inference profile. The region is `BEDROCK_REGION`, or `AWS_REGION` if it is not set. In Tokyo, the Messages API side (`bedrock-mantle`) does not have Sonnet 5.6, so this one is used |
 | Authentication (Bedrock) | The EC2 instance role. No key needs to be set. Where there is no instance role, the access key of an IAM user (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. "Calling Amazon Bedrock from outside EC2" in [operations.md](operations.md)) |

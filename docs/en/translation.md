@@ -23,7 +23,7 @@ This is the service used for translation. It is chosen on the "General" tab of "
 
 | Engine | Setting value | Destination | Condition for being selectable | Billing unit |
 |---|---|---|---|---|
-| LLM | `llm` | The model chosen under "LLM model" (besides Claude, other models on Amazon Bedrock can be chosen too). The model and the destination (Amazon Bedrock or the Anthropic API) are decided by "LLM model" ([summary.md](summary.md)) and are shared with summaries | While an LLM model is chosen | Number of input and output tokens |
+| LLM | `llm` | The model chosen under "LLM model" (besides Claude, other models on Amazon Bedrock can be chosen too). The model and the destination (Amazon Bedrock, the Anthropic API, or the OpenAI API) are decided by "LLM model" ([summary.md](summary.md)) and are shared with summaries | While an LLM model is chosen | Number of input and output tokens |
 | Google Cloud Translation | `google` | Cloud Translation Basic (v2) | When an API key is set in the environment variable `GOOGLE_TRANSLATE_API_KEY` | Number of characters |
 | DeepL | `deepl` | DeepL API | When an API key is set in the environment variable `DEEPL_API_KEY` | Number of characters |
 

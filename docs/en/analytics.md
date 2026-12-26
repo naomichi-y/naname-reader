@@ -29,7 +29,7 @@ This is the translation usage. The amounts are estimates calculated by the rule 
 
 | Engine | Calculation | Rate |
 |---|---|---|
-| LLM | Number of input tokens × rate + number of output tokens × rate. The rates are those of the model used when the text was translated | Per model (the table in "LLM model" in [summary.md](summary.md)). For Claude on Bedrock they are fetched from the price list, and for Anthropic models they are fixed values. For models other than Claude on Bedrock the rates are unknown, so no estimated cost is shown ("—") and it is not included in the totals either |
+| LLM | Number of input tokens × rate + number of output tokens × rate. The rates are those of the model used when the text was translated | Per model (the table in "LLM model" in [summary.md](summary.md)). For Claude on Bedrock they are fetched from the price list, and for Anthropic models they are fixed values. For models other than Claude on Bedrock, and for OpenAI models, the rates are unknown, so no estimated cost is shown ("—") and it is not included in the totals either |
 | Google Cloud Translation | Number of characters sent × rate | Fixed at 20 dollars / 1 million characters (`googlePerMillionChars` in `pricing.js`) |
 | DeepL | Number of characters sent × rate | Fixed at 25 dollars / 1 million characters (`deeplPerMillionChars`; the pay-as-you-go rate of API Pro, not including the monthly base fee) |
 | Amazon Translate (removed engine; past records only) | Number of characters sent × rate, plus "number of units × rate" for the automatic detection of the source language (Amazon Comprehend) | Fixed at 15 dollars / 1 million characters and 0.0001 dollars / unit (`amazonPerMillionChars`, `amazonDetectPerUnit`; no longer fetched from the price list) |

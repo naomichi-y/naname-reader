@@ -13,10 +13,10 @@ A self-hosted RSS reader with AI summaries and translation built in. It summariz
 ## Why Naname Reader
 
 - **Original and translation, side by side.** Open an article in two stacked panes and read the translation with the source in view. Articles already in your language are detected and left alone.
-- **Your choice of engine.** Translate with an LLM, Google Cloud Translation, or DeepL. Summarize with any model on Amazon Bedrock (Anthropic, Amazon, OpenAI, and others) or with the Anthropic API. Switch in the settings, and check a model or an engine with one click before you rely on it.
+- **Your choice of engine.** Translate with an LLM, Google Cloud Translation, or DeepL. Summarize with any model on Amazon Bedrock (Anthropic, Amazon, OpenAI, and others) with the Anthropic API, or with the OpenAI API. Switch in the settings, and check a model or an engine with one click before you rely on it.
 - **Costs you can see.** Every translation and summary is recorded. The analytics page shows usage and an estimated cost by month, engine, and model. Results are saved and reused, so you pay for an article once.
 - **One container, nothing to configure.** A Node.js server with SQLite inside, started by `docker compose up`. No required environment variables, no external database, no search service.
-- **No API keys on AWS.** On EC2, Naname Reader calls Bedrock with the instance role. Off AWS, one Anthropic API key is enough, or Bedrock can be called with the access key of an IAM user.
+- **Works on AWS without an API key.** On EC2, Naname Reader calls Bedrock with the instance role, which covers both summaries and LLM translation. Off AWS, one Anthropic or OpenAI API key is enough, or Bedrock can be called with the access key of an IAM user. Google Cloud Translation and DeepL need their own API key wherever the app runs.
 - **A login that is safe from the first minute.** Creating the account needs a one-time code printed to the server log, so nobody else can claim a fresh install. After that, sign in with a password or a passkey; repeated failures are slowed down.
 
 It also has what you expect from a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old read articles.
@@ -48,10 +48,11 @@ Set what you have in `.env`, then run `docker compose up -d`. Only the engines y
 |---|---|---|
 | Amazon Bedrock | Translation, summaries | Allow `bedrock:InvokeModel` on the instance role (off EC2, on the IAM user whose access key is set in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`). `bedrock:ListInferenceProfiles` adds the model list, and `pricing:GetProducts` adds live prices |
 | Anthropic API | Translation, summaries | `ANTHROPIC_API_KEY` |
-| Google Cloud Translation | Translation | `GOOGLE_TRANSLATE_API_KEY` |
 | DeepL | Translation | `DEEPL_API_KEY` |
+| Google Cloud Translation | Translation | `GOOGLE_TRANSLATE_API_KEY` |
+| OpenAI API | Translation, summaries | `OPENAI_API_KEY` |
 
-Nothing is chosen at first, so nothing is billed until you pick an LLM model and a translation engine in the settings; until then the summary and translation icons are hidden. Bedrock is called in the region set by `BEDROCK_REGION`. The Anthropic API, Google, and DeepL receive the text of the articles you translate or summarize. Details are in [docs/en/translation.md](docs/en/translation.md) and [docs/en/summary.md](docs/en/summary.md).
+Nothing is chosen at first, so nothing is billed until you pick an LLM model and a translation engine in the settings; until then the summary and translation icons are hidden. Bedrock is called in the region set by `BEDROCK_REGION`. The Anthropic API, the OpenAI API, Google, and DeepL receive the text of the articles you translate or summarize. Details are in [docs/en/translation.md](docs/en/translation.md) and [docs/en/summary.md](docs/en/summary.md).
 
 ## Documentation
 

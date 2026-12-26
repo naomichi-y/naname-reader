@@ -29,7 +29,7 @@
 
 | エンジン | 計算 | 単価 |
 |---|---|---|
-| LLM | 入力のトークン数 × 単価 + 出力のトークン数 × 単価。単価は、訳したときのモデルのもの | モデルごと（[summary.md](summary.md) の「LLM のモデル」の表）。Bedrock の Claude は料金表から取得し、Anthropic のモデルは固定の値。Bedrock の Claude 以外は単価が分からないので、概算額を出さず（「—」）、合計にも含めない |
+| LLM | 入力のトークン数 × 単価 + 出力のトークン数 × 単価。単価は、訳したときのモデルのもの | モデルごと（[summary.md](summary.md) の「LLM のモデル」の表）。Bedrock の Claude は料金表から取得し、Anthropic のモデルは固定の値。Bedrock の Claude 以外と OpenAI のモデルは単価が分からないので、概算額を出さず（「—」）、合計にも含めない |
 | Google Cloud Translation | 送った文字数 × 単価 | 固定で 20 ドル / 100 万文字（`pricing.js` の `googlePerMillionChars`） |
 | DeepL | 送った文字数 × 単価 | 固定で 25 ドル / 100 万文字（`deeplPerMillionChars`。API Pro の従量の単価で、月額の基本料金は含めない） |
 | Amazon Translate（なくしたエンジン。過去の記録だけ） | 送った文字数 × 単価に、元の言語の自動判定（Amazon Comprehend）の「単位の数 × 単価」を足す | 固定で 15 ドル / 100 万文字と、0.0001 ドル / 単位（`amazonPerMillionChars`、`amazonDetectPerUnit`。もう料金表からは取らない） |

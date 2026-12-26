@@ -295,14 +295,19 @@ test('LLM model is returned with the list of selectable models and can be change
   assert.deepEqual(data.llm_providers, [
     { id: 'bedrock', name: 'Amazon Bedrock', available: true, key_env: null, models_fetched_at: null, models_error: null },
     { id: 'anthropic', name: 'Anthropic', available: false, key_env: 'ANTHROPIC_API_KEY', models_fetched_at: null, models_error: null },
+    { id: 'openai', name: 'OpenAI', available: false, key_env: 'OPENAI_API_KEY', models_fetched_at: null, models_error: null },
   ]);
   assert.deepEqual(data.llm_models, [
     { id: 'global.anthropic.claude-sonnet-5-6', name: 'Claude Sonnet 5.6', provider: 'bedrock', vendor: 'anthropic', vendor_name: 'Anthropic', available: true },
     { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', provider: 'anthropic', vendor: 'anthropic', vendor_name: 'Anthropic', available: false },
     { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', provider: 'anthropic', vendor: 'anthropic', vendor_name: 'Anthropic', available: false },
     { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', provider: 'anthropic', vendor: 'anthropic', vendor_name: 'Anthropic', available: false },
+    { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol', provider: 'openai', vendor: 'openai', vendor_name: 'OpenAI', available: false },
+    { id: 'gpt-6.3-astra', name: 'gpt-6.3-astra', provider: 'openai', vendor: 'openai', vendor_name: 'OpenAI', available: false },
+    { id: 'gpt-6-luna', name: 'gpt-6-luna', provider: 'openai', vendor: 'openai', vendor_name: 'OpenAI', available: false },
   ]);
   assert.equal((await call('/settings', { method: 'PUT', json: { llm_model: 'claude-sonnet-5-6' } })).status, 400);
+  assert.equal((await call('/settings', { method: 'PUT', json: { llm_model: 'gpt-6.2-sol' } })).status, 400);
 
   const saved = await call('/settings', { method: 'PUT', json: { llm_model: 'global.anthropic.claude-sonnet-5-6' } });
   assert.deepEqual([saved.status, saved.data.llm_model, saved.data.language], [200, 'global.anthropic.claude-sonnet-5-6', 'ja']);
@@ -415,6 +420,42 @@ test('home returns articles from the last day at first; the number of days is ch
     await call('/settings', { method: 'PUT', json: { home_days: 1 } });
   }
   assert.equal(data.posts, undefined, 'X posts are not returned');
+});
+
+test('home shows every category at first; categories unchecked in settings are left out, and a category added later is shown', async () => {
+  const shownIds = async () => (await call('/settings')).data.home_categories.filter((c) => c.shown).map((c) => c.id);
+  const homeFeeds = async () => new Set((await call('/home')).data.articles.map((a) => a.feed_id));
+  await call('/settings', { method: 'PUT', json: { home_days: 7 } });
+  const stray = article({ feed_id: ids.gamma, title: 'Uncategorized on Home', published_at: now - HOUR });
+  try {
+    const { home_categories } = (await call('/settings')).data;
+    assert.deepEqual(home_categories.map((c) => c.id), [...db.prepare('SELECT id FROM categories ORDER BY position IS NULL, position, name COLLATE NOCASE').all().map((c) => c.id), 'none']);
+    assert.ok(home_categories.every((c) => c.shown));
+    assert.equal(home_categories.at(-1).name, null);
+    assert.deepEqual(await homeFeeds(), new Set([ids.alpha, ids.beta, ids.gamma]));
+
+    const saved = await call('/settings', { method: 'PUT', json: { home_hidden_categories: [ids.news, 'none'] } });
+    assert.equal(saved.status, 200);
+    assert.ok(!(await shownIds()).includes(ids.news) && !(await shownIds()).includes('none'));
+    assert.deepEqual(await homeFeeds(), new Set([ids.beta]));
+    assert.ok((await call(`/articles?category_id=${ids.news}`)).data.articles.length > 0, 'the list of a hidden category is unchanged');
+
+    for (const value of [[999999], ['other'], [1.5], 'none', null]) {
+      assert.equal((await call('/settings', { method: 'PUT', json: { home_hidden_categories: value } })).status, 400, JSON.stringify(value));
+    }
+    assert.deepEqual(await homeFeeds(), new Set([ids.beta]));
+
+    const added = (await call('/categories', { method: 'POST', json: { name: 'Added later' } })).data.category.id;
+    assert.ok((await shownIds()).includes(added));
+    await call('/settings', { method: 'PUT', json: { home_hidden_categories: [added] } });
+    await call(`/categories/${added}`, { method: 'DELETE' });
+    const reused = (await call('/categories', { method: 'POST', json: { name: 'Reuses the ID' } })).data.category.id;
+    assert.ok((await shownIds()).includes(reused), 'a category that reuses the ID of a deleted hidden one is shown');
+    await call(`/categories/${reused}`, { method: 'DELETE' });
+  } finally {
+    await call('/settings', { method: 'PUT', json: { home_hidden_categories: [], home_days: 1 } });
+    db.prepare('DELETE FROM articles WHERE id = ?').run(stray);
+  }
 });
 
 test('clearing bookmarks removes every bookmark at once and keeps the articles', async () => {

@@ -9,7 +9,8 @@ const background = (page) => page.evaluate(() => getComputedStyle(document.body)
 
 test('theme is the first item of the General tab', async ({ page }) => {
   await page.goto('/settings');
-  await expect(page.locator('.page-body h2').first()).toHaveText('Theme');
+  await expect(page.locator('.page-body h2').first()).toHaveText('Display');
+  await expect(page.locator('.page-body h3').first()).toHaveText('Theme');
 });
 
 test('theme changes the colors as soon as it is chosen and persists after a reload; "match system" follows the device setting', async ({ page }) => {

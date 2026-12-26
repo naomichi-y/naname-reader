@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 import { BedrockClient, ListInferenceProfilesCommand } from '@aws-sdk/client-bedrock';
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
-import { LLM_MODELS, providerKey, setProviderModels, parseModelId, bedrockApi } from './settings.js';
+import { LLM_MODELS, providerKey, setProviderModels, parseModelId, bedrockApi, isOpenAiModelId } from './settings.js';
 
 export { parseModelId };
 
@@ -75,13 +75,52 @@ async function messages(client, { model, system, content, maxTokens, timeout }) 
   return { text, stop, model: message.model || model, usage: { input_tokens: message.usage?.input_tokens ?? 0, output_tokens: message.usage?.output_tokens ?? 0 } };
 }
 
+const OPENAI_URL = 'https://api.openai.com/v1';
+async function openai(path, body, timeout) {
+  const res = await globalThis.fetch(`${OPENAI_URL}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { authorization: `Bearer ${providerKey('openai')}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(timeout ?? options.timeout),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = data?.error ?? {};
+    throw Object.assign(new Error(error.message || `OpenAI ${res.status}`), { name: 'OpenAIError', status: res.status, code: error.code ?? null, param: error.param ?? null });
+  }
+  return data;
+}
+
+async function chat({ model, system, content, maxTokens, timeout }) {
+  const send = (effort) =>
+    openai(
+      '/chat/completions',
+      { model, messages: [{ role: 'developer', content: system }, { role: 'user', content }], max_completion_tokens: maxTokens, ...(effort ? { reasoning_effort: effort } : {}) },
+      timeout,
+    );
+  let data;
+  try {
+    data = await send('low');
+  } catch (err) {
+    // Models without reasoning refuse the effort, so retry without it
+    if (err.status !== 400 || err.param !== 'reasoning_effort') throw err;
+    data = await send(null);
+  }
+  const choice = data?.choices?.[0] ?? {};
+  const text = typeof choice.message?.content === 'string' ? choice.message.content.trim() : '';
+  const stop = choice.message?.refusal || choice.finish_reason === 'content_filter' ? 'refusal' : choice.finish_reason === 'length' ? 'max_tokens' : 'end';
+  // The response names a dated snapshot; the usage record keeps the ID that was chosen in the settings
+  return { text, stop, model, usage: { input_tokens: data?.usage?.prompt_tokens ?? 0, output_tokens: data?.usage?.completion_tokens ?? 0 } };
+}
+
 export function complete(request) {
   const model = LLM_MODELS.find((m) => m.id === request.model);
   if (model?.provider === 'anthropic') return messages(anthropicClient(), request);
+  if (model ? model.provider === 'openai' : isOpenAiModelId(request.model)) return chat(request);
   return (model ? model.api : bedrockApi(request.model)) === 'converse' ? converse(request) : messages(bedrock, request);
 }
 
-const listErrors = { bedrock: null, anthropic: null };
+const listErrors = { bedrock: null, anthropic: null, openai: null };
 export const providerModelsError = (provider) => listErrors[provider] ?? null;
 const errorKind = (err) => {
   const status = err.status ?? err.$metadata?.httpStatusCode;
@@ -171,6 +210,44 @@ export async function refreshAnthropicModels() {
   } catch (err) {
     listErrors.anthropic = errorKind(err);
     console.error('anthropic model list failed:', err.status ?? '', err.name, err.message);
+    return false;
+  }
+}
+
+// The list API does not return the kind of a model, so text generation models are picked by ID
+const OPENAI_NOT_TEXT_GENERATION = /audio|realtime|tts|transcribe|whisper|image|embedding|moderation|search|instruct|codex|computer-use|deep-research/i;
+// A dated snapshot ("…-2026-01-15") duplicates the alias it belongs to
+const OPENAI_SNAPSHOT = /-\d{4}-\d{2}-\d{2}$/;
+const OPENAI_LIST_MAX_PAGES = 5;
+
+export async function refreshOpenAiModels() {
+  if (!providerKey('openai')) {
+    listErrors.openai = null;
+    return false;
+  }
+  try {
+    const found = [];
+    let after = '';
+    for (let page = 0; page < OPENAI_LIST_MAX_PAGES; page++) {
+      const data = await openai(`/models${after ? `?after=${encodeURIComponent(after)}` : ''}`);
+      found.push(...(data?.data ?? []));
+      if (!data?.has_more || !data.last_id) break;
+      after = data.last_id;
+    }
+    const models = found
+      .filter((m) => typeof m?.id === 'string' && isOpenAiModelId(m.id) && !OPENAI_NOT_TEXT_GENERATION.test(m.id) && !OPENAI_SNAPSHOT.test(m.id))
+      .sort((a, b) => (b.created ?? 0) - (a.created ?? 0) || a.id.localeCompare(b.id))
+      .map((m) => ({ id: m.id, name: m.id }));
+    if (!models.length) {
+      listErrors.openai = 'failed';
+      return false;
+    }
+    setProviderModels('openai', models);
+    listErrors.openai = null;
+    return true;
+  } catch (err) {
+    listErrors.openai = errorKind(err);
+    console.error('openai model list failed:', err.status ?? '', err.name, err.message);
     return false;
   }
 }
