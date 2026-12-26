@@ -23,13 +23,26 @@ Press "Search for recommended feeds". The LLM model chosen in the settings ([sum
 | Item | Rule |
 |---|---|
 | Target | Articles that were marked as read one at a time (by opening them, or with "Mark as read"). Articles read with "Mark all read" are not used, because they were not necessarily read ("Read and unread" in [articles.md](articles.md)) |
-| Number | The latest 50 by the time they were read (`RECENT_ARTICLES` in `recommend.js`) |
+| Number | The latest articles by the time they were read, up to the number chosen in the settings ("Number of articles" below; 50 at first) |
 | Minimum | 5 articles (`MIN_ARTICLES`). With fewer, the button is disabled, and the API returns 400 without calling the LLM |
 | What is sent | The title of each article (up to 200 characters) and the name of its feed. The body is not sent |
 | Subscribed feeds | The name and the URL of the site (or of the feed) of up to 300 feeds (`MAX_SUBSCRIBED`), so that they are not suggested |
 
 - Articles deleted after the period for keeping read articles ([operations.md](operations.md)) are no longer counted.
 - The titles and the feed names are sent to the provider of the chosen model (Amazon Bedrock, Anthropic, or OpenAI).
+
+## Number of articles
+
+The number of opened articles to use is chosen under "Recommended feeds" on the "General" tab of "Settings" (`/settings`).
+
+| Item | Specification |
+|---|---|
+| Choices | 20, 50, 100, or 200 articles (`RECOMMEND_ARTICLES_CHOICES` in `settings.js`) |
+| Initial value | 50 (`DEFAULT_RECOMMEND_ARTICLES`). An install from before this setting existed also gets 50, the fixed number it used until then |
+| Stored in | `recommend_articles` in the `settings` table |
+| When changed | Saved as soon as it is chosen, and used from the next search. The saved result is not searched again |
+| Cost | A larger number sends more titles, so each search uses more input tokens |
+| API | `recommend_articles` and `recommend_articles_choices` of `GET /api/settings`, and `recommend_articles` of `PUT /api/settings` (a value that is not a choice gets a 400) |
 
 ## Checking the suggestions
 
