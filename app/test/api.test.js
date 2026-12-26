@@ -152,6 +152,14 @@ test('how an article became read is recorded: one at a time, or with "mark all a
   }
 });
 
+test('recommended articles for Home start empty, need a login, and are refused with 400 with too few opened articles', async () => {
+  for (const method of ['GET', 'POST']) assert.equal((await call('/home/recommended', { method, auth: false })).status, 401);
+  const { status, data } = await call('/home/recommended');
+  assert.equal(status, 200);
+  assert.deepEqual([data.at, data.articles, data.running, data.days], [null, [], false, 7]);
+  assert.equal((await call('/home/recommended', { method: 'POST' })).status, 400);
+});
+
 test('feed recommendations start empty and report how many opened articles there are; a search with too few opened articles is refused with 400, and both need a login', async () => {
   for (const method of ['GET', 'POST']) assert.equal((await call('/recommendations', { method, auth: false })).status, 401);
   const { status, data } = await call('/recommendations');

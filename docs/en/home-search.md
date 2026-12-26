@@ -19,6 +19,28 @@ Articles from the last 1 day (within 24 hours) are laid out as tiles, newest fir
 - The limit of 300 is counted after the categories are left out.
 - Deleting a category removes it from the saved list. Its feeds move to "Uncategorized" and follow the checkbox of "Uncategorized".
 - With every checkbox off, Home is empty.
+- While an LLM model is chosen ([summary.md](summary.md)), the heading has a switch between "Latest" (the articles above) and "AI picks" (below). Home always opens with "Latest"; the choice is not saved.
+
+## AI picks (`/recommended`)
+
+The LLM chooses, from the unread articles, the ones close to the articles opened recently. They are laid out as the same tiles as Home, best match first.
+
+| Item | Specification |
+|---|---|
+| When it runs | Only when "Choose articles" ("Choose again" from the second time) is pressed. Opening the screen does not call the LLM (because each time is billed) |
+| Based on | The same articles as recommended feeds: the latest 50 that were marked as read one at a time, and at least 5 ("Articles the suggestion is based on" in [recommendations.md](recommendations.md)) |
+| Chosen from | Unread articles published in the last 7 days (`CANDIDATE_DAYS` in `recommend-articles.js`), without the categories left out of Home. The newest 200 (`MAX_CANDIDATE_ARTICLES`). The period of Home is not used, because one day often leaves too few |
+| Number chosen | Up to 24 (`MAX_PICKS`). Fewer when few articles match |
+| What is sent | The title (up to 200 characters) and the feed name of each article. The body is not sent. They go to the provider of the chosen model |
+| Storage | The IDs of the last result are saved (`article_recommendations` in `settings`) and shown the next time. Choosing again replaces them. A failure leaves them as they were |
+| After the choice | An article that was read stays, dimmed. A deleted article, and one whose category was left out of Home later, are not shown |
+| While choosing | The button is disabled and shows "Choosing…". A request made meanwhile waits for the one in progress, so the LLM is called once. If the screen is opened again, it asks every 3 seconds and waits |
+| When the button is disabled | Fewer than 5 opened articles, or no unread article to choose from |
+| When no LLM model is chosen | The switch is not shown. The screen opened by its URL asks to choose a model |
+
+- The LLM answers with the numbers given to the articles. Numbers that were not sent and repeated ones are dropped.
+- Errors are the same as for recommended feeds ("LLM call" in [recommendations.md](recommendations.md)). Having no unread article to choose from is also 400, without calling the LLM.
+- Each call is recorded in `summary_calls` with the kind `recommend_articles`, failures included ([analytics.md](analytics.md)).
 
 ## Tiles
 
@@ -50,6 +72,8 @@ The search covers the title, the translated title, the excerpt from the beginnin
 | Method and path | Description |
 |---|---|
 | `GET /api/home` | Returns `{ days: { articles }, articles }`. `days.articles` is the period in use |
+| `GET /api/home/recommended` | The saved AI picks: the time (`at`; null if never chosen), the number of opened articles used (`based_on`), the number of articles chosen from (`candidates`), the articles (`articles`, the same shape as Home), the number of opened articles that would be used now (`opened`), the minimum (`min_opened`), the number of unread articles that can be chosen from now (`available`), the period in days (`days`), and whether a choice is in progress (`running`) |
+| `POST /api/home/recommended` | Has the LLM choose, saves the result, and returns the same content as `GET` |
 | `GET /api/settings` | The period of Home (`home_days`) and the choices (`home_days_choices`). The categories and whether each is shown on Home (`home_categories`: `{ id, name, shown }`; Uncategorized has the `id` `"none"` and the `name` `null`) |
 | `PUT /api/settings` | Changes the period of Home (`home_days`). A value that is not among the choices is 400. `home_hidden_categories` (a list of category IDs and `"none"`) replaces the categories left out of Home. A list with an ID that does not exist is 400 |
 | `GET /api/search?q=<query>` | Returns `{ articles }`. Empty if the query is empty |

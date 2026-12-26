@@ -5,7 +5,7 @@ export function buildPath(scope, articleId) {
   let base = '';
   if (scope.type === 'analytics') return scope.id ? `/analytics/${scope.id}` : '/analytics';
   if (scope.type === 'settings') return scope.id ? `/settings/${scope.id}` : '/settings';
-  if (scope.type === 'home') return '/';
+  if (scope.type === 'home') return scope.id === 'recommended' ? '/recommended' : '/';
   if (scope.type === 'recommendations') return '/recommendations';
   if (scope.type === 'search') {
     // A path of only "." or ".." is interpreted by the browser as a parent directory and removed (even when encoded), so put it in ?q=
@@ -39,6 +39,7 @@ export function parsePath(pathname, search = '') {
   if (parts[0] === 'settings') {
     return { scope: { type: 'settings', id: ['feeds', 'account'].includes(parts[1]) ? parts[1] : null }, articleId: null };
   }
+  if (parts[0] === 'recommended') return { scope: { type: 'home', id: 'recommended' }, articleId: null };
   if (parts[0] === 'recommendations') return { scope: { type: 'recommendations' }, articleId: null };
   if (parts[0] === 'bookmarks') {
     scope = { type: 'bookmarks' };

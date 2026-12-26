@@ -8,7 +8,7 @@ The same content in Japanese is in [../ja/](../ja/README.md). Always update both
 
 | Document | Content |
 |---|---|
-| [home-search.md](home-search.md) | Home (tile view) and article search |
+| [home-search.md](home-search.md) | Home (tile view, AI picks) and article search |
 | [feeds.md](feeds.md) | Registering and managing feeds and categories, taking in articles |
 | [articles.md](articles.md) | The article list and reading, read state, bookmarks, full-text view |
 | [display-language.md](display-language.md) | Display language (the language of the UI text) |
@@ -52,6 +52,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
 | `app/server/summarize.js` | Summarization by an LLM and recording usage |
 | `app/server/recommend.js` | Recommended feeds: asking the LLM, checking the suggested feeds, saving the result |
+| `app/server/recommend-articles.js` | AI picks on Home: choosing the unread articles to send, asking the LLM, saving the result |
 | `app/server/auth.js` | Login (ID and password, passkeys) |
 | `app/server/reset-account.js` | The command that deletes the account (when you forget the password) |
 | `app/server/net.js` | The shared code for fetching external URLs safely |
@@ -71,6 +72,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 | URL | Screen |
 |---|---|
 | `/` | Home |
+| `/recommended` | Home, showing the AI picks |
 | `/search/<search term>` | Search results. When the search term consists only of dots, such as "." or "..", it is `/search?q=<search term>` (if it is put in the path, the browser interprets it as the parent level and removes it) |
 | `/feeds` | All articles |
 | `/feeds/<feed ID>` | The articles of a feed |
@@ -112,6 +114,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, recording usage and the estimated cost | [translation.md](translation.md) |
 | `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock, Anthropic, and OpenAI models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API and the OpenAI API, the handling of a refusal, recording usage | [summary.md](summary.md) |
 | `recommend.test.js` | Recommended feeds: which articles and feeds are sent, checking the suggested feeds, the conditions under which the LLM is not called, failures, recording usage | [recommendations.md](recommendations.md) |
+| `recommend-articles.test.js` | AI picks on Home: which articles are sent, reading the answer, which saved articles are shown, the conditions under which the LLM is not called, failures, recording usage | [home-search.md](home-search.md) |
 | `connection-test.test.js` | The results and failure reasons that "Test" in the settings returns, recording to usage | [summary.md](summary.md), [translation.md](translation.md) |
 | `pricing.test.js` | The rules for taking unit prices from the price list, the defaults when they cannot be taken | [analytics.md](analytics.md) |
 | `i18n.test.js` | Message IDs missing from or unused in the language tables, and tables that do not match each other, the display language setting | [display-language.md](display-language.md) |
@@ -139,6 +142,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, and the close button of the translation pane | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
 | `recommendations.spec.js` | The recommended feeds screen: the saved result, "Add", the disabled search button, the screen with no LLM model chosen, a narrow screen | [recommendations.md](recommendations.md) |
+| `home-recommended.spec.js` | AI picks on Home: the switch and its URL, the saved result, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview | "Sidebar" in this document |
@@ -151,7 +155,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | Login | Put a test account into the database, and set a signed cookie directly |
 | Communication to the outside | Make the feed URLs internal addresses, so that fetching is always rejected |
 | LLM model and translation engine | Claude Sonnet 5.6 on Amazon Bedrock and LLM are chosen in the data (`chooseLlm`), so that the icons are shown |
-| Translation, summarization, and recommended feeds | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`, `POST /api/recommendations`), that test fails (to avoid charges) |
+| Translation, summarization, recommended feeds, and AI picks | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`, `POST /api/recommendations`, `POST /api/home/recommended`), that test fails (to avoid charges) |
 | Screen width | 1280px (a width at which the sidebar is always shown). Only the narrow-screen tests use 390px |
 
 - When you change the operation or the text of the UI, fix the corresponding E2E tests as well.

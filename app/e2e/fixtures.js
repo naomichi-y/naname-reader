@@ -128,7 +128,7 @@ export const test = base.extend({
     ]);
     // Never let E2E call the billed translation and summary APIs; fail the test if it tries
     const paid = [];
-    await context.route((url) => /\/api\/articles\/[^/]+\/(translate|summarize)/.test(url.pathname) || url.pathname === '/api/recommendations', (route) => {
+    await context.route((url) => /\/api\/articles\/[^/]+\/(translate|summarize)/.test(url.pathname) || ['/api/recommendations', '/api/home/recommended'].includes(url.pathname), (route) => {
       if (route.request().method() === 'GET') return route.continue();
       paid.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
       return route.fulfill({ status: 503, json: { error: 'Not called in E2E' } });
