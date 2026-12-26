@@ -47,7 +47,7 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens, "← Back to
 ## Read and unread
 
 - Opening an article marks it as read. It can be marked as unread again from the preview toolbar or with the `m` key.
-- How an article became read is recorded on the article (`read_by`): `article` when it was marked one at a time (by opening it, or with "Mark as read"), `list` when it was marked with "Mark all read". Marking it as unread clears it. Recommended feeds use only the `article` ones ([recommendations.md](recommendations.md)).
+- How an article became read is recorded on the article (`read_by`): `article` when it was marked one at a time (by opening it, or with "Mark as read"), `list` when it was marked with "Mark all read". Marking it as unread clears it. Recommended feeds ([recommendations.md](recommendations.md)) and the AI picks on Home ([home-search.md](home-search.md)) use only the `article` ones.
 - For articles that were read before this was recorded, it is decided once at startup (`db.js`): articles sharing exactly the same read time are `list` ("Mark all read" gives every article the same time), and the others are `article`.
 - The sidebar shows the unread count for each feed, each category, and all articles. The unread counts are updated every 60 seconds (every 3 seconds while fetching).
 

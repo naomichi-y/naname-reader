@@ -79,6 +79,7 @@ export default {
   'recommend.bedrock_permission_error': 'おすすめを探せませんでした (Amazon Bedrock を使う権限がありません)',
   'recommend.error': 'おすすめを探せませんでした ({reason})',
   'recommend.no_model': 'LLM モデルが選ばれていません。設定で選んでください',
+  'recommend.no_new_articles': '選べる未読の記事がありません',
   'recommend.refused': 'モデルが回答を断りました',
   'recommend.too_few': '開いた記事がまだ足りません。先に {n} 件以上の記事を開いてください',
   'recommend.unreadable': 'モデルの回答を読み取れませんでした',

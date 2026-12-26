@@ -37,7 +37,7 @@
 
 ## LLM のモデル
 
-要約に使うモデルは、「設定」の「全般」タブ（`/settings`）の「LLM のモデル」で選びます。翻訳エンジンが LLM のときの翻訳（[translation.md](translation.md)）と、おすすめフィード（[recommendations.md](recommendations.md)）にも、同じモデルを使います。以前は「要約のモデル」という名前でした（選んであった値は引き継ぎます）。
+要約に使うモデルは、「設定」の「全般」タブ（`/settings`）の「LLM のモデル」で選びます。翻訳エンジンが LLM のときの翻訳（[translation.md](translation.md)）、おすすめフィード（[recommendations.md](recommendations.md)）、ホームの AI のおすすめ（[home-search.md](home-search.md)）にも、同じモデルを使います。以前は「要約のモデル」という名前でした（選んであった値は引き継ぎます）。
 
 | 項目 | 仕様 |
 |---|---|
@@ -174,7 +174,7 @@ OpenAI のモデルの一覧は、OpenAI の Models API（`GET /v1/models`）か
 
 ## 使用量の記録
 
-要約を頼むたびに、対象の記事、頼んだモデルの ID、入力と出力のトークン数を `summary_calls` に記録します（応答に入っているモデル名は形が違うことがあり、単価を ID で引けなくなるため、頼んだ ID を残します）。失敗したときも記録します。要約は、種別 `summary` として記録します。同じテーブルに、おすすめフィードの検索も、種別 `recommend` として入ります（[recommendations.md](recommendations.md)）。
+要約を頼むたびに、対象の記事、頼んだモデルの ID、入力と出力のトークン数を `summary_calls` に記録します（応答に入っているモデル名は形が違うことがあり、単価を ID で引けなくなるため、頼んだ ID を残します）。失敗したときも記録します。要約は、種別 `summary` として記録します。同じテーブルに、おすすめフィードの検索も、種別 `recommend` として入ります（[recommendations.md](recommendations.md)）。ホームの AI のおすすめは、種別 `recommend_articles` です（[home-search.md](home-search.md)）。
 集計はアナリティクスの「要約」タブで見られます（[analytics.md](analytics.md)）。
 
 ## API

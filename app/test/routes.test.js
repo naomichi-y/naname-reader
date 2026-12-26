@@ -4,6 +4,7 @@ import { buildPath, parsePath, sameScope } from '../web/src/routes.js';
 
 const cases = [
   ['/', { type: 'home' }, null],
+  ['/recommended', { type: 'home', id: 'recommended' }, null],
   ['/feeds', { type: 'all' }, null],
   ['/feeds/articles/12', { type: 'all' }, 12],
   ['/feeds/3', { type: 'feed', id: 3 }, null],

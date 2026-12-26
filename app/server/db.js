@@ -178,7 +178,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS summary_calls_at ON summary_calls (at);
 `);
 if (!db.prepare('PRAGMA table_info(summary_calls)').all().some((c) => c.name === 'kind')) {
-  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations)
+  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations) / recommend_articles (articles chosen for Home)
 }
 
 // Drop the tables of the X feature (referencing children first)

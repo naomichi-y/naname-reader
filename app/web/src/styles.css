@@ -225,6 +225,11 @@ a { color: var(--accent); }
 .page-body > * { max-width: 720px; margin-left: auto; margin-right: auto; }
 
 .home-body { flex: 1; overflow-x: hidden; overflow-y: auto; padding: 16px 24px 48px; }
+.home-lead { margin-bottom: 20px; }
+.view-switch { flex: none; display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.view-switch button { padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.view-switch button:hover { color: var(--text); }
+.view-switch button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .tile {
   display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 0 0 14px;

@@ -26,6 +26,7 @@ import { toText } from './sanitize.js';
 import { refreshAnthropicModels, refreshOpenAiModels, refreshBedrockModels, providerModelsError } from './llm-client.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS } from './summarize.js';
 import { recommendations, refreshRecommendations, RecommendError } from './recommend.js';
+import { articleRecommendations, refreshArticleRecommendations } from './recommend-articles.js';
 import { installAuth } from './auth.js';
 import { runCleanup, CLEANUP_INTERVAL_MS } from './cleanup.js';
 import { fillMissingIcons } from './favicons.js';
@@ -301,6 +302,17 @@ api.get('/home', (c) => {
   return c.json({ days: { articles: days }, articles });
 });
 
+api.get('/home/recommended', (c) => c.json(articleRecommendations(ARTICLE_TILE_COLUMNS)));
+
+api.post('/home/recommended', async (c) => {
+  try {
+    await refreshArticleRecommendations();
+  } catch (err) {
+    throw recommendFailure(err);
+  }
+  return c.json(articleRecommendations(ARTICLE_TILE_COLUMNS));
+});
+
 api.get('/search', (c) => {
   const terms = (c.req.query('q') || '').slice(0, 100).split(/\s+/).filter(Boolean).slice(0, 5);
   if (!terms.length) return c.json({ articles: [] });
@@ -547,16 +559,20 @@ api.get('/summary/usage', (c) => c.json(summaryUsage()));
 
 api.get('/recommendations', (c) => c.json(recommendations()));
 
+function recommendFailure(err) {
+  if (err instanceof HttpError) return err;
+  console.error('recommend failed:', err.name, err.status ?? '', err.message);
+  if (err instanceof RecommendError) return new HttpError(502, t('recommend.error', { reason: err.message }));
+  const provider = llmProviderName(getLlmModel());
+  if (err.status === 403 && provider === 'Amazon Bedrock') return new HttpError(502, t('recommend.bedrock_permission_error'));
+  return new HttpError(502, t('recommend.error', { reason: err.status ? `${provider} ${err.status}` : err.name }));
+}
+
 api.post('/recommendations', async (c) => {
   try {
     await refreshRecommendations();
   } catch (err) {
-    if (err instanceof HttpError) throw err;
-    console.error('recommend failed:', err.name, err.status ?? '', err.message);
-    if (err instanceof RecommendError) throw new HttpError(502, t('recommend.error', { reason: err.message }));
-    const provider = llmProviderName(getLlmModel());
-    if (err.status === 403 && provider === 'Amazon Bedrock') throw new HttpError(502, t('recommend.bedrock_permission_error'));
-    throw new HttpError(502, t('recommend.error', { reason: err.status ? `${provider} ${err.status}` : err.name }));
+    throw recommendFailure(err);
   }
   return c.json(recommendations());
 });

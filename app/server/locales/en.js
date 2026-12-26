@@ -79,6 +79,7 @@ export default {
   'recommend.bedrock_permission_error': 'Could not find recommendations (no permission to use Amazon Bedrock)',
   'recommend.error': 'Could not find recommendations ({reason})',
   'recommend.no_model': 'No LLM model is chosen. Choose one in the settings',
+  'recommend.no_new_articles': 'There are no unread articles to choose from',
   'recommend.refused': 'the model declined to answer',
   'recommend.too_few': 'There are not enough opened articles yet. Open at least {n} articles first',
   'recommend.unreadable': 'the answer of the model could not be read',

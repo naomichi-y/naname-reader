@@ -885,6 +885,8 @@ export default function App() {
         />
       ) : scope.type === 'home' ? (
         <HomeView
+          view={scope.id}
+          onView={(id) => selectScope(id ? { type: 'home', id } : { type: 'home' })}
           refreshing={refreshing}
           onOpenArticle={openTileArticle}
           onMenu={() => setSidebarOpen(true)}
@@ -1509,7 +1511,7 @@ function CopyUrlButton({ url }) {
 
 const HOME_PAGE_SIZE = 24;
 
-function TileView({ title, note, data, empty, resetKey, onOpenArticle, onMenu }) {
+function TileView({ title, note, tools, lead, data, empty, resetKey, onOpenArticle, onMenu }) {
   const [opened, setOpened] = useState(() => new Set());
 
   const tiles = data?.articles ?? [];
@@ -1544,11 +1546,13 @@ function TileView({ title, note, data, empty, resetKey, onOpenArticle, onMenu })
           {title}
           {note && <small>{note}</small>}
         </h1>
+        {tools}
       </header>
 
       <div className="home-body" ref={bodyRef}>
         {!data && <p className="empty">{t('common.loading')}</p>}
-        {data && !tiles.length && <p className="empty">{empty}</p>}
+        {lead}
+        {data && !tiles.length && empty && <p className="empty">{empty}</p>}
         <div className="tiles">
           {tiles.slice(0, shown).map((item) => (
             <button
@@ -1581,7 +1585,23 @@ function TileView({ title, note, data, empty, resetKey, onOpenArticle, onMenu })
   );
 }
 
-function HomeView({ refreshing, onError, ...view }) {
+function HomeView({ view, onView, ...props }) {
+  const language = useLanguage();
+  const recommended = view === 'recommended';
+  const tools = (language.canSummarize || recommended) && (
+    <div className="view-switch" role="group" aria-label={t('home.view.aria')}>
+      <button aria-pressed={!recommended} onClick={() => onView(null)}>
+        {t('home.view.newest')}
+      </button>
+      <button aria-pressed={recommended} onClick={() => onView('recommended')}>
+        {t('home.view.recommended')}
+      </button>
+    </div>
+  );
+  return recommended ? <RecommendedArticles {...props} tools={tools} /> : <NewestArticles {...props} tools={tools} />;
+}
+
+function NewestArticles({ refreshing, onError, ...view }) {
   const [data, setData] = useState(null);
 
   useEffect(() => {
@@ -1597,6 +1617,40 @@ function HomeView({ refreshing, onError, ...view }) {
   }, [refreshing, onError]);
 
   return <TileView {...view} title={t('nav.home')} data={data} empty={t('home.empty')} />;
+}
+
+function RecommendedArticles({ refreshing, onError, ...view }) {
+  const language = useLanguage();
+  const { data, busy, find } = useRecommendations(api.recommendedArticles, api.findRecommendedArticles, refreshing, onError);
+  if (!language.canSummarize) {
+    return <TileView {...view} title={t('nav.home')} data={{ articles: [] }} empty={t('home.recommended.no_model')} />;
+  }
+  const enough = data && data.opened >= data.min_opened;
+  const status = !data
+    ? null
+    : !enough
+      ? t('recommendations.too_few', { n: data.opened, min: data.min_opened })
+      : data.available
+        ? t('home.recommended.candidates', { n: data.available, days: data.days })
+        : t('home.recommended.no_new', { days: data.days });
+  const lead = data && (
+    <div className="home-lead">
+      <p className="hint settings-note">{t('home.recommended.hint')}</p>
+      <div className="recommend-actions">
+        <button className="primary" disabled={busy || !enough || !data.available} onClick={find}>
+          {busy && <Spinner />}
+          {busy ? t('home.recommended.finding') : data.at ? t('home.recommended.find_again') : t('home.recommended.find')}
+        </button>
+        <span className="hint">{status}</span>
+      </div>
+      {data.at && (
+        <p className="hint settings-note">
+          {t('home.recommended.made_at', { time: dateTime(data.at), n: data.based_on, candidates: data.candidates })}
+        </p>
+      )}
+    </div>
+  );
+  return <TileView {...view} title={t('nav.home')} data={data} lead={lead} empty={data?.at ? t('home.recommended.empty') : null} resetKey={data?.at} />;
 }
 
 function SearchForm({ query, onSearch }) {
@@ -1652,6 +1706,48 @@ const monthLabel = (month) => new Date(Number(month.slice(0, 4)), Number(month.s
 
 const RECOMMENDATION_POLL_MS = 3000;
 
+function useRecommendations(load, search, reloadKey, onError) {
+  const [data, setData] = useState(null);
+  const [finding, setFinding] = useState(false);
+  const findingRef = useRef(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    load().then((d) => shown.current && setData(d)).catch(onError);
+  }, [load, reloadKey, onError]);
+
+  // A search started before this screen was opened again is still running on the server. Wait for it without starting another (each one is billed)
+  const running = Boolean(data?.running) && !finding;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => load().then((d) => shown.current && setData(d)).catch(() => {}), RECOMMENDATION_POLL_MS);
+    return () => clearInterval(timer);
+  }, [load, running]);
+
+  const find = async () => {
+    if (findingRef.current) return;
+    findingRef.current = true;
+    setFinding(true);
+    try {
+      const d = await search();
+      if (shown.current) setData(d);
+    } catch (err) {
+      onError(err);
+    } finally {
+      findingRef.current = false;
+      if (shown.current) setFinding(false);
+    }
+  };
+
+  return { data, busy: finding || running, find };
+}
+
 function SampleThumbnail({ url }) {
   const [failed, setFailed] = useState(false);
   if (url && !failed) return <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
@@ -1668,47 +1764,8 @@ function SampleThumbnail({ url }) {
 
 function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
   const language = useLanguage();
-  const [data, setData] = useState(null);
-  const [finding, setFinding] = useState(false);
-  const findingRef = useRef(false);
-  const shown = useRef(true);
-  useEffect(() => {
-    shown.current = true;
-    return () => {
-      shown.current = false;
-    };
-  }, []);
-
   // Reload when a feed is added or deleted, so that "Added" follows the feed list
-  const feedCount = feeds.length;
-  useEffect(() => {
-    api.recommendations().then((d) => shown.current && setData(d)).catch(onError);
-  }, [feedCount, onError]);
-
-  // A search started before this screen was opened again is still running on the server. Wait for it without starting another (each one is billed)
-  const running = Boolean(data?.running) && !finding;
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => api.recommendations().then((d) => shown.current && setData(d)).catch(() => {}), RECOMMENDATION_POLL_MS);
-    return () => clearInterval(timer);
-  }, [running]);
-
-  const find = async () => {
-    if (findingRef.current) return;
-    findingRef.current = true;
-    setFinding(true);
-    try {
-      const d = await api.findRecommendations();
-      if (shown.current) setData(d);
-    } catch (err) {
-      onError(err);
-    } finally {
-      findingRef.current = false;
-      if (shown.current) setFinding(false);
-    }
-  };
-
-  const busy = finding || running;
+  const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, feeds.length, onError);
   const enough = data && data.opened >= data.min_opened;
 
   return (
@@ -2087,6 +2144,12 @@ function TranslateUsage({ onError }) {
   );
 }
 
+const callKinds = {
+  summary: () => t('analytics.summary.kind_summary'),
+  recommend: () => t('analytics.summary.kind_recommend'),
+  recommend_articles: () => t('analytics.summary.kind_recommend_articles'),
+};
+
 function SummaryUsage({ onError }) {
   const [data, setData] = useState(null);
 
@@ -2121,6 +2184,7 @@ function SummaryUsage({ onError }) {
               <th>{t('analytics.month')}</th>
               <th className="num">{t('analytics.summary.count_column')}</th>
               <th className="num">{t('analytics.summary.recommend_column')}</th>
+              <th className="num">{t('analytics.summary.recommend_articles_column')}</th>
               <th className="num">{t('analytics.summary.input')}</th>
               <th className="num">{t('analytics.summary.output')}</th>
               <th className="num">{t('analytics.est_cost')}</th>
@@ -2132,6 +2196,7 @@ function SummaryUsage({ onError }) {
                 <td>{monthLabel(m.month)}</td>
                 <td className="num">{t('common.times', { n: count(m.summaries) })}</td>
                 <td className="num">{t('common.times', { n: count(m.recommendations) })}</td>
+                <td className="num">{t('common.times', { n: count(m.article_recommendations) })}</td>
                 <td className="num">{count(m.input_tokens)}</td>
                 <td className="num">{count(m.output_tokens)}</td>
                 <td className="num">{usd(m.cost)}</td>
@@ -2162,7 +2227,7 @@ function SummaryUsage({ onError }) {
             {data.calls.map((c) => (
               <tr key={c.id}>
                 <td className="nowrap">{dateTime(c.at)}</td>
-                <td className="nowrap">{c.kind === 'recommend' ? t('analytics.summary.kind_recommend') : t('analytics.summary.kind_summary')}</td>
+                <td className="nowrap">{(callKinds[c.kind] ?? callKinds.summary)()}</td>
                 <td className="wrap">
                   {c.label}
                   {c.error && <span className="failed">{t('analytics.failed')}</span>}
