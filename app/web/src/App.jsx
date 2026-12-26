@@ -226,7 +226,7 @@ export default function App() {
   const requestSeq = useRef(0);
   const loadArticles = useCallback(async () => {
     const seq = ++requestSeq.current;
-    if (['home', 'search', 'analytics', 'settings'].includes(scope.type)) {
+    if (['home', 'search', 'recommendations', 'analytics', 'settings'].includes(scope.type)) {
       setArticles([]);
       setNext(null);
       setListLoading(false);
@@ -251,7 +251,7 @@ export default function App() {
 
   // Refetching and replacing the list would drop what "load more" added and lose the reading position, so add only the new articles
   const mergeNewArticles = useCallback(async () => {
-    if (['home', 'search', 'analytics', 'settings'].includes(scope.type)) return;
+    if (['home', 'search', 'recommendations', 'analytics', 'settings'].includes(scope.type)) return;
     const seq = requestSeq.current;
     try {
       const data = await api.articles(scope, { unread: unreadOnly });
@@ -758,6 +758,14 @@ export default function App() {
             <span className="nav-label">{t('nav.bookmarks')}</span>
             <Count value={bookmarkCount} />
           </button>
+          {language.canSummarize && (
+            <button
+              className={`nav-row ${scope.type === 'recommendations' ? 'active' : ''}`}
+              onClick={() => selectScope({ type: 'recommendations' })}
+            >
+              <span className="nav-label">{t('nav.recommendations')}</span>
+            </button>
+          )}
 
           {groups.map((group) => (
             <div key={group.id ?? 'none'} className={`group${dropClass('group', group.id)}`} {...groupSortable(group.id)}>
@@ -879,6 +887,13 @@ export default function App() {
         <HomeView
           refreshing={refreshing}
           onOpenArticle={openTileArticle}
+          onMenu={() => setSidebarOpen(true)}
+          onError={fail}
+        />
+      ) : scope.type === 'recommendations' ? (
+        <RecommendationsView
+          feeds={feeds}
+          onAdd={(url) => setAdding({ categoryId: null, url })}
           onMenu={() => setSidebarOpen(true)}
           onError={fail}
         />
@@ -1050,7 +1065,7 @@ export default function App() {
                   <section className="summary" lang={language.code} aria-live="polite">
                     <p className="summary-label">{t('summary.label')}</p>
                     {article.summary && <p className="summary-text">{article.summary}</p>}
-                    {summaryState.loading && <p className="hint">{t('summary.loading')}</p>}
+                    {summaryState.loading && <p className="hint"><Spinner />{t('summary.loading')}</p>}
                     {summaryState.error && <p className="dialog-error">{summaryState.error}</p>}
                   </section>
                 )}
@@ -1076,7 +1091,7 @@ export default function App() {
                   {article.translated_title && <h1>{article.translated_title}</h1>}
                   {translation && <div className="content" dangerouslySetInnerHTML={{ __html: translation }} />}
                   {translateError && <p className="dialog-error">{translateError}</p>}
-                  {needsTranslation && !translateError && <p className="hint">{t('translation.loading')}</p>}
+                  {needsTranslation && !translateError && <p className="hint"><Spinner />{t('translation.loading')}</p>}
                 </article>
               </div>
               </>
@@ -1091,6 +1106,7 @@ export default function App() {
         <AddFeedDialog
           categories={categories}
           defaultCategoryId={adding.categoryId ?? null}
+          defaultUrl={adding.url ?? ''}
           onClose={() => setAdding(false)}
           onAdded={async (feed, added) => {
             setAdding(false);
@@ -1421,7 +1437,7 @@ function ReaderDialog({ article, onClose, onLoaded, onBookmark }) {
               <div className="content" dangerouslySetInnerHTML={{ __html: doc.translated_full_html }} />
             )}
             {translateError && <p className="dialog-error">{translateError}</p>}
-            {!doc.translated_full_html && !translateError && <p className="hint">{t('translation.loading')}</p>}
+            {!doc.translated_full_html && !translateError && <p className="hint"><Spinner />{t('translation.loading')}</p>}
           </article>
         </div>
       )}
@@ -1463,7 +1479,7 @@ function SummarySection({ state }) {
     <section className="summary" lang={language.code} aria-live="polite">
       <p className="summary-label">{t('summary.label')}</p>
       {state.text && <p className="summary-text">{state.text}</p>}
-      {state.loading && <p className="hint">{t('summary.loading')}</p>}
+      {state.loading && <p className="hint"><Spinner />{t('summary.loading')}</p>}
       {state.error && <p className="dialog-error">{state.error}</p>}
     </section>
   );
@@ -1633,6 +1649,155 @@ const usd = (value) =>
 const count = (value) => (value ?? 0).toLocaleString(locale);
 
 const monthLabel = (month) => new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1).toLocaleDateString(locale, { year: 'numeric', month: 'long' });
+
+const RECOMMENDATION_POLL_MS = 3000;
+
+function SampleThumbnail({ url }) {
+  const [failed, setFailed] = useState(false);
+  if (url && !failed) return <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  return (
+    <span className="recommend-noimage">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M3 16l5-5 4 4 3-3 6 6M4 4l16 16" />
+      </svg>
+      {url ? t('recommendations.image_failed') : t('recommendations.no_image')}
+    </span>
+  );
+}
+
+function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
+  const language = useLanguage();
+  const [data, setData] = useState(null);
+  const [finding, setFinding] = useState(false);
+  const findingRef = useRef(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+
+  // Reload when a feed is added or deleted, so that "Added" follows the feed list
+  const feedCount = feeds.length;
+  useEffect(() => {
+    api.recommendations().then((d) => shown.current && setData(d)).catch(onError);
+  }, [feedCount, onError]);
+
+  // A search started before this screen was opened again is still running on the server. Wait for it without starting another (each one is billed)
+  const running = Boolean(data?.running) && !finding;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => api.recommendations().then((d) => shown.current && setData(d)).catch(() => {}), RECOMMENDATION_POLL_MS);
+    return () => clearInterval(timer);
+  }, [running]);
+
+  const find = async () => {
+    if (findingRef.current) return;
+    findingRef.current = true;
+    setFinding(true);
+    try {
+      const d = await api.findRecommendations();
+      if (shown.current) setData(d);
+    } catch (err) {
+      onError(err);
+    } finally {
+      findingRef.current = false;
+      if (shown.current) setFinding(false);
+    }
+  };
+
+  const busy = finding || running;
+  const enough = data && data.opened >= data.min_opened;
+
+  return (
+    <section className="page recommendations">
+      <header className="list-head">
+        <button className="menu" aria-label={t('nav.open_menu')} onClick={onMenu}>
+          ☰
+        </button>
+        <h1>{t('recommendations.title')}</h1>
+      </header>
+      <div className="page-body">
+        <p className="hint settings-note">{t('recommendations.hint')}</p>
+        {!data ? (
+          <p className="empty">{t('common.loading')}</p>
+        ) : !language.canSummarize ? (
+          <p className="dialog-error settings-note">{t('recommendations.no_model')}</p>
+        ) : (
+          <>
+            <div className="recommend-actions">
+              <button className="primary" disabled={busy || !enough} onClick={find}>
+                {busy && <Spinner />}
+                {busy ? t('recommendations.finding') : data.at ? t('recommendations.find_again') : t('recommendations.find')}
+              </button>
+              <span className="hint">
+                {enough ? t('recommendations.opened', { n: data.opened }) : t('recommendations.too_few', { n: data.opened, min: data.min_opened })}
+              </span>
+            </div>
+            {data.at && (
+              <p className="hint settings-note">{t('recommendations.made_at', { time: dateTime(data.at), n: data.based_on })}</p>
+            )}
+            {data.at && !data.feeds.length && <p className="empty">{t('recommendations.none', { n: data.candidates })}</p>}
+            {data.feeds.length > 0 && (
+              <div className="settings-group">
+                {data.feeds.map((feed) => (
+                  <div key={feed.url} className="recommend-feed">
+                  <div className="settings-row">
+                    <Favicon feed={feed} />
+                    <span className="settings-label">
+                      {feed.site_url ? (
+                        <a href={feed.site_url} target="_blank" rel="noopener noreferrer">
+                          {feed.title}
+                        </a>
+                      ) : (
+                        <span>{feed.title}</span>
+                      )}
+                      <small>{feed.url}</small>
+                      {feed.reason && <small className="recommend-reason">{feed.reason}</small>}
+                    </span>
+                    {feed.subscribed ? (
+                      <span className="hint recommend-added">{t('recommendations.added')}</span>
+                    ) : (
+                      <button className="link" aria-label={t('recommendations.add_aria', { title: feed.title })} onClick={() => onAdd(feed.url)}>
+                        {t('recommendations.add')}
+                      </button>
+                    )}
+                  </div>
+                  {feed.articles?.length > 0 && (
+                    <ul className="recommend-samples" aria-label={t('recommendations.samples_aria', { title: feed.title })}>
+                      {feed.articles.map((sample, index) => {
+                        const content = (
+                          <>
+                            <SampleThumbnail url={sample.image_url} />
+                            <span className="recommend-sample-title">{sample.title}</span>
+                          </>
+                        );
+                        return (
+                          <li key={index}>
+                            {sample.url ? (
+                              <a href={sample.url} target="_blank" rel="noopener noreferrer">
+                                {content}
+                              </a>
+                            ) : (
+                              <div>{content}</div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
 
 function AnalyticsView({ tab, onTab, onMenu, onError }) {
   return (
@@ -1955,6 +2120,7 @@ function SummaryUsage({ onError }) {
             <tr>
               <th>{t('analytics.month')}</th>
               <th className="num">{t('analytics.summary.count_column')}</th>
+              <th className="num">{t('analytics.summary.recommend_column')}</th>
               <th className="num">{t('analytics.summary.input')}</th>
               <th className="num">{t('analytics.summary.output')}</th>
               <th className="num">{t('analytics.est_cost')}</th>
@@ -1965,6 +2131,7 @@ function SummaryUsage({ onError }) {
               <tr key={m.month}>
                 <td>{monthLabel(m.month)}</td>
                 <td className="num">{t('common.times', { n: count(m.summaries) })}</td>
+                <td className="num">{t('common.times', { n: count(m.recommendations) })}</td>
                 <td className="num">{count(m.input_tokens)}</td>
                 <td className="num">{count(m.output_tokens)}</td>
                 <td className="num">{usd(m.cost)}</td>
@@ -1984,6 +2151,7 @@ function SummaryUsage({ onError }) {
           <thead>
             <tr>
               <th>{t('analytics.time')}</th>
+              <th>{t('analytics.summary.kind_column')}</th>
               <th>{t('analytics.item')}</th>
               <th className="num">{t('analytics.summary.input')}</th>
               <th className="num">{t('analytics.summary.output')}</th>
@@ -1994,6 +2162,7 @@ function SummaryUsage({ onError }) {
             {data.calls.map((c) => (
               <tr key={c.id}>
                 <td className="nowrap">{dateTime(c.at)}</td>
+                <td className="nowrap">{c.kind === 'recommend' ? t('analytics.summary.kind_recommend') : t('analytics.summary.kind_summary')}</td>
                 <td className="wrap">
                   {c.label}
                   {c.error && <span className="failed">{t('analytics.failed')}</span>}
@@ -2909,6 +3078,10 @@ function ExternalIcon() {
   );
 }
 
+function Spinner() {
+  return <span className="spinner" aria-hidden="true" />;
+}
+
 function Favicon({ feed }) {
   const [failed, setFailed] = useState(false);
   if (!feed.icon_url || failed) {
@@ -2925,10 +3098,10 @@ function Count({ value }) {
   return value ? <span className="count">{value}</span> : null;
 }
 
-function AddFeedDialog({ categories, defaultCategoryId, onClose, onAdded, onImported }) {
+function AddFeedDialog({ categories, defaultCategoryId, defaultUrl, onClose, onAdded, onImported }) {
   const ref = useRef(null);
   const fileRef = useRef(null);
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(defaultUrl);
   const [categoryId, setCategoryId] = useState(defaultCategoryId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);

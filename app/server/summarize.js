@@ -59,21 +59,22 @@ const MONTH_JST = "strftime('%Y-%m', at / 1000, 'unixepoch', '+9 hours')";
 export function usageReport() {
   const rows = db
     .prepare(`
-      SELECT ${MONTH_JST} AS month, model, COUNT(*) AS summaries, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens
+      SELECT ${MONTH_JST} AS month, model, SUM(kind = 'summary') AS summaries, SUM(kind = 'recommend') AS recommendations, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens
       FROM summary_calls GROUP BY month, model ORDER BY month DESC
     `)
     .all();
   const months = new Map();
   for (const row of rows) {
-    const month = months.get(row.month) ?? { month: row.month, summaries: 0, input_tokens: 0, output_tokens: 0, cost: 0 };
+    const month = months.get(row.month) ?? { month: row.month, summaries: 0, recommendations: 0, input_tokens: 0, output_tokens: 0, cost: 0 };
     month.summaries += row.summaries;
+    month.recommendations += row.recommendations;
     month.input_tokens += row.input_tokens;
     month.output_tokens += row.output_tokens;
     month.cost += tokenCost(row, llmPrice(row.model)) ?? 0;
     months.set(row.month, month);
   }
   const calls = db
-    .prepare('SELECT id, at, label, model, input_tokens, output_tokens, error FROM summary_calls ORDER BY id DESC LIMIT 100')
+    .prepare('SELECT id, at, kind, label, model, input_tokens, output_tokens, error FROM summary_calls ORDER BY id DESC LIMIT 100')
     .all();
   const model = getLlmModel();
   return {

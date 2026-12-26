@@ -47,6 +47,8 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens, "← Back to
 ## Read and unread
 
 - Opening an article marks it as read. It can be marked as unread again from the preview toolbar or with the `m` key.
+- How an article became read is recorded on the article (`read_by`): `article` when it was marked one at a time (by opening it, or with "Mark as read"), `list` when it was marked with "Mark all read". Marking it as unread clears it. Recommended feeds use only the `article` ones ([recommendations.md](recommendations.md)).
+- For articles that were read before this was recorded, it is decided once at startup (`db.js`): articles sharing exactly the same read time are `list` ("Mark all read" gives every article the same time), and the others are `article`.
 - The sidebar shows the unread count for each feed, each category, and all articles. The unread counts are updated every 60 seconds (every 3 seconds while fetching).
 
 ## Bookmarks
@@ -74,10 +76,10 @@ Available when the focus is not in an input field.
 |---|---|
 | `GET /api/articles` | List. `feed_id`, `category_id` (`none` for uncategorized), `unread=1`, `bookmarked=1`, `before`, `limit` (max 200) |
 | `GET /api/articles/:id` | The article's body, translation, summary (`summary`), and whether it is already in the translation language (`same_language`; false until the original language is known) |
-| `POST /api/articles/:id/read` | Set read / unread (`read`) |
+| `POST /api/articles/:id/read` | Set read / unread (`read`). Records that it was read one at a time |
 | `POST /api/articles/:id/bookmark` | Set the bookmark (`bookmarked`) |
 | `POST /api/bookmarks/clear` | Removes every bookmark. Returns the number removed (`changed`) |
 | `POST /api/articles/:id/fulltext` | Fetch the full text from the original page and save it |
 | `POST /api/articles/:id/translate` | Translate (the full text if `full` is true) |
 | `POST /api/articles/:id/summarize` | Summarize ([summary.md](summary.md)) |
-| `POST /api/mark-read` | Mark all unread articles in the given scope as read at once |
+| `POST /api/mark-read` | Mark all unread articles in the given scope as read at once. Records that they were read with "Mark all read" |

@@ -1,0 +1,70 @@
+# Recommended feeds
+
+Naname Reader asks the LLM to suggest feeds that are not subscribed to yet, from the articles opened most recently. The screen is "Recommended" in the sidebar (`/recommendations`).
+
+## Usage
+
+Press "Search for recommended feeds". The LLM model chosen in the settings ([summary.md](summary.md)) suggests feeds, the server checks each one, and the feeds that passed the check are listed with a short description of each.
+
+| Item | Specification |
+|---|---|
+| When it runs | Only when the button is pressed. Opening the screen does not search (because each search is billed) |
+| Storage | The result of the last search is saved (`feed_recommendations` in the `settings` table) and shown as is the next time the screen is opened. A new search replaces it. A failed search leaves it as it was |
+| While searching | The button is disabled and shows "Searching…". A search requested while one is in progress waits for it, so the LLM is called once. If the screen is opened again during a search, it waits for that search by asking every 3 seconds (`RECOMMENDATION_POLL_MS`) without starting another |
+| One feed in the list | The icon of the site, the name of the feed (a link to the site, when its URL is known), the URL of the feed, a one-sentence description of what the feed covers, up to 3 of its recent articles, and "Add" |
+| "Add" | Opens the "Add feed" dialog ([feeds.md](feeds.md)) with the URL filled in. The category is chosen there |
+| A feed already subscribed | Shows "Added" instead of the button. This follows the feed list, so it also changes when the feed is deleted |
+| When no LLM model is chosen | "Recommended" is not shown in the sidebar. The screen opened by its URL asks to choose a model, and has no button |
+| Sample articles | The first 3 articles in the feed (`SAMPLE_ARTICLES`), each with its title and a thumbnail, linking to the original article in a new tab. They are taken from the feed fetched for the check and saved with the result; they are not saved as articles. The thumbnail is looked for in the same order as for a registered article ([feeds.md](feeds.md)): the image information of the feed, the first image in the body, and, only when neither exists, the OGP image of the original article's page (one fetch per such article, through `safeFetch`). An article for which none is found shows a frame that says "No image"; an image that was found but cannot be loaded by the browser shows "Image could not be loaded" |
+| Language of the description | The translation language ([translation.md](translation.md)), as for summaries |
+
+## Articles the suggestion is based on
+
+| Item | Rule |
+|---|---|
+| Target | Articles that were marked as read one at a time (by opening them, or with "Mark as read"). Articles read with "Mark all read" are not used, because they were not necessarily read ("Read and unread" in [articles.md](articles.md)) |
+| Number | The latest 50 by the time they were read (`RECENT_ARTICLES` in `recommend.js`) |
+| Minimum | 5 articles (`MIN_ARTICLES`). With fewer, the button is disabled, and the API returns 400 without calling the LLM |
+| What is sent | The title of each article (up to 200 characters) and the name of its feed. The body is not sent |
+| Subscribed feeds | The name and the URL of the site (or of the feed) of up to 300 feeds (`MAX_SUBSCRIBED`), so that they are not suggested |
+
+- Articles deleted after the period for keeping read articles ([operations.md](operations.md)) are no longer counted.
+- The titles and the feed names are sent to the provider of the chosen model (Amazon Bedrock, Anthropic, or OpenAI).
+
+## Checking the suggestions
+
+An LLM can name a site that does not exist or has no feed, so every suggestion is checked before it is shown.
+
+| Item | Rule |
+|---|---|
+| Number of suggestions | Up to 8 (`MAX_CANDIDATES`). The LLM answers with a JSON array of the name, the URL, and the description (`reason`). It is told to describe the feed only, without mentioning the reader or the articles the reader opened |
+| URL | Only `http` and `https`. Anything else is dropped without being fetched |
+| Check | The URL is fetched in the same way as when a feed is added (`discoverFeed`; a site URL is resolved to its feed), through `safeFetch` ([operations.md](operations.md)). 4 at a time |
+| Dropped | A URL at which no feed is found, a feed that is already subscribed, and a second suggestion of the same feed |
+| Name shown | The title in the feed. If it has none, the name the LLM gave |
+| Icon | Looked up on the page of the site for each feed that passed the check, in the same way as for a registered feed ("Thumbnails and icons" in [feeds.md](feeds.md)), and saved with the result. When it cannot be loaded, the initial letter is shown |
+| When none remains | The search succeeds with an empty list, and the screen says that none of the suggested feeds could be confirmed |
+
+## LLM call
+
+The call goes through `complete()` in `llm-client.js`, the same as summaries ("LLM calls" in [summary.md](summary.md)). Output is at most 4,000 tokens. The model is read once at the start of a search.
+
+| Situation | Result |
+|---|---|
+| No LLM model is chosen | 400. The LLM is not called and nothing is recorded |
+| Fewer than 5 opened articles | 400. The LLM is not called and nothing is recorded |
+| The answer is not a JSON array | 502 "Could not find recommendations (the answer of the model could not be read)" |
+| The model refuses | 502 "Could not find recommendations (the model declined to answer)" |
+| On Bedrock, no permission (403) | 502 "Could not find recommendations (no permission to use Amazon Bedrock)" |
+| Other LLM errors | 502 "Could not find recommendations (provider name status code)" |
+
+## Usage records
+
+Every search is recorded in `summary_calls` with the kind `recommend` (the requested model and the numbers of input and output tokens). Failures are recorded too. The totals are on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
+
+## API
+
+| Method and path | Content |
+|---|---|
+| `GET /api/recommendations` | The saved result: the time of the search (`at`; null if never searched), the number of articles it was based on (`based_on`), the number of suggestions checked (`candidates`), the feeds (`feeds`; each has `url`, `title`, `site_url`, `icon_url`, `reason` for the description, `articles` for the sample articles (`title`, `url`, `image_url`), and `subscribed`), the number of opened articles that would be used now (`opened`), the minimum (`min_opened`), and whether a search is in progress (`running`) |
+| `POST /api/recommendations` | Searches, saves the result, and returns the same content as `GET` |

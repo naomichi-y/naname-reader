@@ -15,6 +15,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | [theme.md](theme.md) | テーマ（画面の配色） |
 | [translation.md](translation.md) | 翻訳の言語の設定と、記事の翻訳 |
 | [summary.md](summary.md) | 記事の要約（LLM）と、LLM のモデルの設定 |
+| [recommendations.md](recommendations.md) | おすすめフィード（最近開いた記事をもとに、LLM がフィードを提案する） |
 | [analytics.md](analytics.md) | アナリティクス（フィード・翻訳・要約） |
 | [operations.md](operations.md) | ログイン、環境変数、デプロイ、セキュリティ上の決まり |
 
@@ -50,6 +51,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `app/server/i18n.js`、`app/server/locales/` | サーバーが返す文。メッセージ ID ごとに、言語ごとの表（`en.js`、`ja.js`）で持つ |
 | `app/server/pricing.js` | 概算額の単価（AWS の料金表から取る。Google Cloud Translation と DeepL は固定の値） |
 | `app/server/summarize.js` | LLM での要約と使用量の記録 |
+| `app/server/recommend.js` | おすすめフィード。LLM への依頼、提案されたフィードの確認、結果の保存 |
 | `app/server/auth.js` | ログイン（ID とパスワード、パスキー） |
 | `app/server/reset-account.js` | アカウントを消すコマンド（パスワードを忘れたとき） |
 | `app/server/net.js` | 外部 URL を安全に取得する共通処理 |
@@ -74,6 +76,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `/feeds/<フィード ID>` | フィードの記事 |
 | `/categories/<カテゴリ ID>`、`/categories/none` | カテゴリの記事（`none` は未分類） |
 | `/bookmarks` | ブックマーク |
+| `/recommendations` | おすすめフィード |
 | `/analytics`、`/analytics/translate`、`/analytics/summary` | アナリティクス（フィード・翻訳・要約） |
 | `/settings`、`/settings/feeds`、`/settings/account` | 設定（全般・フィード・アカウント。タブはこの順で、最初に開くのは全般） |
 
@@ -83,7 +86,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 
 ## サイドバー
 
-上から順に、ロゴ（押すとホーム）、検索の入力欄、ホーム、すべての記事、ブックマーク、カテゴリとフィードが並びます。
+上から順に、ロゴ（押すとホーム）、検索の入力欄、ホーム、すべての記事、ブックマーク、おすすめ（LLM のモデルを選んでいるあいだだけ。[recommendations.md](recommendations.md)）、カテゴリとフィードが並びます。
 フッターには「すべて更新」と、アカウントのメニュー（アナリティクス、設定、ログアウト）があります。アカウントのメニューのボタンには、プロフィールアイコンを表示し、登録していなければ ID の頭文字を表示します（[operations.md](operations.md)）。
 
 - フィードとカテゴリは、ドラッグで並べ替えられます。フィードを別のカテゴリの上に落とすと、そのカテゴリへ移ります。
@@ -100,14 +103,15 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | ファイル | 確かめていること | 対応する文書 |
 |---|---|---|
 | `routes.test.js` | 画面と URL の対応 | この文書の「画面と URL」 |
-| `api.test.js` | API 全体（一覧、絞り込み、ホーム、検索、カテゴリ、並び順、OPML、表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、保存済みの訳と要約の削除など） | 各文書の「API」 |
+| `api.test.js` | API 全体（一覧、絞り込み、ホーム、検索、カテゴリ、並び順、OPML、表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、保存済みの訳と要約の削除、記事が既読になった方法、おすすめフィードなど） | 各文書の「API」 |
 | `feeds.test.js` | フィードの発見、記事の取り込み、失敗したときの動き | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | サムネイルとアイコンの探し方 | [feeds.md](feeds.md) |
-| `db.test.js` | 新しい環境は LLM のモデルも翻訳エンジンも選ばれていない状態で始まり、すでにフィードのある環境は以前の初めの値を引き継ぐこと。プロフィールアイコンより前に作ったアカウントが残ること | [operations.md](operations.md)、[summary.md](summary.md)、[translation.md](translation.md) |
+| `db.test.js` | 新しい環境は LLM のモデルも翻訳エンジンも選ばれていない状態で始まり、すでにフィードのある環境は以前の初めの値を引き継ぐこと。プロフィールアイコンより前に作ったアカウントが残ること。既読にした方法を記録する前に既読だった記事を、「1 件ずつ」と「すべて既読にする」に分けること | [operations.md](operations.md)、[summary.md](summary.md)、[translation.md](translation.md)、[articles.md](articles.md) |
 | `cleanup.test.js` | 古い記事と使用量の記録を消す条件、消した記事を取り込み直さないこと | [operations.md](operations.md) |
 | `opml.test.js` | OPML の読み取りと書き出し（並び順、エスケープ、書き出したファイルを読み戻せること） | [feeds.md](feeds.md) |
 | `translate.test.js` | 翻訳エンジンの選び方とエンジンごとの送り方、訳す先の言語、元の言語の自動判定、分割して送る決まり、使用量の記録と概算額 | [translation.md](translation.md) |
 | `summarize.test.js` | LLM のモデルと提供元の選び方、Bedrock、Anthropic、OpenAI のモデルの一覧の取得、Bedrock（Messages API の形、Converse API）と Anthropic の API、OpenAI の API に送る内容、断られたときの扱い、使用量の記録 | [summary.md](summary.md) |
+| `recommend.test.js` | おすすめフィード。送る記事とフィード、提案されたフィードの確認、LLM を呼ばない条件、失敗、使用量の記録 | [recommendations.md](recommendations.md) |
 | `connection-test.test.js` | 設定の「テスト」が返す結果と失敗の理由、使用量への記録 | [summary.md](summary.md)、[translation.md](translation.md) |
 | `pricing.test.js` | 料金表から単価を取る決まり、取れないときの既定値 | [analytics.md](analytics.md) |
 | `i18n.test.js` | 言語の表にない ID、使われていない ID、表どうしの食い違い、表示言語の設定 | [display-language.md](display-language.md) |
@@ -134,6 +138,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `settings.spec.js` | 設定ページでのカテゴリとフィードの追加・変更・削除、OPML のエクスポートのダウンロード。プロフィールアイコンの登録と削除、保存済みの訳と要約の削除 | [feeds.md](feeds.md)、[operations.md](operations.md)、[translation.md](translation.md) |
 | `split.spec.js` | 上下 2 ペインの分け方の変更、「訳も表示」を別の記事に引き継がないこと、訳のペインの閉じるボタン | [translation.md](translation.md) |
 | `llm-choice.spec.js` | 何も選んでいないあいだは要約と翻訳のアイコンを出さないこと、設定でモデルとエンジンを選ぶと出ること。使えなくなったモデルの表示、全般タブの選択肢の並び | [summary.md](summary.md)、[translation.md](translation.md) |
+| `recommendations.spec.js` | おすすめフィードの画面。保存してある結果、「追加」、押せない検索ボタン、LLM のモデルを選んでいないときの画面、狭い画面 | [recommendations.md](recommendations.md) |
 | `display-language.spec.js` | 表示言語を変えると画面の文言が切り替わること | [display-language.md](display-language.md) |
 | `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
 | `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え | この文書の「サイドバー」 |
@@ -146,7 +151,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | ログイン | テスト用のアカウントをデータベースに入れ、署名付きの Cookie を直接入れる |
 | 外部への通信 | フィードの URL は内部アドレスにして、取得が必ず拒否されるようにする |
 | LLM のモデルと翻訳エンジン | データの中で、Amazon Bedrock の Claude Sonnet 5.6 と LLM を選んでおく（`chooseLlm`）。アイコンを出すため |
-| 翻訳・要約 | 呼ばない。画面が API（`…/translate`、`…/summarize`）を呼ぼうとしたら、そのテストを失敗にする（課金を避けるため） |
+| 翻訳・要約・おすすめフィード | 呼ばない。画面が API（`…/translate`、`…/summarize`、`POST /api/recommendations`）を呼ぼうとしたら、そのテストを失敗にする（課金を避けるため） |
 | 画面の幅 | 1280px（サイドバーが常に出る幅）。狭い画面のテストだけ 390px |
 
 - 画面の操作や文言を変えたら、対応する E2E テストも直してください。

@@ -37,7 +37,7 @@ The preview and the dialog of the same article use the same summary.
 
 ## LLM model
 
-The model used for summaries is chosen under "LLM model" on the "General" tab of "Settings" (`/settings`). The same model is also used for translation when the translation engine is LLM ([translation.md](translation.md)). It used to be called "Summary model" (the value that was chosen is carried over).
+The model used for summaries is chosen under "LLM model" on the "General" tab of "Settings" (`/settings`). The same model is also used for translation when the translation engine is LLM ([translation.md](translation.md)), and for recommended feeds ([recommendations.md](recommendations.md)). It used to be called "Summary model" (the value that was chosen is carried over).
 
 | Item | Specification |
 |---|---|
@@ -174,7 +174,7 @@ When the model refuses to summarize (`stop_reason` is `refusal`), the summary is
 
 ## Usage records
 
-Every time a summary is requested, the target article, the ID of the requested model, and the numbers of input and output tokens are recorded in `summary_calls` (the model name in the response can have a different form, which would make it impossible to look up the rates by ID, so the requested ID is kept). Failures are recorded too.
+Every time a summary is requested, the target article, the ID of the requested model, and the numbers of input and output tokens are recorded in `summary_calls` (the model name in the response can have a different form, which would make it impossible to look up the rates by ID, so the requested ID is kept). Failures are recorded too. A summary is recorded with the kind `summary`; the same table also holds the searches for recommended feeds, with the kind `recommend` ([recommendations.md](recommendations.md)).
 The totals can be seen on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
 
 ## API

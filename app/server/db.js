@@ -113,6 +113,16 @@ for (const [key, former] of [['llm_model', 'global.anthropic.claude-sonnet-5-6']
 
 if (!columns.includes('bookmarked_at')) db.exec('ALTER TABLE articles ADD COLUMN bookmarked_at INTEGER');
 
+// article: read one at a time, list: "mark all as read". For rows read before this column existed, "mark all as read" is told apart by its rows sharing one read_at
+if (!columns.includes('read_by')) {
+  db.exec(`
+    ALTER TABLE articles ADD COLUMN read_by TEXT;
+    UPDATE articles
+    SET read_by = CASE WHEN read_at IN (SELECT read_at FROM articles WHERE read_at IS NOT NULL GROUP BY read_at HAVING COUNT(*) > 1) THEN 'list' ELSE 'article' END
+    WHERE read_at IS NOT NULL;
+  `);
+}
+
 const feedColumns = db.prepare('PRAGMA table_info(feeds)').all().map((c) => c.name);
 if (!feedColumns.includes('icon_url')) db.exec('ALTER TABLE feeds ADD COLUMN icon_url TEXT');
 
@@ -167,6 +177,9 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS summary_calls_at ON summary_calls (at);
 `);
+if (!db.prepare('PRAGMA table_info(summary_calls)').all().some((c) => c.name === 'kind')) {
+  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations)
+}
 
 // Drop the tables of the X feature (referencing children first)
 for (const table of ['x_api_calls', 'x_posts', 'x_keywords']) db.exec(`DROP TABLE IF EXISTS ${table}`);

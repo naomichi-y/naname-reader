@@ -47,6 +47,8 @@
 ## 既読と未読
 
 - 記事を開くと既読になります。プレビューのツールバーか `m` キーで未読に戻せます。
+- 既読になった方法を、記事に記録します（`read_by`）。1 件ずつ既読にしたとき（開いたとき、「既読にする」を押したとき）は `article`、「すべて既読にする」で既読にしたときは `list` です。未読に戻すと消えます。おすすめフィードは、`article` の記事だけを使います（[recommendations.md](recommendations.md)）。
+- これを記録する前に既読だった記事は、起動時に 1 回だけ決めます（`db.js`）。既読の時刻がまったく同じ記事どうしは `list`（「すべて既読にする」は、すべての記事に同じ時刻を入れるため）、それ以外は `article` です。
 - サイドバーには、フィード、カテゴリ、すべての記事ごとの未読数を出します。未読数は 60 秒ごと（取得中は 3 秒ごと）に更新します。
 
 ## ブックマーク
@@ -74,10 +76,10 @@
 |---|---|
 | `GET /api/articles` | 一覧。`feed_id`、`category_id`（`none` で未分類）、`unread=1`、`bookmarked=1`、`before`、`limit`（最大 200） |
 | `GET /api/articles/:id` | 記事の本文、訳文、要約（`summary`）、元から翻訳の言語かどうか（`same_language`。元の言語が分かるまでは false） |
-| `POST /api/articles/:id/read` | 既読・未読を設定（`read`） |
+| `POST /api/articles/:id/read` | 既読・未読を設定（`read`）。1 件ずつ既読にしたと記録する |
 | `POST /api/articles/:id/bookmark` | ブックマークを設定（`bookmarked`） |
 | `POST /api/bookmarks/clear` | すべてのブックマークを外す。外した件数（`changed`）を返す |
 | `POST /api/articles/:id/fulltext` | 元ページから全文を取得して保存 |
 | `POST /api/articles/:id/translate` | 翻訳（`full` が true なら全文） |
 | `POST /api/articles/:id/summarize` | 要約（[summary.md](summary.md)） |
-| `POST /api/mark-read` | 指定した範囲の未読をまとめて既読にする |
+| `POST /api/mark-read` | 指定した範囲の未読をまとめて既読にする。「すべて既読にする」で既読にしたと記録する |

@@ -17,6 +17,7 @@ A self-hosted RSS reader with AI summaries and translation built in. It summariz
 - **Costs you can see.** Every translation and summary is recorded. The analytics page shows usage and an estimated cost by month, engine, and model. Results are saved and reused, so you pay for an article once.
 - **One container, nothing to configure.** A Node.js server with SQLite inside, started by `docker compose up`. No required environment variables, no external database, no search service.
 - **Works on AWS without an API key.** On EC2, Naname Reader calls Bedrock with the instance role, which covers both summaries and LLM translation. Off AWS, one Anthropic or OpenAI API key is enough, or Bedrock can be called with the access key of an IAM user. Google Cloud Translation and DeepL need their own API key wherever the app runs.
+- **Feeds picked for you.** One button asks the LLM for feeds you do not follow yet, based on the articles you opened recently. Only suggestions with a working feed are listed.
 - **A login that is safe from the first minute.** Creating the account needs a one-time code printed to the server log, so nobody else can claim a fresh install. After that, sign in with a password or a passkey; repeated failures are slowed down.
 
 It also has what you expect from a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old read articles.
@@ -42,7 +43,7 @@ The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader
 
 ## Translation and summary engines
 
-Set what you have in `.env`, then run `docker compose up -d`. Only the engines you configure can be selected in the settings.
+Set what you have in `.env`, a file next to `compose.yaml`, then run `docker compose up -d`. [.env.example](.env.example) lists every variable, with all of them turned off; copy it to `.env` and remove the `#` of the ones you set. Only the engines you configure can be selected in the settings.
 
 | Engine | Used for | How to enable |
 |---|---|---|

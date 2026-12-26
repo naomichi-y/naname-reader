@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { discoverFeed, refreshFeed } from '../server/feeds.js';
 import { HttpError } from '../server/net.js';
-import { stubFetch, HOST, rss, xmlResponse, htmlResponse } from './helpers/fetch.js';
+import { stubFetch, HOST, rss, atom, xmlResponse, htmlResponse } from './helpers/fetch.js';
 
 let stub;
 beforeEach(() => db.exec('DELETE FROM feeds'));
@@ -176,4 +176,29 @@ test('deleting a feed also deletes its articles', async () => {
   await refreshFeed(feed);
   db.prepare('DELETE FROM feeds WHERE id = ?').run(feed.id);
   assert.equal(articlesOf(feed.id).length, 0);
+});
+
+test('an Atom entry takes its thumbnail from a link with rel="enclosure" and an image type (the form Hatena Blog uses); an enclosure of another type is not used, and the link to the article is unchanged', async () => {
+  const feed = addFeed();
+  stub = stubFetch(() =>
+    xmlResponse(
+      atom('Atom feed', [
+        { title: 'With image', link: `${HOST}/a/1`, enclosure: `${HOST}/img/1.png` },
+        { title: 'With audio', link: `${HOST}/a/2`, enclosure: `${HOST}/audio/2.mp3`, type: 'audio/mpeg' },
+      ]),
+    ),
+  );
+  await refreshFeed(feed);
+  assert.deepEqual(articlesOf(feed.id).map((a) => [a.title, a.url, a.image_url]), [
+    ['With image', `${HOST}/a/1`, `${HOST}/img/1.png`],
+    ['With audio', `${HOST}/a/2`, null],
+  ]);
+});
+
+test('an RSS enclosure whose type is not a media type is still used as the thumbnail when its URL ends in an image extension (the form Zenn uses); an enclosure of another file is not', async () => {
+  const feed = addFeed();
+  const item = (title, url) => `<item><title>${title}</title><link>${HOST}/${title}</link><enclosure url="${url}" length="0" type="false"/></item>`;
+  stub = stubFetch(() => xmlResponse(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>${HOST}/</link>${item('a', `${HOST}/og/a.png?_a=1`)}${item('b', `${HOST}/audio/b.mp3`)}</channel></rss>`));
+  await refreshFeed(feed);
+  assert.deepEqual(articlesOf(feed.id).map((a) => [a.title, a.image_url]), [['a', `${HOST}/og/a.png?_a=1`], ['b', null]]);
 });

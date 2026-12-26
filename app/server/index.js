@@ -25,6 +25,7 @@ import { refreshPrices, PRICE_REFRESH_MS } from './pricing.js';
 import { toText } from './sanitize.js';
 import { refreshAnthropicModels, refreshOpenAiModels, refreshBedrockModels, providerModelsError } from './llm-client.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS } from './summarize.js';
+import { recommendations, refreshRecommendations, RecommendError } from './recommend.js';
 import { installAuth } from './auth.js';
 import { runCleanup, CLEANUP_INTERVAL_MS } from './cleanup.js';
 import { fillMissingIcons } from './favicons.js';
@@ -386,7 +387,7 @@ api.post('/articles/:id/read', async (c) => {
   const article = getArticle(c.req.param('id'));
   const body = await c.req.json().catch(() => ({}));
   const readAt = body.read === false ? null : Date.now();
-  db.prepare('UPDATE articles SET read_at = ? WHERE id = ?').run(readAt, article.id);
+  db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?').run(readAt, readAt ? 'article' : null, article.id);
   return c.json({ read_at: readAt });
 });
 
@@ -530,7 +531,7 @@ api.post('/mark-read', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const s = scope({ feedId: body.feed_id, categoryId: body.category_id });
   const { changes } = db
-    .prepare(`UPDATE articles AS a SET read_at = :now WHERE a.read_at IS NULL AND ${s.sql}`)
+    .prepare(`UPDATE articles AS a SET read_at = :now, read_by = 'list' WHERE a.read_at IS NULL AND ${s.sql}`)
     .run({ ...s.params, now: Date.now() });
   return c.json({ changed: changes });
 });
@@ -543,6 +544,22 @@ api.post('/bookmarks/clear', (c) => {
 api.get('/translate/usage', (c) => c.json(translateUsage()));
 
 api.get('/summary/usage', (c) => c.json(summaryUsage()));
+
+api.get('/recommendations', (c) => c.json(recommendations()));
+
+api.post('/recommendations', async (c) => {
+  try {
+    await refreshRecommendations();
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    console.error('recommend failed:', err.name, err.status ?? '', err.message);
+    if (err instanceof RecommendError) throw new HttpError(502, t('recommend.error', { reason: err.message }));
+    const provider = llmProviderName(getLlmModel());
+    if (err.status === 403 && provider === 'Amazon Bedrock') throw new HttpError(502, t('recommend.bedrock_permission_error'));
+    throw new HttpError(502, t('recommend.error', { reason: err.status ? `${provider} ${err.status}` : err.name }));
+  }
+  return c.json(recommendations());
+});
 
 const homeCategories = () => {
   const hidden = getHomeHiddenCategories();
