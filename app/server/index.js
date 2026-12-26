@@ -18,6 +18,7 @@ import {
   languageName, languageId, sameLanguage, savedIn,
   THEMES, getTheme, setTheme,
   ARTICLE_RETENTION_CHOICES, getArticleRetentionDays, setArticleRetentionDays,
+  RECOMMEND_ARTICLES_CHOICES, getRecommendArticles, setRecommendArticles,
   HOME_DAYS_CHOICES, getHomeDays, setHomeDays, UNCATEGORIZED, getHomeHiddenCategories, setHomeHiddenCategories,
 } from './settings.js';
 import { t } from './i18n.js';
@@ -581,6 +582,8 @@ const settings = () => ({
   home_days: getHomeDays(),
   home_days_choices: HOME_DAYS_CHOICES,
   home_categories: homeCategories(),
+  recommend_articles: getRecommendArticles(),
+  recommend_articles_choices: RECOMMEND_ARTICLES_CHOICES,
   language: getLanguage(),
   languages: LANGUAGES.map((l) => ({ ...l, name: t(languageId(l.code)) })),
   translate_engine: getTranslateEngine(),
@@ -628,7 +631,7 @@ api.post('/settings/test', async (c) => {
 api.put('/settings', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const has = (key) => body[key] !== undefined;
-  if (!['display_language', 'theme', 'language', 'translate_engine', 'llm_model', 'article_retention_days', 'home_days', 'home_hidden_categories'].some(has)) throw new HttpError(400, t('api.settings.nothing_to_change'));
+  if (!['display_language', 'theme', 'language', 'translate_engine', 'llm_model', 'article_retention_days', 'home_days', 'home_hidden_categories', 'recommend_articles'].some(has)) throw new HttpError(400, t('api.settings.nothing_to_change'));
   // If any value is not selectable, refuse without changing anything
   if (has('language') && !LANGUAGES.some((l) => l.code === body.language)) throw new HttpError(400, t('api.settings.language_invalid'));
   if (has('display_language') && !DISPLAY_LANGUAGES.some((l) => l.code === body.display_language)) {
@@ -637,6 +640,7 @@ api.put('/settings', async (c) => {
   if (has('theme') && !THEMES.includes(body.theme)) throw new HttpError(400, t('api.settings.theme_invalid'));
   if (has('article_retention_days') && !ARTICLE_RETENTION_CHOICES.includes(body.article_retention_days)) throw new HttpError(400, t('api.settings.retention_invalid'));
   if (has('home_days') && !HOME_DAYS_CHOICES.includes(body.home_days)) throw new HttpError(400, t('api.settings.home_days_invalid'));
+  if (has('recommend_articles') && !RECOMMEND_ARTICLES_CHOICES.includes(body.recommend_articles)) throw new HttpError(400, t('api.settings.recommend_articles_invalid'));
   if (has('home_hidden_categories') && !isHomeCategoryList(body.home_hidden_categories)) throw new HttpError(400, t('api.settings.home_categories_invalid'));
   if (has('llm_model') && !isLlmModelAvailable(body.llm_model)) throw new HttpError(400, t('api.settings.model_invalid'));
   if (has('translate_engine') && !isEngineAvailable(body.translate_engine, has('llm_model') ? body.llm_model : getLlmModel())) throw new HttpError(400, t('api.settings.engine_invalid'));
@@ -644,6 +648,7 @@ api.put('/settings', async (c) => {
   if (has('theme')) setTheme(body.theme);
   if (has('article_retention_days')) setArticleRetentionDays(body.article_retention_days);
   if (has('home_days')) setHomeDays(body.home_days);
+  if (has('recommend_articles')) setRecommendArticles(body.recommend_articles);
   if (has('home_hidden_categories')) setHomeHiddenCategories(body.home_hidden_categories);
   if (has('language')) setLanguage(body.language);
   const usedBedrock = usesBedrock();

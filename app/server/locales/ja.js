@@ -29,6 +29,7 @@ export default {
   'api.settings.language_invalid': 'その言語は選べません',
   'api.settings.model_invalid': 'そのモデルは選べません',
   'api.settings.nothing_to_change': '変える設定がありません',
+  'api.settings.recommend_articles_invalid': 'その件数は選べません',
   'api.settings.retention_invalid': 'その期間は選べません',
   'api.settings.theme_invalid': 'そのテーマは選べません',
   'auth.env.incomplete': '設定が完了していません',

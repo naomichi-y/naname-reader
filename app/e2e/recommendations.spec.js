@@ -65,3 +65,14 @@ test('on a narrow screen the result fits the width', async ({ page, app }) => {
   await expect(page.locator('.recommendations .settings-row')).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('the number of articles to use is chosen in the General tab of settings; it starts at 50 and is saved as soon as it is chosen', async ({ page, app }) => {
+  await page.goto('/settings');
+  const select = page.getByLabel('Opened articles used for recommended feeds');
+  await expect(select).toHaveValue('50');
+  expect(await select.locator('option').allTextContents()).toEqual(['Latest 20 articles', 'Latest 50 articles', 'Latest 100 articles', 'Latest 200 articles']);
+  await select.selectOption('100');
+  await expect.poll(() => app.db.prepare("SELECT value FROM settings WHERE key = 'recommend_articles'").get()?.value).toBe('100');
+  await page.reload();
+  await expect(page.getByLabel('Opened articles used for recommended feeds')).toHaveValue('100');
+});

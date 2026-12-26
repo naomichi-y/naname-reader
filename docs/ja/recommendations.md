@@ -23,13 +23,26 @@ Naname Reader は、最近開いた記事をもとに、まだ登録していな
 | 項目 | 決まり |
 |---|---|
 | 対象 | 1 件ずつ既読にした記事（開いた記事と、「既読にする」で既読にした記事）。「すべて既読にする」で既読にした記事は使わない。読んだとは限らないため（[articles.md](articles.md) の「既読と未読」） |
-| 件数 | 既読にした時刻の新しい順に 50 件（`recommend.js` の `RECENT_ARTICLES`） |
+| 件数 | 既読にした時刻の新しい順に、設定で選んだ件数まで（下の「記事の数」。初めは 50 件） |
 | 最少 | 5 件（`MIN_ARTICLES`）。足りないときはボタンを押せず、API は LLM を呼ばずに 400 を返す |
 | 送るもの | 記事ごとの題名（200 文字まで）と、そのフィードの名前。本文は送らない |
 | 登録済みのフィード | 提案されないように、300 件まで（`MAX_SUBSCRIBED`）のフィードの名前とサイトの URL（なければフィードの URL）を送る |
 
 - 既読記事を残す期間（[operations.md](operations.md)）が過ぎて削除された記事は、数に入りません。
 - 題名とフィードの名前は、選んだモデルの提供元（Amazon Bedrock、Anthropic、OpenAI）に送られます。
+
+## 記事の数
+
+使う開いた記事の数は、「設定」の「全般」タブ（`/settings`）の「おすすめフィード」で選びます。
+
+| 項目 | 仕様 |
+|---|---|
+| 選択肢 | 20、50、100、200 件（`settings.js` の `RECOMMEND_ARTICLES_CHOICES`） |
+| 初めの値 | 50 件（`DEFAULT_RECOMMEND_ARTICLES`）。この設定ができる前からの環境も、それまでの固定の件数と同じ 50 件になる |
+| 保存先 | `settings` テーブルの `recommend_articles` |
+| 変えたとき | 選んだ時点で保存し、次の検索から使う。保存してある結果を検索し直すことはない |
+| 費用 | 件数を増やすと送る題名が増えるので、検索のたびの入力トークンが増える |
+| API | `GET /api/settings` の `recommend_articles` と `recommend_articles_choices`、`PUT /api/settings` の `recommend_articles`（選択肢にない値は 400） |
 
 ## 提案の確認
 

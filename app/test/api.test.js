@@ -163,6 +163,21 @@ test('feed recommendations start empty and report how many opened articles there
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM summary_calls WHERE kind = 'recommend'").get().n, 0);
 });
 
+test('the number of articles used for recommended feeds is chosen in the settings; it starts at 50 and unsupported values are rejected with 400', async () => {
+  const before = (await call('/settings')).data;
+  assert.deepEqual([before.recommend_articles, before.recommend_articles_choices], [50, [20, 50, 100, 200]]);
+  try {
+    const saved = await call('/settings', { method: 'PUT', json: { recommend_articles: 100 } });
+    assert.deepEqual([saved.status, saved.data.recommend_articles], [200, 100]);
+    for (const value of [30, '100', 0, null]) {
+      assert.equal((await call('/settings', { method: 'PUT', json: { recommend_articles: value } })).status, 400, String(value));
+    }
+    assert.equal((await call('/settings')).data.recommend_articles, 100);
+  } finally {
+    db.exec("DELETE FROM settings WHERE key = 'recommend_articles'");
+  }
+});
+
 test('returns 404 for an unknown API', async () => {
   assert.equal((await call('/no-such-endpoint')).status, 404);
 });

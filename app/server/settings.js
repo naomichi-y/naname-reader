@@ -48,6 +48,21 @@ export function setHomeDays(days) {
   return true;
 }
 
+export const RECOMMEND_ARTICLES_CHOICES = [20, 50, 100, 200];
+export const DEFAULT_RECOMMEND_ARTICLES = 50;
+
+export function getRecommendArticles() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'recommend_articles'").get();
+  const count = row ? Number(row.value) : NaN;
+  return RECOMMEND_ARTICLES_CHOICES.includes(count) ? count : DEFAULT_RECOMMEND_ARTICLES;
+}
+
+export function setRecommendArticles(count) {
+  if (!RECOMMEND_ARTICLES_CHOICES.includes(count)) return false;
+  db.prepare("INSERT INTO settings (key, value) VALUES ('recommend_articles', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(String(count));
+  return true;
+}
+
 export const UNCATEGORIZED = 'none';
 
 // The hidden categories are kept, not the shown ones, so that a category added later is shown on Home

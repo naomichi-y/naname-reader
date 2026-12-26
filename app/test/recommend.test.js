@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch, HOST, rss, xmlResponse, htmlResponse } from './helpers/fetch.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
-import { recommendations, refreshRecommendations, parseCandidates, RecommendError, RECENT_ARTICLES, MIN_ARTICLES, MAX_CANDIDATES, SAMPLE_ARTICLES } from '../server/recommend.js';
+import { recommendations, refreshRecommendations, parseCandidates, RecommendError, MIN_ARTICLES, MAX_CANDIDATES, SAMPLE_ARTICLES } from '../server/recommend.js';
 import { usageReport } from '../server/summarize.js';
 import { HttpError } from '../server/net.js';
-import { NONE } from '../server/settings.js';
+import { NONE, DEFAULT_RECOMMEND_ARTICLES, RECOMMEND_ARTICLES_CHOICES, getRecommendArticles, setRecommendArticles } from '../server/settings.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const answer = (text, over = {}) =>
@@ -51,14 +51,30 @@ test('sends the titles of the articles opened one at a time, newest first with t
   );
 });
 
-test(`at most the latest ${RECENT_ARTICLES} opened articles are sent`, async () => {
-  readMany(RECENT_ARTICLES + 5);
-  net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
-  await refreshRecommendations();
-  const lines = sent().messages[0].content.split('\n').filter((l) => l.startsWith('- Opened'));
-  assert.equal(lines.length, RECENT_ARTICLES);
-  assert.equal(lines.at(-1), `- Opened ${RECENT_ARTICLES} (My Blog)`);
-  assert.equal(recommendations().opened, RECENT_ARTICLES);
+test('the number of opened articles sent is chosen in the settings from 20, 50, 100 and 200; it starts at 50, and a number that is not a choice is rejected and changes nothing', async () => {
+  assert.deepEqual([RECOMMEND_ARTICLES_CHOICES, DEFAULT_RECOMMEND_ARTICLES, getRecommendArticles()], [[20, 50, 100, 200], 50, 50]);
+  readMany(60);
+  const sentLines = async () => {
+    net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
+    await refreshRecommendations();
+    const lines = sent().messages[0].content.split('\n').filter((l) => l.startsWith('- Opened'));
+    net.restore();
+    return lines;
+  };
+  try {
+    const first = await sentLines();
+    assert.deepEqual([first.length, first.at(-1), recommendations().opened], [50, '- Opened 50 (My Blog)', 50]);
+
+    assert.equal(setRecommendArticles(20), true);
+    assert.deepEqual([(await sentLines()).length, recommendations().opened], [20, 20]);
+
+    assert.equal(setRecommendArticles(30), false);
+    assert.equal(getRecommendArticles(), 20);
+    assert.equal(setRecommendArticles(100), true);
+    assert.deepEqual([(await sentLines()).length, recommendations().opened], [60, 60]);
+  } finally {
+    db.exec("DELETE FROM settings WHERE key = 'recommend_articles'");
+  }
 });
 
 test('only the suggestions whose feed can actually be fetched are kept, each with the icon of its site (/favicon.ico when the page names none): a site URL is resolved to its feed, and a missing site, a feed already subscribed, a repeated feed and a URL that is not http are dropped', async () => {
