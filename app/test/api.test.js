@@ -135,6 +135,34 @@ test('a body that is too large is rejected with 413', async () => {
   assert.deepEqual([res.status, res.data.error], [413, 'The submitted data is too large']);
 });
 
+test('how an article became read is recorded: one at a time, or with "mark all as read"; marking it unread clears it', async () => {
+  const feedId = feed({ url: 'http://127.0.0.1/read-by.xml', title: 'Read by' });
+  const one = article({ feed_id: feedId, title: 'Read one', published_at: now });
+  const rest = article({ feed_id: feedId, title: 'Read rest', published_at: now });
+  const readBy = (id) => db.prepare('SELECT read_by FROM articles WHERE id = ?').get(id).read_by;
+  try {
+    await call(`/articles/${one}/read`, { method: 'POST', json: { read: true } });
+    assert.equal(readBy(one), 'article');
+    await call('/mark-read', { method: 'POST', json: { feed_id: feedId } });
+    assert.deepEqual([readBy(one), readBy(rest)], ['article', 'list']);
+    await call(`/articles/${rest}/read`, { method: 'POST', json: { read: false } });
+    assert.equal(readBy(rest), null);
+  } finally {
+    db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+  }
+});
+
+test('feed recommendations start empty and report how many opened articles there are; a search with too few opened articles is refused with 400, and both need a login', async () => {
+  for (const method of ['GET', 'POST']) assert.equal((await call('/recommendations', { method, auth: false })).status, 401);
+  const { status, data } = await call('/recommendations');
+  assert.equal(status, 200);
+  assert.deepEqual(data, { at: null, based_on: 0, candidates: 0, feeds: [], opened: 0, min_opened: 5, running: false });
+  const refused = await call('/recommendations', { method: 'POST' });
+  assert.equal(refused.status, 400);
+  assert.match(refused.data.error, /at least 5/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM summary_calls WHERE kind = 'recommend'").get().n, 0);
+});
+
 test('returns 404 for an unknown API', async () => {
   assert.equal((await call('/no-such-endpoint')).status, 404);
 });

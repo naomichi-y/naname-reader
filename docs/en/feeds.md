@@ -67,7 +67,7 @@ A failing feed gets a "!" in the sidebar, and the reason is shown on the setting
 
 ### Thumbnails and icons
 
-- A thumbnail is looked for in this order: the image information the feed has (Hatena's image, `media:thumbnail`, `media:content`, an image `enclosure`), then the first image in the body.
+- A thumbnail is looked for in this order: the image information the feed has (Hatena's image, an Atom `<link rel="enclosure">` of an image type, `media:thumbnail`, `media:content`, an `enclosure` whose type is an image or whose URL ends in an image extension), then the first image in the body.
 - Articles for which none is found even so are filled in with the OGP image of the original article's page (`og:image`, `twitter:image`). Up to 500 articles per fetch, newest first; even if nothing is found, the article is treated as checked and is not fetched a second time.
 - For a feed's icon, the site page's `<link rel="icon">` (if absent, `apple-touch-icon`; if that is absent too, `/favicon.ico`) is checked only once and saved. When it cannot be loaded, the screen switches to showing the initial letter.
 

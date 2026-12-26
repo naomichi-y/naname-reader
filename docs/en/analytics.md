@@ -67,7 +67,7 @@ The usage API returns the rates and the time they were last fetched (`prices_fet
 
 ## Summary
 
-This is the usage of summaries by the LLM. The amounts are estimates of "number of input tokens × rate + number of output tokens × rate".
+This is the usage of summaries and of searches for recommended feeds ([recommendations.md](recommendations.md)) by the LLM. The amounts are estimates of "number of input tokens × rate + number of output tokens × rate".
 
 | Rate | Value |
 |---|---|
@@ -78,9 +78,9 @@ The estimated cost is calculated with the rates of the model used when the artic
 
 | Part | Content |
 |---|---|
-| Numbers at the top | The number of summaries and the estimated cost this month |
-| Usage by month | Number of summaries, numbers of input and output tokens, and estimated cost |
-| Summary history | The latest 100. Date and time, target article, numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
+| Numbers at the top | The number of summaries and the estimated cost this month. The cost includes the searches for recommended feeds |
+| Usage by month | Number of summaries, number of searches for recommended feeds, numbers of input and output tokens, and estimated cost. The tokens and the cost are the total of both |
+| Summary history | The latest 100, summaries and searches for recommended feeds together. Date and time, type (Summary / Recommended feeds), target article (empty for a search), numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
 
 - Only the period since this app started recording is counted (months are divided in Japan time).
 - The default rates are the prices of each model on the Anthropic API. Bedrock prices are set separately, so the values fetched from the price list are used.
@@ -92,4 +92,4 @@ The estimated cost is calculated with the rates of the model used when the artic
 |---|---|
 | `GET /api/feeds/status` | Fetch status of each feed, the automatic fetch interval (minutes), and whether a fetch is in progress |
 | `GET /api/translate/usage` | Translation usage |
-| `GET /api/summary/usage` | Summary usage |
+| `GET /api/summary/usage` | Summary usage. Each month has `summaries` and `recommendations` (the numbers of each), and each record of the history has `kind` (`summary` or `recommend`) |

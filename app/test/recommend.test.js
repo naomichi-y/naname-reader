@@ -1,0 +1,181 @@
+// Calls to Bedrock and to the suggested sites are stubbed and never actually made
+import './helpers/env-bedrock.js';
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { db } from '../server/db.js';
+import { stubFetch, HOST, rss, xmlResponse, htmlResponse } from './helpers/fetch.js';
+import { MODEL, chooseLlm } from './helpers/llm.js';
+import { recommendations, refreshRecommendations, parseCandidates, RecommendError, RECENT_ARTICLES, MIN_ARTICLES, MAX_CANDIDATES, SAMPLE_ARTICLES } from '../server/recommend.js';
+import { usageReport } from '../server/summarize.js';
+import { HttpError } from '../server/net.js';
+import { NONE } from '../server/settings.js';
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const answer = (text, over = {}) =>
+  json({ id: 'msg_test', type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 250 }, ...over });
+const isLlm = (url) => url.includes('bedrock-runtime');
+const llmCalls = () => net.calls.filter((call) => isLlm(call.url));
+const sent = () => JSON.parse(llmCalls()[0].init.body);
+const records = () => db.prepare("SELECT kind, label, model, input_tokens, output_tokens, error FROM summary_calls ORDER BY id").all().map((row) => ({ ...row }));
+
+let net;
+let feedId;
+const now = Date.now();
+const read = (title, minutesAgo, readBy = 'article') =>
+  db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, created_at, read_at, read_by) VALUES (?, ?, ?, ?, ?, ?, ?)').run(feedId, title, title, now, now, now - minutesAgo * 60_000, readBy);
+const readMany = (n) => {
+  for (let i = 1; i <= n; i++) read(`Opened ${i}`, i);
+};
+
+beforeEach(() => {
+  db.exec("DELETE FROM feeds; DELETE FROM summary_calls; DELETE FROM settings WHERE key = 'feed_recommendations'");
+  chooseLlm();
+  feedId = Number(db.prepare("INSERT INTO feeds (url, title, site_url, created_at) VALUES ('http://203.0.113.10/mine.xml', 'My Blog', 'http://203.0.113.10/mine/', 0)").run().lastInsertRowid);
+});
+afterEach(() => net?.restore());
+
+test('sends the titles of the articles opened one at a time, newest first with their feed, and the subscribed feeds; articles read with "mark all as read" and unread articles are not sent', async () => {
+  readMany(MIN_ARTICLES);
+  read('Marked with the list', 0, 'list');
+  db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, created_at) VALUES (?, ?, ?, ?, ?)').run(feedId, 'unread', 'Still unread', now, now);
+  net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
+  await refreshRecommendations();
+
+  assert.equal(llmCalls().length, 1);
+  const body = sent();
+  assert.match(body.system, /in Japanese/);
+  assert.match(body.system, new RegExp(`up to ${MAX_CANDIDATES} feeds`));
+  assert.equal(
+    body.messages[0].content,
+    ['<read_articles>', ...[1, 2, 3, 4, 5].map((i) => `- Opened ${i} (My Blog)`), '</read_articles>', '<subscribed_feeds>', '- My Blog http://203.0.113.10/mine/', '</subscribed_feeds>'].join('\n'),
+  );
+});
+
+test(`at most the latest ${RECENT_ARTICLES} opened articles are sent`, async () => {
+  readMany(RECENT_ARTICLES + 5);
+  net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
+  await refreshRecommendations();
+  const lines = sent().messages[0].content.split('\n').filter((l) => l.startsWith('- Opened'));
+  assert.equal(lines.length, RECENT_ARTICLES);
+  assert.equal(lines.at(-1), `- Opened ${RECENT_ARTICLES} (My Blog)`);
+  assert.equal(recommendations().opened, RECENT_ARTICLES);
+});
+
+test('only the suggestions whose feed can actually be fetched are kept, each with the icon of its site (/favicon.ico when the page names none): a site URL is resolved to its feed, and a missing site, a feed already subscribed, a repeated feed and a URL that is not http are dropped', async () => {
+  readMany(MIN_ARTICLES);
+  const suggestions = [
+    { name: 'Direct', url: `${HOST}/direct.xml`, reason: 'Because of A' },
+    { name: 'Site', url: `${HOST}/site/`, reason: 'Because of B' },
+    { name: 'Gone', url: `${HOST}/gone/`, reason: 'x' },
+    { name: 'Mine', url: `${HOST}/mine.xml`, reason: 'x' },
+    { name: 'Same feed again', url: `${HOST}/direct-again`, reason: 'x' },
+    { name: 'Script', url: 'javascript:alert(1)', reason: 'x' },
+  ];
+  net = stubFetch((url) => {
+    if (isLlm(url)) return answer(`Here you go:\n\`\`\`json\n${JSON.stringify(suggestions)}\n\`\`\``);
+    if (url === `${HOST}/direct.xml` || url === `${HOST}/mine.xml`) return xmlResponse(rss('Direct Feed', []));
+    if (url === `${HOST}/direct-again`) return htmlResponse(`<html><head><link rel="alternate" type="application/rss+xml" href="${HOST}/direct.xml"></head></html>`);
+    if (url === `${HOST}/site/`) return htmlResponse('<html><head><link rel="alternate" type="application/atom+xml" href="/site/feed.xml"></head></html>');
+    if (url === `${HOST}/site/feed.xml`) return xmlResponse(rss('Site Feed', []).replace(`<link>${HOST}/</link>`, `<link>${HOST}/site-home/</link>`));
+    if (url === `${HOST}/site-home/`) return htmlResponse('<html><head><link rel="icon" href="/icons/site.png"></head></html>');
+    return null;
+  });
+  await refreshRecommendations();
+
+  assert.ok(!net.calls.some((call) => call.url.startsWith('javascript:')));
+  const result = recommendations();
+  assert.deepEqual(result.feeds, [
+    { url: `${HOST}/direct.xml`, title: 'Direct Feed', site_url: `${HOST}/`, icon_url: `${HOST}/favicon.ico`, reason: 'Because of A', articles: [], subscribed: false },
+    { url: `${HOST}/site/feed.xml`, title: 'Site Feed', site_url: `${HOST}/site-home/`, icon_url: `${HOST}/icons/site.png`, reason: 'Because of B', articles: [], subscribed: false },
+  ]);
+  assert.deepEqual([result.based_on, result.candidates, result.opened, result.min_opened, result.running], [MIN_ARTICLES, 5, MIN_ARTICLES, MIN_ARTICLES, false]);
+  assert.ok(result.at >= now);
+
+  db.prepare('INSERT INTO feeds (url, created_at) VALUES (?, 0)').run(`${HOST}/site/feed.xml`);
+  assert.deepEqual(recommendations().feeds.map((f) => f.subscribed), [false, true], 'a feed added afterwards is marked as subscribed');
+});
+
+test(`a recommended feed comes with its first ${SAMPLE_ARTICLES} articles: the title, the link (http and https only) and a thumbnail from the feed, from the first image of the body, or else from the OGP image of the article page; they are not saved as articles`, async () => {
+  readMany(MIN_ARTICLES);
+  const items = [
+    { title: 'With image', link: `${HOST}/a/1`, html: '<p>Text <img src="/img/1.png"></p>' },
+    { title: 'No image', link: `${HOST}/a/2`, html: '<p>Text only</p>' },
+    { title: 'Image on the page', link: `${HOST}/a/3`, html: '' },
+    { title: 'Bad link', link: 'javascript:alert(1)', html: '' },
+    { title: 'Fourth', link: `${HOST}/a/4`, html: '' },
+  ];
+  net = stubFetch((url) => (isLlm(url) ? answer(JSON.stringify([{ name: 'Direct', url: `${HOST}/direct.xml`, reason: 'r' }])) : url === `${HOST}/direct.xml` ? xmlResponse(rss('Direct Feed', items)) : url === `${HOST}/a/3` ? htmlResponse('<html><head><meta property="og:image" content="/og/3.webp"></head></html>') : null));
+  const before = db.prepare('SELECT COUNT(*) AS n FROM articles').get().n;
+  await refreshRecommendations();
+
+  assert.deepEqual(recommendations().feeds[0].articles, [
+    { title: 'With image', url: `${HOST}/a/1`, image_url: `${HOST}/img/1.png` },
+    { title: 'No image', url: `${HOST}/a/2`, image_url: null },
+    { title: 'Image on the page', url: `${HOST}/a/3`, image_url: `${HOST}/og/3.webp` },
+  ]);
+  assert.ok(!net.calls.some((call) => call.url === `${HOST}/a/1`), 'the page of an article that has an image in the feed is not fetched');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM articles').get().n, before);
+});
+
+test('each search is recorded with the kind "recommend", the requested model and the token counts, and is counted apart from summaries in the usage report', async () => {
+  readMany(MIN_ARTICLES);
+  db.prepare("INSERT INTO summary_calls (at, label, model, input_tokens, output_tokens) VALUES (?, 'An article', ?, 100, 50)").run(Date.now(), MODEL);
+  net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
+  await refreshRecommendations();
+  assert.deepEqual(records(), [
+    { kind: 'summary', label: 'An article', model: MODEL, input_tokens: 100, output_tokens: 50, error: null },
+    { kind: 'recommend', label: '', model: MODEL, input_tokens: 900, output_tokens: 250, error: null },
+  ]);
+  const report = usageReport();
+  assert.deepEqual([report.months[0].summaries, report.months[0].recommendations, report.months[0].input_tokens, report.months[0].output_tokens], [1, 1, 1000, 300]);
+  assert.deepEqual(report.calls.map((c) => c.kind), ['recommend', 'summary']);
+});
+
+test(`with fewer than ${MIN_ARTICLES} opened articles, or with no LLM model chosen, the search is refused with 400 and the LLM is not called`, async () => {
+  readMany(MIN_ARTICLES - 1);
+  net = stubFetch(() => answer('[]'));
+  await assert.rejects(refreshRecommendations(), (err) => err instanceof HttpError && err.status === 400 && /at least 5/.test(err.message));
+
+  read('One more', 0);
+  db.prepare("UPDATE settings SET value = ? WHERE key = 'llm_model'").run(NONE);
+  await assert.rejects(refreshRecommendations(), (err) => err instanceof HttpError && err.status === 400);
+  assert.equal(net.calls.length, 0);
+  assert.deepEqual(records(), []);
+});
+
+test('an answer that cannot be read, and a refusal, fail and are recorded with the tokens used; the result of the previous search is kept', async () => {
+  readMany(MIN_ARTICLES);
+  net = stubFetch((url) => (isLlm(url) ? answer(JSON.stringify([{ name: 'Direct', url: `${HOST}/direct.xml`, reason: 'r' }])) : xmlResponse(rss('Direct Feed', []))));
+  await refreshRecommendations();
+  net.restore();
+
+  net = stubFetch(() => answer('I could not think of any.'));
+  await assert.rejects(refreshRecommendations(), RecommendError);
+  net.restore();
+  net = stubFetch(() => answer('', { content: [], stop_reason: 'refusal' }));
+  await assert.rejects(refreshRecommendations(), RecommendError);
+
+  assert.deepEqual(records().slice(1).map((r) => [r.kind, r.input_tokens, r.output_tokens, r.error]), [
+    ['recommend', 900, 250, 'the answer of the model could not be read'],
+    ['recommend', 900, 250, 'the model declined to answer'],
+  ]);
+  assert.deepEqual(recommendations().feeds.map((f) => f.url), [`${HOST}/direct.xml`]);
+});
+
+test('a search requested while one is in progress waits for it, so the LLM is called once', async () => {
+  readMany(MIN_ARTICLES);
+  net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
+  const first = refreshRecommendations();
+  assert.equal(recommendations().running, true);
+  await Promise.all([first, refreshRecommendations()]);
+  assert.equal(llmCalls().length, 1);
+  assert.equal(recommendations().running, false);
+});
+
+test(`at most ${MAX_CANDIDATES} suggestions are checked, and their names and reasons are cut to a fixed length`, () => {
+  const list = Array.from({ length: MAX_CANDIDATES + 3 }, (_, i) => ({ name: 'N'.repeat(500), url: `https://example.com/${i}`, reason: 'R'.repeat(500) }));
+  const candidates = parseCandidates(JSON.stringify(list));
+  assert.equal(candidates.length, MAX_CANDIDATES);
+  assert.deepEqual([candidates[0].name.length, candidates[0].reason.length], [200, 300]);
+  assert.throws(() => parseCandidates('{"url":"https://example.com/"}'), RecommendError);
+});

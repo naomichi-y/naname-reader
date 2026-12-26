@@ -46,3 +46,27 @@ test('an account created before the profile icon existed is kept, and gets the i
   assert.deepEqual({ ...db.prepare('SELECT login, password_hash, token_version, icon, icon_type, icon_updated_at FROM users').get() }, { login: 'reader', password_hash: 'hash', token_version: 7, icon: null, icon_type: null, icon_updated_at: null });
   db.close();
 });
+
+test('articles read before the way of reading was recorded are sorted once at startup: those sharing one read time were read with "mark all as read", the others one at a time', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
+  startWith(file);
+  const before = new DatabaseSync(file);
+  before.exec(`
+    ALTER TABLE articles DROP COLUMN read_by;
+    INSERT INTO feeds (id, url, created_at) VALUES (1, 'http://127.0.0.1/a.xml', 0);
+    INSERT INTO articles (feed_id, guid, published_at, created_at, read_at) VALUES (1, 'opened', 0, 0, 1000), (1, 'bulk-1', 0, 0, 2000), (1, 'bulk-2', 0, 0, 2000), (1, 'unread', 0, 0, NULL);
+  `);
+  before.close();
+
+  startWith(file);
+  const db = new DatabaseSync(file);
+  const readBy = () => Object.fromEntries(db.prepare('SELECT guid, read_by FROM articles').all().map((row) => [row.guid, row.read_by]));
+  assert.deepEqual(readBy(), { opened: 'article', 'bulk-1': 'list', 'bulk-2': 'list', unread: null });
+
+  db.exec("UPDATE articles SET read_by = 'article' WHERE guid = 'bulk-1'");
+  db.close();
+  startWith(file);
+  const after = new DatabaseSync(file, { readOnly: true });
+  assert.equal(after.prepare("SELECT read_by FROM articles WHERE guid = 'bulk-1'").get().read_by, 'article', 'not sorted again at the next start');
+  after.close();
+});

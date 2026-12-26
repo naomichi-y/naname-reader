@@ -6,6 +6,7 @@ export function buildPath(scope, articleId) {
   if (scope.type === 'analytics') return scope.id ? `/analytics/${scope.id}` : '/analytics';
   if (scope.type === 'settings') return scope.id ? `/settings/${scope.id}` : '/settings';
   if (scope.type === 'home') return '/';
+  if (scope.type === 'recommendations') return '/recommendations';
   if (scope.type === 'search') {
     // A path of only "." or ".." is interpreted by the browser as a parent directory and removed (even when encoded), so put it in ?q=
     return /^\.+$/.test(scope.id) ? `/search?q=${encodeURIComponent(scope.id)}` : `/search/${encodeURIComponent(scope.id)}`;
@@ -38,6 +39,7 @@ export function parsePath(pathname, search = '') {
   if (parts[0] === 'settings') {
     return { scope: { type: 'settings', id: ['feeds', 'account'].includes(parts[1]) ? parts[1] : null }, articleId: null };
   }
+  if (parts[0] === 'recommendations') return { scope: { type: 'recommendations' }, articleId: null };
   if (parts[0] === 'bookmarks') {
     scope = { type: 'bookmarks' };
     parts.splice(0, 1);

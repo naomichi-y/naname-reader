@@ -96,7 +96,7 @@ The API is as follows.
 
 ## Environment variables
 
-They are written in `.env` at the repository root (the template is `.env.example`).
+They are written in `.env`, next to `compose.yaml` (the template is `.env.example`). In the template, every variable except `APP_ENV` is commented out with `#`, so the defaults below apply. To set a variable, remove the `#` and write the value.
 
 | Variable | Required | Default | Content |
 |---|---|---|---|
@@ -171,7 +171,7 @@ Articles and usage records keep growing, so those past their period are deleted 
 |---|---|
 | Articles | Those for which the "Keep read articles for" period in the settings has passed since they were marked as read. The translation and the summary are deleted with them. The period is chosen from 30, 60, 90, 180, or 365 days, or "Never delete" (`ARTICLE_RETENTION_CHOICES`), and is initially 90 days |
 | Articles that are not deleted | Unread articles and bookmarked articles. Even if an article was published long ago, it is kept for that period after you read it |
-| Usage records of translation and summarization | Those before the beginning (Japan time) of the month 13 months ago (`USAGE_RETENTION_MONTHS`). They are not cut in the middle of a month, so that the monthly totals do not become partial |
+| Usage records of translation, summarization, and recommended feeds | Those before the beginning (Japan time) of the month 13 months ago (`USAGE_RETENTION_MONTHS`). They are not cut in the middle of a month, so that the monthly totals do not become partial |
 
 - A deleted article is not taken in again even if it is still in the feed (it is remembered in `removed_articles`). This is because taking it in again would bring it back as unread. When a feed is deleted, what was remembered for it is deleted too.
 - On a run in which something was deleted, the count is written to the log (the `cleanup:` line).
@@ -209,12 +209,12 @@ The SQLite tables are as follows. They are defined in `app/server/db.js`.
 |---|---|
 | `categories` | Categories |
 | `feeds` | Feeds (URL, name, category, icon, the time of the last fetch and its error) |
-| `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, the times of being read and bookmarked) |
-| `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the period for keeping read articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), and the automatically created value for signing cookies (`session_secret`) |
+| `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, the times of being read and bookmarked, how it became read) |
+| `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the period for keeping read articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), the result of the last search for recommended feeds (`feed_recommendations`), and the automatically created value for signing cookies (`session_secret`) |
 | `removed_articles` | The feed and the `guid` of articles deleted after their period passed (remembered so that they are not taken in again) |
 | `users` | The account (one row only). ID, password hash, `token_version`, the profile icon (the image, its type, the time it was saved) |
 | `passkeys` | The registered passkeys. The key ID decided by the device, the public key, the signature count, name, time of registration, time last used |
 | `translate_calls` | The record of translations (translation engine, number of characters, number of requests. For the LLM, also the model and the input and output token counts) |
-| `summary_calls` | The record of summaries requested from the LLM (model, input and output token counts) |
+| `summary_calls` | The record of summaries and of searches for recommended feeds requested from the LLM (kind, model, input and output token counts) |
 
 The tables from when the X feature existed (`x_keywords`, `x_posts`, `x_api_calls`) are deleted at startup.

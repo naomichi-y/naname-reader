@@ -15,6 +15,7 @@ The same content in Japanese is in [../ja/](../ja/README.md). Always update both
 | [theme.md](theme.md) | Theme (the color scheme of the UI) |
 | [translation.md](translation.md) | The translation language setting, and translating articles |
 | [summary.md](summary.md) | Summarizing articles (LLM), and the LLM model setting |
+| [recommendations.md](recommendations.md) | Recommended feeds (the LLM suggests feeds from the articles opened recently) |
 | [analytics.md](analytics.md) | Analytics (feeds, translation, summary) |
 | [operations.md](operations.md) | Login, environment variables, deployment, security rules |
 
@@ -50,6 +51,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/i18n.js`, `app/server/locales/` | Text the server returns, by message ID, one table per language (`en.js`, `ja.js`) |
 | `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
 | `app/server/summarize.js` | Summarization by an LLM and recording usage |
+| `app/server/recommend.js` | Recommended feeds: asking the LLM, checking the suggested feeds, saving the result |
 | `app/server/auth.js` | Login (ID and password, passkeys) |
 | `app/server/reset-account.js` | The command that deletes the account (when you forget the password) |
 | `app/server/net.js` | The shared code for fetching external URLs safely |
@@ -74,6 +76,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 | `/feeds/<feed ID>` | The articles of a feed |
 | `/categories/<category ID>`, `/categories/none` | The articles of a category (`none` is Uncategorized) |
 | `/bookmarks` | Bookmarks |
+| `/recommendations` | Recommended feeds |
 | `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, summary) |
 | `/settings`, `/settings/feeds`, `/settings/account` | Settings (General, Feeds, Account. The tabs are in this order, and the one opened first is General) |
 
@@ -83,7 +86,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 
 ## Sidebar
 
-From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, and the categories and feeds.
+From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recommended (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
 The footer has "Refresh all" and the account menu (Analytics, Settings, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
 
 - Feeds and categories can be reordered by dragging. Dropping a feed onto another category moves it to that category.
@@ -100,14 +103,15 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | File | What it checks | Corresponding document |
 |---|---|---|
 | `routes.test.js` | The mapping between screens and URLs | "Screens and URLs" in this document |
-| `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations and summaries, and so on) | "API" in each document |
+| `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations and summaries, how an article became read, recommended feeds, and so on) | "API" in each document |
 | `feeds.test.js` | Discovering feeds, taking in articles, the behavior on failure | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
-| `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md) |
+| `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read" | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md) |
 | `cleanup.test.js` | The conditions for deleting old articles and usage records, and that deleted articles are not taken in again | [operations.md](operations.md) |
 | `opml.test.js` | Reading OPML, and writing it (the order, escaping, that the written file can be read back) | [feeds.md](feeds.md) |
 | `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, recording usage and the estimated cost | [translation.md](translation.md) |
 | `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock, Anthropic, and OpenAI models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API and the OpenAI API, the handling of a refusal, recording usage | [summary.md](summary.md) |
+| `recommend.test.js` | Recommended feeds: which articles and feeds are sent, checking the suggested feeds, the conditions under which the LLM is not called, failures, recording usage | [recommendations.md](recommendations.md) |
 | `connection-test.test.js` | The results and failure reasons that "Test" in the settings returns, recording to usage | [summary.md](summary.md), [translation.md](translation.md) |
 | `pricing.test.js` | The rules for taking unit prices from the price list, the defaults when they cannot be taken | [analytics.md](analytics.md) |
 | `i18n.test.js` | Message IDs missing from or unused in the language tables, and tables that do not match each other, the display language setting | [display-language.md](display-language.md) |
@@ -134,6 +138,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
 | `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, and the close button of the translation pane | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
+| `recommendations.spec.js` | The recommended feeds screen: the saved result, "Add", the disabled search button, the screen with no LLM model chosen, a narrow screen | [recommendations.md](recommendations.md) |
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview | "Sidebar" in this document |
@@ -146,7 +151,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | Login | Put a test account into the database, and set a signed cookie directly |
 | Communication to the outside | Make the feed URLs internal addresses, so that fetching is always rejected |
 | LLM model and translation engine | Claude Sonnet 5.6 on Amazon Bedrock and LLM are chosen in the data (`chooseLlm`), so that the icons are shown |
-| Translation and summarization | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`), that test fails (to avoid charges) |
+| Translation, summarization, and recommended feeds | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`, `POST /api/recommendations`), that test fails (to avoid charges) |
 | Screen width | 1280px (a width at which the sidebar is always shown). Only the narrow-screen tests use 390px |
 
 - When you change the operation or the text of the UI, fix the corresponding E2E tests as well.

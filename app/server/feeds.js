@@ -13,6 +13,7 @@ const parser = new Parser({
       ['media:thumbnail', 'mediaThumbnail'],
       ['media:content', 'mediaContent', { keepArray: true }],
       ['hatena:imageurl', 'hatenaImage'],
+      ['link', 'links', { keepArray: true }],
     ],
   },
 });
@@ -40,15 +41,20 @@ export async function discoverFeed(inputUrl) {
   throw new HttpError(400, t('fetch.feed.not_found'));
 }
 
+const isImageFile = (url) => /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(url || '');
+
 function pickImage(item, content, base) {
   const media = (item.mediaContent || []).find(
-    (m) => m?.$?.medium === 'image' || /^image\//.test(m?.$?.type || '') || /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(m?.$?.url || ''),
+    (m) => m?.$?.medium === 'image' || /^image\//.test(m?.$?.type || '') || isImageFile(m?.$?.url),
   );
+  const atomImage = (item.links || []).find((l) => l?.$?.rel === 'enclosure' && /^image\//.test(l.$.type || ''));
   const candidates = [
     item.hatenaImage,
+    atomImage?.$?.href,
     item.mediaThumbnail?.$?.url,
     media?.$?.url,
-    /^image\//.test(item.enclosure?.type || '') ? item.enclosure.url : null,
+    // Some feeds (Zenn) give the enclosure of an image a type that is not a media type
+    /^image\//.test(item.enclosure?.type || '') || isImageFile(item.enclosure?.url) ? item.enclosure.url : null,
     /<img[^>]+src="([^"]+)"/.exec(content)?.[1]?.replace(/&amp;/g, '&'),
   ];
   for (const candidate of candidates) {
@@ -59,6 +65,30 @@ function pickImage(item, content, base) {
     } catch {}
   }
   return null;
+}
+
+const httpLink = (value, base) => {
+  try {
+    const link = value ? new URL(String(value).trim(), base) : null;
+    return link && (link.protocol === 'http:' || link.protocol === 'https:') ? link.href : null;
+  } catch {
+    return null;
+  }
+};
+
+// The first items of a feed that is not registered, to show what it publishes. Nothing is saved
+export function sampleItems(parsed, feedUrl, limit) {
+  const base = parsed.link || feedUrl;
+  const samples = [];
+  for (const item of parsed.items || []) {
+    const title = toText(String(item.title || ''));
+    if (!title) continue;
+    const url = httpLink(item.link, base);
+    const content = cleanHtml(String(item['content:encoded'] || item.content || item.summary || ''), url || base);
+    samples.push({ title, url, image_url: pickImage(item, content, url || base) });
+    if (samples.length === limit) break;
+  }
+  return samples;
 }
 
 const findArticle = db.prepare('SELECT id, image_url, image_checked_at FROM articles WHERE feed_id = ? AND guid = ?');
@@ -77,12 +107,8 @@ function storeItems(feed, parsed) {
   db.exec('BEGIN');
   try {
     for (const item of (parsed.items || []).slice(0, MAX_ITEMS_PER_FETCH)) {
-      let url = null;
-      try {
-        // Accept only http and https (do not store URLs such as javascript: as the link to the original article)
-        const link = item.link ? new URL(String(item.link).trim(), base) : null;
-        if (link && (link.protocol === 'http:' || link.protocol === 'https:')) url = link.href;
-      } catch {}
+      // Accept only http and https (do not store URLs such as javascript: as the link to the original article)
+      const url = httpLink(item.link, base);
       const guid = String(item.guid || item.id || url || item.title || '').trim();
       if (!guid) continue;
       const existing = findArticle.get(feed.id, guid);
