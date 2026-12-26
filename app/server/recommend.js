@@ -4,10 +4,9 @@ import { discoverFeed, sampleItems } from './feeds.js';
 import { iconFor } from './favicons.js';
 import { ogImageOf } from './thumbnails.js';
 import { HttpError } from './net.js';
-import { getLlmModel, getLanguage, languageName, NONE } from './settings.js';
+import { getLlmModel, getLanguage, languageName, getRecommendArticles, NONE } from './settings.js';
 import { t } from './i18n.js';
 
-export const RECENT_ARTICLES = 50;
 export const MIN_ARTICLES = 5;
 export const MAX_CANDIDATES = 8;
 export const SAMPLE_ARTICLES = 3;
@@ -44,7 +43,7 @@ export const recentlyOpened = () =>
       WHERE a.read_by = 'article' AND a.title <> ''
       ORDER BY a.read_at DESC, a.id DESC LIMIT ?
     `)
-    .all(RECENT_ARTICLES);
+    .all(getRecommendArticles());
 
 export const line = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 

@@ -47,7 +47,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/translate-llm.js`, `translate-google.js`, `translate-deepl.js` | The call for each translation engine |
 | `app/server/llm-client.js` | The client for the LLM (Amazon Bedrock, the Anthropic API, the OpenAI API). Shared by summarization and translation by an LLM. Bedrock is called in the form of the Messages API or with the Converse API, depending on the model. The list of models is also fetched here, from Bedrock and the Anthropic API |
 | `app/server/connection-test.js` | "Test" in the settings (checks the LLM model and the translation engine by actually calling them once) |
-| `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the period for keeping read articles) |
+| `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping read articles) |
 | `app/server/i18n.js`, `app/server/locales/` | Text the server returns, by message ID, one table per language (`en.js`, `ja.js`) |
 | `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
 | `app/server/summarize.js` | Summarization by an LLM and recording usage |

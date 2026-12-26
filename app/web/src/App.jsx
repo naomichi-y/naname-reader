@@ -2565,6 +2565,26 @@ function GeneralSettings({ onError }) {
         })}
       </p>
 
+      <h2 className="settings-section">{t('settings.group.recommendations')}</h2>
+      <div className="settings-head">
+        <h3>{t('settings.recommend.articles_heading')}</h3>
+      </div>
+      <div className="settings-filter">
+        <select
+          aria-label={t('settings.recommend.articles_title')}
+          value={data.recommend_articles}
+          disabled={saving}
+          onChange={(e) => change({ recommend_articles: Number(e.target.value) })}
+        >
+          {data.recommend_articles_choices.map((n) => (
+            <option key={n} value={n}>
+              {t('settings.recommend.articles', { n })}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="hint settings-note">{t('settings.recommend.hint')}</p>
+
       <h2 className="settings-section">{t('settings.group.home')}</h2>
       <div className="settings-head">
         <h3>{t('settings.home.days_heading')}</h3>

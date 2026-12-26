@@ -210,7 +210,7 @@ SQLite のテーブルは次のとおりです。定義は `app/server/db.js` �
 | `categories` | カテゴリ |
 | `feeds` | フィード（URL、名前、カテゴリ、アイコン、最後の取得日時とエラー） |
 | `articles` | 記事（本文、全文、訳文、要約、元の言語と訳・要約の言語、サムネイル、既読・ブックマークの日時、既読になった方法） |
-| `settings` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、既読の記事を残す期間）と、API から取ったモデルの一覧（`bedrock_models`、`anthropic_models`）、おすすめフィードの最後の検索の結果（`feed_recommendations`）、ホームの AI のおすすめの最後の結果（`article_recommendations`）、自動で作った Cookie の署名の値（`session_secret`） |
+| `settings` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、おすすめフィードに使う記事の数、既読の記事を残す期間）と、API から取ったモデルの一覧（`bedrock_models`、`anthropic_models`）、おすすめフィードの最後の検索の結果（`feed_recommendations`）、ホームの AI のおすすめの最後の結果（`article_recommendations`）、自動で作った Cookie の署名の値（`session_secret`） |
 | `removed_articles` | 期間を過ぎて消した記事のフィードと `guid`（取り込み直さないために覚えておく） |
 | `users` | アカウント（1 行だけ）。ID、パスワードのハッシュ、`token_version`、プロフィールアイコン（画像、種類、保存した時刻） |
 | `passkeys` | 登録したパスキー。端末が決めた鍵の ID、公開鍵、署名の回数、名前、登録した時刻、最後に使った時刻 |

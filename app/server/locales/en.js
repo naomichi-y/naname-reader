@@ -29,6 +29,7 @@ export default {
   'api.settings.language_invalid': 'That language is not available',
   'api.settings.model_invalid': 'That model is not available',
   'api.settings.nothing_to_change': 'No setting to change',
+  'api.settings.recommend_articles_invalid': 'That number of articles is not available',
   'api.settings.retention_invalid': 'That period is not available',
   'api.settings.theme_invalid': 'That theme is not available',
   'auth.env.incomplete': 'Setup is not complete',
