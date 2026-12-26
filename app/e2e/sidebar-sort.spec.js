@@ -1,0 +1,123 @@
+import { test, expect, sidebar, group, categoryRow, feedRow, categoryNames, feedNames, savedCategories } from './fixtures.js';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(categoryNames(page)).toHaveText(['Engineering', 'News', 'Later', 'Uncategorized']);
+});
+
+test('dropping a category on a visible feed of a long category above moves it before that category', async ({ page, app }) => {
+  await categoryRow(page, 'News').scrollIntoViewIfNeeded();
+  await expect(categoryRow(page, 'Engineering')).not.toBeInViewport();
+
+  await categoryRow(page, 'News').dragTo(feedRow(page, 'Eng Feed 38'));
+
+  await expect(categoryNames(page)).toHaveText(['News', 'Engineering', 'Later', 'Uncategorized']);
+  await expect.poll(() => savedCategories(app.db)).toEqual(['News', 'Engineering', 'Later']);
+  await page.reload();
+  await expect(categoryNames(page)).toHaveText(['News', 'Engineering', 'Later', 'Uncategorized']);
+});
+
+test('the whole group is highlighted as the drop target for a category', async ({ page }) => {
+  await categoryRow(page, 'News').hover();
+  await page.mouse.down();
+  await feedRow(page, 'Eng Feed 38').hover();
+  await feedRow(page, 'Eng Feed 38').hover(); // Move once more to make sure dragover fires
+
+  await expect(group(page, 'Engineering')).toHaveClass(/drop-before/);
+  await page.mouse.up();
+  await expect(group(page, 'Engineering')).not.toHaveClass(/drop-/);
+});
+
+test('dropping a category on a category below moves it after that category', async ({ page, app }) => {
+  await categoryRow(page, 'News').scrollIntoViewIfNeeded();
+  await categoryRow(page, 'News').dragTo(categoryRow(page, 'Later'));
+
+  await expect(categoryNames(page)).toHaveText(['Engineering', 'Later', 'News', 'Uncategorized']);
+  await expect.poll(() => savedCategories(app.db)).toEqual(['Engineering', 'Later', 'News']);
+});
+
+test('dropping a category on "Uncategorized" places it just before Uncategorized, which stays last', async ({ page, app }) => {
+  await categoryRow(page, 'News').scrollIntoViewIfNeeded();
+  await categoryRow(page, 'News').dragTo(feedRow(page, 'Gamma'));
+
+  await expect(categoryNames(page)).toHaveText(['Engineering', 'Later', 'News', 'Uncategorized']);
+  await expect.poll(() => savedCategories(app.db)).toEqual(['Engineering', 'Later', 'News']);
+});
+
+test('"Uncategorized" cannot be dragged', async ({ page }) => {
+  await expect(categoryRow(page, 'Uncategorized')).toHaveAttribute('draggable', 'false');
+  await expect(categoryRow(page, 'News')).toHaveAttribute('draggable', 'true');
+});
+
+test('dragging near the top edge of the sidebar scrolls the list up', async ({ page }) => {
+  const nav = sidebar(page).locator('.nav');
+  await categoryRow(page, 'News').scrollIntoViewIfNeeded();
+  const before = await nav.evaluate((el) => el.scrollTop);
+  expect(before).toBeGreaterThan(0);
+
+  await categoryRow(page, 'News').hover();
+  await page.mouse.down();
+  const box = await nav.boundingBox();
+  // Keep moving just inside the top edge (each dragover scrolls a little)
+  for (let i = 0; i < 200 && (await nav.evaluate((el) => el.scrollTop)) > 0; i++) {
+    await page.mouse.move(box.x + box.width / 2 + (i % 2), box.y + 10);
+  }
+  expect(await nav.evaluate((el) => el.scrollTop)).toBe(0);
+
+  await categoryRow(page, 'Engineering').hover();
+  await categoryRow(page, 'Engineering').hover();
+  await page.mouse.up();
+  await expect(categoryNames(page)).toHaveText(['News', 'Engineering', 'Later', 'Uncategorized']);
+});
+
+test('feeds can be reordered within the same category', async ({ page, app }) => {
+  await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Beta News']);
+
+  await feedRow(page, 'Beta News').dragTo(feedRow(page, 'Alpha News'), { targetPosition: { x: 60, y: 4 } });
+
+  await expect(feedNames(page, 'News')).toHaveText(['Beta News', 'Alpha News']);
+  await page.reload();
+  await expect(feedNames(page, 'News')).toHaveText(['Beta News', 'Alpha News']);
+  const row = app.db.prepare('SELECT category_id FROM feeds WHERE id = ?').get(app.ids.beta);
+  expect(row.category_id).toBe(app.ids.news);
+});
+
+test('dropping a feed on another category name moves it to the end of that category', async ({ page, app }) => {
+  await feedRow(page, 'Gamma').dragTo(categoryRow(page, 'Later'));
+
+  await expect(feedNames(page, 'Later')).toHaveText(['Gamma']);
+  await expect(categoryNames(page)).toHaveText(['Engineering', 'News', 'Later']);
+  await expect.poll(() => app.db.prepare('SELECT category_id FROM feeds WHERE id = ?').get(app.ids.gamma).category_id).toBe(app.ids.later);
+});
+
+test('dropping a feed on a feed in another category moves it to that position in that category', async ({ page }) => {
+  await feedRow(page, 'Gamma').dragTo(feedRow(page, 'Beta News'), { targetPosition: { x: 60, y: 4 } });
+
+  await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Gamma', 'Beta News']);
+});
+
+test('dragging a feed does not change the category order', async ({ page }) => {
+  await feedRow(page, 'Alpha News').dragTo(feedRow(page, 'Eng Feed 38'), { targetPosition: { x: 60, y: 4 } });
+
+  await expect(categoryNames(page)).toHaveText(['Engineering', 'News', 'Later', 'Uncategorized']);
+  await expect(feedNames(page, 'News')).toHaveText(['Beta News']);
+});
+
+test('reordering also works from the keyboard: Alt + ↓ / ↑ moves a feed one step within its category', async ({ page, app }) => {
+  const order = () => app.db.prepare('SELECT title FROM feeds WHERE category_id = ? ORDER BY position IS NULL, position, title').all(app.ids.news).map((f) => f.title);
+  await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Beta News']);
+
+  await feedRow(page, 'Alpha News').getByRole('button').focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(feedNames(page, 'News')).toHaveText(['Beta News', 'Alpha News']);
+  await expect.poll(order).toEqual(['Beta News', 'Alpha News']);
+
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Beta News']);
+  await expect.poll(order).toEqual(['Alpha News', 'Beta News']);
+
+  await categoryRow(page, 'News').getByRole('button').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(categoryNames(page)).toHaveText(['News', 'Engineering', 'Later', 'Uncategorized']);
+  await expect.poll(() => savedCategories(app.db)).toEqual(['News', 'Engineering', 'Later']);
+});

@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanHtml, toText } from '../server/sanitize.js';
+
+const BASE = 'https://example.com/blog/post';
+
+test('scripts and event attributes are removed', () => {
+  const html = cleanHtml('<p onclick="steal()">Body</p><script>alert(1)</script><style>p{}</style>', BASE);
+  assert.equal(html, '<p>Body</p>');
+});
+
+test('links are made absolute and open in a new tab', () => {
+  const html = cleanHtml('<a href="/about" class="x">About us</a>', BASE);
+  assert.match(html, /href="https:\/\/example\.com\/about"/);
+  assert.match(html, /target="_blank"/);
+  assert.match(html, /rel="noopener noreferrer"/);
+  assert.doesNotMatch(html, /class=/);
+});
+
+test('the URL is dropped from a javascript: link', () => {
+  const html = cleanHtml('<a href="javascript:alert(1)">Press</a>', BASE);
+  assert.doesNotMatch(html, /javascript:/);
+  assert.match(html, /Press/);
+});
+
+test('images are made absolute and lazy-loaded', () => {
+  const html = cleanHtml('<img src="img/a.png" alt="Figure" onerror="x()">', BASE);
+  assert.match(html, /src="https:\/\/example\.com\/blog\/img\/a\.png"/);
+  assert.match(html, /loading="lazy"/);
+  assert.match(html, /alt="Figure"/);
+  assert.doesNotMatch(html, /onerror/);
+});
+
+test('an image with its real URL in a lazy-loading attribute uses that URL', () => {
+  const html = cleanHtml('<img src="placeholder.gif" data-src="https://cdn.example.com/real.jpg">', BASE);
+  assert.match(html, /src="https:\/\/cdn\.example\.com\/real\.jpg"/);
+});
+
+test('images without a URL are removed', () => {
+  assert.equal(cleanHtml('<p>Before</p><img alt="None"><p>After</p>', BASE), '<p>Before</p><p>After</p>');
+});
+
+test('disallowed tags such as iframe are removed', () => {
+  const html = cleanHtml('<iframe src="https://evil.example/"></iframe><figure><figcaption>Caption</figcaption></figure>', BASE);
+  assert.doesNotMatch(html, /iframe/);
+  assert.match(html, /<figcaption>Caption<\/figcaption>/);
+});
+
+test('toText strips tags, decodes entities and collapses whitespace to one space', () => {
+  assert.equal(toText('<p>A &amp; B</p>\n\n<p>C&nbsp;&lt;D&gt;</p>'), 'A & B C <D>');
+  assert.equal(toText(''), '');
+  assert.equal(toText(null), '');
+});

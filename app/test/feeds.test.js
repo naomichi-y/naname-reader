@@ -1,0 +1,179 @@
+import './helpers/env.js';
+import test, { afterEach, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { db } from '../server/db.js';
+import { discoverFeed, refreshFeed } from '../server/feeds.js';
+import { HttpError } from '../server/net.js';
+import { stubFetch, HOST, rss, xmlResponse, htmlResponse } from './helpers/fetch.js';
+
+let stub;
+beforeEach(() => db.exec('DELETE FROM feeds'));
+afterEach(() => stub?.restore());
+
+const addFeed = (fields = {}) => {
+  const { lastInsertRowid } = db
+    .prepare('INSERT INTO feeds (url, title, site_url, last_fetched_at, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(fields.url ?? `${HOST}/feed.xml`, fields.title ?? '', fields.site_url ?? null, fields.last_fetched_at ?? null, Date.now());
+  return db.prepare('SELECT * FROM feeds WHERE id = ?').get(lastInsertRowid);
+};
+const getFeed = (id) => db.prepare('SELECT * FROM feeds WHERE id = ?').get(id);
+const articlesOf = (feedId) => db.prepare('SELECT * FROM articles WHERE feed_id = ? ORDER BY id').all(feedId);
+
+test('a feed URL is used as is', async () => {
+  stub = stubFetch(() => xmlResponse(rss('Direct feed', [])));
+  const found = await discoverFeed(`${HOST}/feed.xml`);
+  assert.equal(found.url, `${HOST}/feed.xml`);
+  assert.equal(found.parsed.title, 'Direct feed');
+});
+
+test('a site URL is resolved to its feed through link rel="alternate"', async () => {
+  stub = stubFetch((url) =>
+    url === `${HOST}/`
+      ? htmlResponse('<!doctype html><html><head><link rel="alternate" type="application/rss+xml" href="/rss.xml"><title>Site</title></head><body><p>Body</body></html>')
+      : url === `${HOST}/rss.xml`
+        ? xmlResponse(rss('Discovered feed', []))
+        : null,
+  );
+  const found = await discoverFeed(`${HOST}/`);
+  assert.equal(found.url, `${HOST}/rss.xml`);
+  assert.equal(found.parsed.title, 'Discovered feed');
+});
+
+test('returns 400 when no feed is found', async () => {
+  stub = stubFetch(() => htmlResponse('<!doctype html><html><head><title>Nothing here</title></head><body><p>Body</body></html>'));
+  await assert.rejects(discoverFeed(`${HOST}/`), (err) => err instanceof HttpError && err.status === 400);
+});
+
+test('ingests articles and saves the name and fetch time, without ingesting the same article twice', async () => {
+  const now = Date.now();
+  const items = [
+    { title: 'Article 1', link: `${HOST}/1`, guid: 'g1', date: now - 3600_000, html: '<p>Body 1</p><script>x()</script><img src="/a.png">' },
+    { title: 'Article 2', link: `${HOST}/2`, guid: 'g2', date: now - 7200_000, html: `<p>${'Long body'.repeat(200)}</p>` },
+  ];
+  stub = stubFetch(() => xmlResponse(rss('Test feed', items)));
+  const feed = addFeed();
+
+  assert.equal(await refreshFeed(feed), 2);
+  const saved = getFeed(feed.id);
+  assert.equal(saved.title, 'Test feed');
+  assert.equal(saved.last_error, null);
+  assert.ok(saved.last_fetched_at >= now);
+
+  const [first, second] = articlesOf(feed.id);
+  assert.equal(first.title, 'Article 1');
+  assert.equal(first.url, `${HOST}/1`);
+  assert.doesNotMatch(first.content_html, /script/, 'the body is sanitized before saving');
+  assert.equal(first.image_url, `${HOST}/a.png`, 'the first image in the body becomes the thumbnail');
+  assert.equal(first.read_at, null);
+  assert.equal(second.snippet.length, 300, 'the snippet is at most 300 characters');
+
+  assert.equal(await refreshFeed(getFeed(feed.id)), 0, 'the second run adds nothing');
+  assert.equal(articlesOf(feed.id).length, 2);
+});
+
+test('only http and https article URLs are saved (javascript: and the like do not become source links)', async () => {
+  const items = [
+    { title: 'Unsafe link', link: 'javascript:alert(1)', guid: 'bad', date: Date.now(), html: '<p>Body</p>' },
+    { title: 'Normal link', link: `${HOST}/ok`, guid: 'ok', date: Date.now() - 1000, html: '<p>Body</p>' },
+  ];
+  stub = stubFetch(() => xmlResponse(rss('Feeds', items)));
+  const feed = addFeed();
+  assert.equal(await refreshFeed(feed), 2);
+  assert.deepEqual(articlesOf(feed.id).map((a) => [a.guid, a.url]).sort(), [['bad', null], ['ok', `${HOST}/ok`]]);
+});
+
+test('an article whose image search is done is not reprocessed on the next refresh', async () => {
+  const items = [{ title: 'Articles', link: `${HOST}/1`, guid: 'g1', date: Date.now(), html: '<p>No image</p>' }];
+  stub = stubFetch(() => xmlResponse(rss('Feeds', items)));
+  const feed = addFeed();
+  await refreshFeed(feed);
+  db.prepare('UPDATE articles SET image_checked_at = ? WHERE feed_id = ?').run(Date.now(), feed.id);
+  items[0].html = '<p>With image</p><img src="/late.png">';
+  await refreshFeed(getFeed(feed.id));
+  assert.equal(articlesOf(feed.id)[0].image_url, null);
+  db.prepare('UPDATE articles SET image_checked_at = NULL WHERE feed_id = ?').run(feed.id);
+  await refreshFeed(getFeed(feed.id));
+  assert.equal(articlesOf(feed.id)[0].image_url, `${HOST}/late.png`);
+});
+
+test('a user-given name is not overwritten by a fetch', async () => {
+  stub = stubFetch(() => xmlResponse(rss('Publisher name', [])));
+  const feed = addFeed({ title: 'My own name' });
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).title, 'My own name');
+});
+
+test('articles with a future date or no date get the fetch time', async () => {
+  const before = Date.now();
+  stub = stubFetch(() =>
+    xmlResponse(
+      rss('Dated', [
+        { title: 'Future', guid: 'future', date: before + 30 * 86400_000 },
+        { title: 'No date', guid: 'nodate' },
+      ]),
+    ),
+  );
+  const feed = addFeed();
+  await refreshFeed(feed);
+  const after = Date.now();
+  for (const article of articlesOf(feed.id)) {
+    assert.ok(article.published_at >= before && article.published_at <= after, article.title);
+  }
+});
+
+test('at most the first 100 items are ingested per fetch', async () => {
+  const items = Array.from({ length: 120 }, (_, i) => ({ title: `Article ${i}`, guid: `g${i}`, date: Date.now() - i * 1000 }));
+  stub = stubFetch(() => xmlResponse(rss('Big feed', items)));
+  const feed = addFeed();
+  assert.equal(await refreshFeed(feed), 100);
+});
+
+test('a fetch failure saves the reason, and the next success clears it', async () => {
+  let ok = false;
+  stub = stubFetch(() => (ok ? xmlResponse(rss('Recovered', [])) : new Response('error', { status: 500 })));
+  const feed = addFeed({ url: `https://203.0.113.10/feed.xml`, last_fetched_at: 1 });
+
+  assert.equal(await refreshFeed(feed), 0);
+  assert.equal(getFeed(feed.id).last_error, 'HTTP 500');
+
+  ok = true;
+  await refreshFeed(getFeed(feed.id));
+  assert.equal(getFeed(feed.id).last_error, null);
+});
+
+test('a response that cannot be read as a feed is recorded as a parse failure', async () => {
+  stub = stubFetch(() => htmlResponse('<!doctype html><html><body><p>not a feed</body></html>'));
+  const feed = addFeed({ url: `https://203.0.113.10/feed.xml`, last_fetched_at: 1 });
+  await refreshFeed(feed);
+  assert.match(getFeed(feed.id).last_error, /Could not parse/);
+});
+
+test('retries with https:// when http:// fails and rewrites the URL on success', async () => {
+  stub = stubFetch((url) => (url.startsWith('https://') ? xmlResponse(rss('https feed', [{ title: 'A', guid: 'a' }])) : null));
+  const feed = addFeed({ url: 'http://203.0.113.10/feed.xml', last_fetched_at: 1 });
+  assert.equal(await refreshFeed(feed), 1);
+  const saved = getFeed(feed.id);
+  assert.equal(saved.url, 'https://203.0.113.10/feed.xml');
+  assert.equal(saved.last_error, null);
+});
+
+test('a feed that has never been fetched is rediscovered from the site page', async () => {
+  stub = stubFetch((url) =>
+    url === 'https://203.0.113.10/'
+      ? htmlResponse('<!doctype html><html><head><link rel="alternate" type="application/atom+xml" href="/new-feed.xml"></head><body><p>x</body></html>')
+      : url === 'https://203.0.113.10/new-feed.xml'
+        ? xmlResponse(rss('Moved', [{ title: 'A', guid: 'a' }]))
+        : null,
+  );
+  const feed = addFeed({ url: 'https://203.0.113.10/old-feed.xml', site_url: 'https://203.0.113.10/' });
+  assert.equal(await refreshFeed(feed), 1);
+  assert.equal(getFeed(feed.id).url, 'https://203.0.113.10/new-feed.xml');
+});
+
+test('deleting a feed also deletes its articles', async () => {
+  stub = stubFetch(() => xmlResponse(rss('Feed to delete', [{ title: 'A', guid: 'a' }])));
+  const feed = addFeed();
+  await refreshFeed(feed);
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(feed.id);
+  assert.equal(articlesOf(feed.id).length, 0);
+});

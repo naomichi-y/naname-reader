@@ -1,0 +1,178 @@
+# Naname Reader 仕様
+
+Naname Reader は、RSS/Atom フィードの記事をまとめて読むための個人向けリーダーです。
+このディレクトリには、機能ごとの仕様をまとめています。コードを変えたら、該当する文書も合わせて更新してください。
+同じ内容の英語版が [../en/](../en/README.md) にあります。文書を直すときは、必ず両方を直します。
+
+## 文書の一覧
+
+| 文書 | 内容 |
+|---|---|
+| [home-search.md](home-search.md) | ホーム（タイル表示）と、記事の検索 |
+| [feeds.md](feeds.md) | フィードとカテゴリの登録・管理、記事の取り込み |
+| [articles.md](articles.md) | 記事の一覧と閲覧、既読、ブックマーク、全文表示 |
+| [display-language.md](display-language.md) | 表示言語（画面の文言の言語） |
+| [theme.md](theme.md) | テーマ（画面の配色） |
+| [translation.md](translation.md) | 翻訳の言語の設定と、記事の翻訳 |
+| [summary.md](summary.md) | 記事の要約（LLM）と、LLM のモデルの設定 |
+| [analytics.md](analytics.md) | アナリティクス（フィード・翻訳・要約） |
+| [operations.md](operations.md) | ログイン、環境変数、デプロイ、セキュリティ上の決まり |
+
+## 構成
+
+```
+ブラウザ ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.db)
+                                       ├─ 各サイトのフィード・元記事
+                                       ├─ LLM（Amazon Bedrock のモデルか、Anthropic の API の Claude。要約と、LLM での翻訳）
+                                       └─ 翻訳エンジン（Google Cloud Translation、DeepL。選んだときだけ）
+```
+
+- `compose.yaml` で動かすのは `app` だけです。`127.0.0.1` で HTTP を待ち受けます。ドメインを付けて HTTPS で公開する部分は、このリポジトリの外です。
+- `app` は Hono 製のサーバーで、API（`/api/...`）と、ビルド済みの画面（React + Vite の SPA）の両方を配信します。
+- データは SQLite 1 ファイルで、Docker のボリューム `app_data` に置きます。
+
+### ソースの場所
+
+| パス | 役割 |
+|---|---|
+| `app/server/index.js` | API の定義、定期実行の開始 |
+| `app/server/db.js` | テーブルの定義と、列を足すときの移行処理 |
+| `app/server/feeds.js` | フィードの発見・取得・記事の保存 |
+| `app/server/fulltext.js` | 元記事のページから本文を抜き出す |
+| `app/server/thumbnails.js` / `favicons.js` | サムネイルとフィードのアイコンの補完 |
+| `app/server/cleanup.js` | 古い記事と使用量の記録の整理 |
+| `app/server/opml.js` | OPML の読み取りと書き出し |
+| `app/server/translate.js` | 翻訳エンジンの選択、本文の分割、使用量の記録と集計 |
+| `app/server/translate-llm.js`、`translate-google.js`、`translate-deepl.js` | 翻訳エンジンごとの呼び出し |
+| `app/server/llm-client.js` | LLM（Amazon Bedrock、Anthropic の API）のクライアント。要約と、LLM での翻訳で共有。Bedrock は、モデルに合わせて Messages API の形か Converse API で呼ぶ。モデルの一覧も、ここで Bedrock と Anthropic の API から取る |
+| `app/server/connection-test.js` | 設定の「テスト」（LLM のモデルと翻訳エンジンを、実際に 1 回呼んで確かめる） |
+| `app/server/settings.js` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、既読の記事を残す期間） |
+| `app/server/i18n.js`、`app/server/locales/` | サーバーが返す文。メッセージ ID ごとに、言語ごとの表（`en.js`、`ja.js`）で持つ |
+| `app/server/pricing.js` | 概算額の単価（AWS の料金表から取る。Google Cloud Translation と DeepL は固定の値） |
+| `app/server/summarize.js` | LLM での要約と使用量の記録 |
+| `app/server/auth.js` | ログイン（ID とパスワード、パスキー） |
+| `app/server/reset-account.js` | アカウントを消すコマンド（パスワードを忘れたとき） |
+| `app/server/net.js` | 外部 URL を安全に取得する共通処理 |
+| `app/server/sanitize.js` | 取り込んだ HTML の無害化 |
+| `app/web/src/App.jsx` | 画面全体（1 ファイル） |
+| `app/web/src/routes.js` | 表示中の場所と URL の対応（組み立てと解釈） |
+| `app/web/src/api.js` | 画面から API を呼ぶ関数 |
+| `app/web/src/i18n.js`、`app/web/src/locales/` | 画面の文言。メッセージ ID ごとに、言語ごとの表（`en.js`、`ja.js`）で持つ |
+| `app/web/src/styles.css` | スタイル |
+| `app/test/` | テスト（下の「テスト」を参照） |
+| `app/e2e/` | E2E テスト（Playwright。下の「E2E テスト」を参照） |
+
+## 画面と URL
+
+画面は 1 ページのアプリで、表示中の場所を URL のパスで表します。再読み込みや「戻る」で同じ場所に戻れます。
+
+| URL | 画面 |
+|---|---|
+| `/` | ホーム |
+| `/search/<検索語>` | 検索結果。検索語が「.」「..」のように点だけのときは `/search?q=<検索語>`（パスに入れると、ブラウザが上の階層として解釈して消すため） |
+| `/feeds` | すべての記事 |
+| `/feeds/<フィード ID>` | フィードの記事 |
+| `/categories/<カテゴリ ID>`、`/categories/none` | カテゴリの記事（`none` は未分類） |
+| `/bookmarks` | ブックマーク |
+| `/analytics`、`/analytics/translate`、`/analytics/summary` | アナリティクス（フィード・翻訳・要約） |
+| `/settings`、`/settings/feeds`、`/settings/account` | 設定（全般・フィード・アカウント。タブはこの順で、最初に開くのは全般） |
+
+- 記事の一覧では、開いている記事があると末尾に `/articles/<記事 ID>` が付きます（例: `/feeds/articles/12`）。
+- 以前の形の `/articles/<記事 ID>` は、「すべての記事」として開きます。
+- X の機能はなくしました。以前の `/x…` は「すべての記事」、`/settings/x` は設定の「全般」、`/analytics/feeds` はアナリティクスの「フィード」として開きます。
+
+## サイドバー
+
+上から順に、ロゴ（押すとホーム）、検索の入力欄、ホーム、すべての記事、ブックマーク、カテゴリとフィードが並びます。
+フッターには「すべて更新」と、アカウントのメニュー（アナリティクス、設定、ログアウト）があります。アカウントのメニューのボタンには、プロフィールアイコンを表示し、登録していなければ ID の頭文字を表示します（[operations.md](operations.md)）。
+
+- フィードとカテゴリは、ドラッグで並べ替えられます。フィードを別のカテゴリの上に落とすと、そのカテゴリへ移ります。
+- キーボードでは、行にフォーカスを置いて Alt + ↑ / ↓ を押すと、同じまとまりの中（フィードは同じカテゴリの中、カテゴリはカテゴリどうし）を 1 つ動かせます。別のカテゴリへの移動は、フィードの編集で行います。
+- カテゴリは、カテゴリ名をつかんで、別のカテゴリのまとまり（カテゴリ名と中のフィード）のどこかに落とします。下から持ってきたときはそのカテゴリの前、上から持ってきたときは後ろに入ります（隣のカテゴリに重ねると入れ替わります）。落とす先のまとまりに色が付き、入る側に線が出ます。「未分類」は常に末尾で、その上に落とすと未分類の直前に入ります。
+- ドラッグ中にサイドバーの上下の端へ近づけると、一覧が自動でスクロールします。
+- 並べ替えていないものは、並べ替えたものの後ろに名前順で並びます。
+- 画面幅が 1100px 以下ではサイドバーは引き出し式になり、☰ ボタンで開きます。720px 以下では、記事の一覧とプレビューを切り替えて表示します。
+
+## テスト
+
+仕様をテストとして `app/test/` に置いています。走らせ方はリポジトリ直下の `README.md` にあります。
+
+| ファイル | 確かめていること | 対応する文書 |
+|---|---|---|
+| `routes.test.js` | 画面と URL の対応 | この文書の「画面と URL」 |
+| `api.test.js` | API 全体（一覧、絞り込み、ホーム、検索、カテゴリ、並び順、OPML、表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、保存済みの訳と要約の削除など） | 各文書の「API」 |
+| `feeds.test.js` | フィードの発見、記事の取り込み、失敗したときの動き | [feeds.md](feeds.md) |
+| `thumbnails-favicons.test.js` | サムネイルとアイコンの探し方 | [feeds.md](feeds.md) |
+| `db.test.js` | 新しい環境は LLM のモデルも翻訳エンジンも選ばれていない状態で始まり、すでにフィードのある環境は以前の初めの値を引き継ぐこと。プロフィールアイコンより前に作ったアカウントが残ること | [operations.md](operations.md)、[summary.md](summary.md)、[translation.md](translation.md) |
+| `cleanup.test.js` | 古い記事と使用量の記録を消す条件、消した記事を取り込み直さないこと | [operations.md](operations.md) |
+| `opml.test.js` | OPML の読み取りと書き出し（並び順、エスケープ、書き出したファイルを読み戻せること） | [feeds.md](feeds.md) |
+| `translate.test.js` | 翻訳エンジンの選び方とエンジンごとの送り方、訳す先の言語、元の言語の自動判定、分割して送る決まり、使用量の記録と概算額 | [translation.md](translation.md) |
+| `summarize.test.js` | LLM のモデルと提供元の選び方、Bedrock と Anthropic のモデルの一覧の取得、Bedrock（Messages API の形、Converse API）と Anthropic の API に送る内容、断られたときの扱い、使用量の記録 | [summary.md](summary.md) |
+| `connection-test.test.js` | 設定の「テスト」が返す結果と失敗の理由、使用量への記録 | [summary.md](summary.md)、[translation.md](translation.md) |
+| `pricing.test.js` | 料金表から単価を取る決まり、取れないときの既定値 | [analytics.md](analytics.md) |
+| `i18n.test.js` | 言語の表にない ID、使われていない ID、表どうしの食い違い、表示言語の設定 | [display-language.md](display-language.md) |
+| `auth-password.test.js` | ログイン（未ログインの扱い、セットアップのコード、登録、Cookie の検証、戻り先、総当たりへの対策、ID とパスワードの変更、プロフィールアイコン、アカウントの消去、設定不足） | [operations.md](operations.md) |
+| `passkey.test.js` | パスキー（登録と検証、ログイン、応答の使い回しの拒否、本人確認の必須、上限、削除）。端末の代わりに、テストの中で鍵を作って署名する | [operations.md](operations.md) |
+| `net.test.js` | 外部 URL の取得（内部ネットワークの拒否、リダイレクト、上限） | [operations.md](operations.md) |
+| `sanitize.test.js` | 取り込んだ HTML の無害化 | [operations.md](operations.md) |
+
+- Node.js 標準のテストランナーで動きます。追加のパッケージは使いません。
+- 一時ディレクトリにデータベースを作ります。稼働中のデータには触れません。
+- 外部への通信（各サイト、Amazon Bedrock、Anthropic、Google、DeepL）はすべて差し替えてあり、ネットワークには出ません。
+- API のテストは、サーバーを実際に起動して確かめます。起動直後の自動取得を待つので、全体で 10 秒ほどかかります。
+- サーバー側の処理と、URL の対応だけを対象にしています。画面の操作は、次の E2E テストで確かめます。
+- テスト名は、仕様の文をそのまま書いています。仕様を変えたら、対応するテストも直してください。
+
+### E2E テスト
+
+画面を実際のブラウザ（Chromium）で操作して確かめるテストを `app/e2e/` に置いています。Playwright で動き、走らせ方はリポジトリ直下の `README.md` にあります。
+
+| ファイル | 確かめていること | 対応する文書 |
+|---|---|---|
+| `sidebar-sort.spec.js` | サイドバーの並べ替え（カテゴリ、フィード、カテゴリへの移動、ドラッグ中の自動スクロール、キーボードでの並べ替え） | この文書の「サイドバー」 |
+| `reading.spec.js` | ホーム、カテゴリ・フィードの一覧、記事を開く、既読、ブックマーク、検索、URL | [articles.md](articles.md)、[home-search.md](home-search.md) |
+| `settings.spec.js` | 設定ページでのカテゴリとフィードの追加・変更・削除、OPML のエクスポートのダウンロード。プロフィールアイコンの登録と削除、保存済みの訳と要約の削除 | [feeds.md](feeds.md)、[operations.md](operations.md)、[translation.md](translation.md) |
+| `split.spec.js` | 上下 2 ペインの分け方の変更、「訳も表示」を別の記事に引き継がないこと、訳のペインの閉じるボタン | [translation.md](translation.md) |
+| `llm-choice.spec.js` | 何も選んでいないあいだは要約と翻訳のアイコンを出さないこと、設定でモデルとエンジンを選ぶと出ること。使えなくなったモデルの表示、全般タブの選択肢の並び | [summary.md](summary.md)、[translation.md](translation.md) |
+| `display-language.spec.js` | 表示言語を変えると画面の文言が切り替わること | [display-language.md](display-language.md) |
+| `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
+| `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え | この文書の「サイドバー」 |
+| `auth-password.spec.js` | セットアップ、ログイン、ログアウト、ID とパスワードの変更（アカウントのない状態でサーバーを起動し、ログに出たコードで登録する）。パスキーの登録、ログイン、削除（ブラウザに仮想の認証器を付け、`localhost` で開く） | [operations.md](operations.md) |
+| `fixtures.js` | 共通の準備（テスト用のサーバー、データ、ログイン済みのページ） | — |
+
+| 項目 | 決まり |
+|---|---|
+| サーバーとデータ | テストごとにサーバーを起動し、一時ディレクトリのデータベースに同じデータを入れる。テスト同士は影響しない |
+| ログイン | テスト用のアカウントをデータベースに入れ、署名付きの Cookie を直接入れる |
+| 外部への通信 | フィードの URL は内部アドレスにして、取得が必ず拒否されるようにする |
+| LLM のモデルと翻訳エンジン | データの中で、Amazon Bedrock の Claude Sonnet 5.6 と LLM を選んでおく（`chooseLlm`）。アイコンを出すため |
+| 翻訳・要約 | 呼ばない。画面が API（`…/translate`、`…/summarize`）を呼ぼうとしたら、そのテストを失敗にする（課金を避けるため） |
+| 画面の幅 | 1280px（サイドバーが常に出る幅）。狭い画面のテストだけ 390px |
+
+- 画面の操作や文言を変えたら、対応する E2E テストも直してください。
+- プルリクエストでは、GitHub Actions（`.github/workflows/test.yml`）が単体テストと E2E テストの両方を走らせます。
+- 入れるデータの「Engineering」は、フィードを 40 件にして 1 画面に収まらない長さにしています（`ENGINEERING_FEEDS`）。落とす先が画面の外にある並べ替えを確かめるためです。
+
+- テストごとにサーバーを起動し、一時ディレクトリのデータベースに決まったデータを入れます。稼働中のアプリとデータには触れません。
+- ログインは、署名付きの Cookie を直接入れて済ませます。ただし `auth-password.spec.js` だけは、セットアップとログインの画面を実際に操作します（ブラウザが付けるヘッダーに左右される処理を確かめるため）。
+- 翻訳と要約の API は呼びません。画面が呼ぼうとした場合は、そのテストを失敗にします。
+- 失敗したテストの記録（trace）は、コンテナの中に出て、終わると消えます。手元に残すときは、走らせるコマンドに `-v "$PWD/e2e-results":/out -e E2E_OUTPUT_DIR=/out` を足します（`e2e-results/` に出ます）。
+- Playwright のイメージのバージョンは、`app/package.json` の `@playwright/test` と同じにします。上げるときは、`app/package.json`、`.github/workflows/test.yml`、`README.md` のコマンドの 3 か所を変えます。
+- CI（GitHub Actions）は外部のサービスに接続しないので、シークレットの設定は要りません。E2E テストが失敗したときは、記録が `e2e-results` という成果物として 7 日間残ります。
+
+### 画面キャプチャ
+
+`README.md` には、`docs/images/` の 2 本のアニメーションを載せています。動いているアプリの画面を、テーマを Midnight にして、手で撮ったものです。表示言語は英語、翻訳の言語は日本語です。差し替えるときは、同じファイル名で保存します。
+
+| ファイル | 画面 |
+|---|---|
+| `screenshot-translation.gif` | アニメーション。フィードを選び、記事を全文ダイアログで開き、原文の下に日本語訳を出す |
+| `screenshot-summary.gif` | アニメーション。ホームから記事を全文ダイアログで開き、要約を作る |
+
+## 用語
+
+| 用語 | 意味 |
+|---|---|
+| フィード | 記事の配信元（RSS/Atom） |
+| 記事 | フィードから取り込んだ 1 本 |
+| カテゴリ | フィードをまとめる分類。どこにも入れていないフィードは「未分類」 |

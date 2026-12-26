@@ -1,0 +1,110 @@
+# Feeds and categories
+
+This is the specification of adding and managing feeds, and of importing articles. The management screen is the "Feeds" tab of "Settings" (`/settings/feeds`).
+
+## Adding a feed
+
+From "+ Add feed", a feed is added by specifying the URL of a site or feed and a category.
+
+1. The entered URL is fetched, and if it can be read as a feed, it is used as is. If it does not start with `http://` or `https://`, `https://` is prepended.
+2. If it cannot be read, it is treated as HTML, and the RSS/Atom/RDF URL indicated by `<link rel="alternate">` is looked up and fetched.
+3. If none is found, the result is "No feed was found at this URL".
+
+- A feed with the same URL cannot be added twice.
+- Articles are imported at the same time as the feed is added, and the number imported is shown in a notification.
+- When a feed is added while a category is selected on the settings page, that category is selected from the start.
+
+### OPML import
+
+An OPML file can be loaded from the add dialog.
+
+- Items that have `xmlUrl` are added as feeds. URLs that are already added are skipped.
+- Folder names are used as category names. If no category with the same name exists, it is created.
+- Articles are fetched in the background. The screen shows "Added M of N feeds".
+
+### OPML export
+
+"Export OPML", to the right of the heading of the settings page, downloads the added feeds as one OPML file. The file can be loaded into another reader, or back into Naname Reader with "Import OPML".
+
+| Item | Specification |
+|---|---|
+| File name | `naname-reader-feeds.opml` (`OPML_FILE_NAME` in `index.js`) |
+| Format | OPML 2.0, UTF-8 |
+| Categories | One folder per category, holding its feeds. A category with no feeds is left out |
+| Uncategorized feeds | Placed at the top level, after the folders |
+| Order | The order of the sidebar, for both categories and feeds |
+| What is written for a feed | The name (`text` and `title`. The URL of the feed when it has no name), the URL of the feed (`xmlUrl`), and the URL of the site when it is known (`htmlUrl`) |
+| What is not written | Articles, read state, bookmarks, the reason of a failed fetch, the settings |
+| When there are no feeds | The button is not shown |
+
+## Importing articles
+
+| Item | Specification |
+|---|---|
+| Automatic fetch | Once 5 seconds after startup, then every 15 minutes. Skipped if the previous fetch has not finished |
+| Manual fetch | "Refresh all" in the sidebar. Pressing it while fetching does not start another run on top |
+| Concurrency | 4 feeds at a time |
+| Articles imported per fetch | Up to the first 100 per feed |
+| Duplicate detection | Per feed, by the article's `guid` (if absent, `id`, URL, title, in that order) |
+| Article URL | Only `http` and `https` are saved (`javascript:` and the like are not made into a link to the original article). Anything else is imported as an article without a URL |
+| Deleted articles | Articles deleted after the period for keeping read articles has passed ("Cleaning up old data" in [operations.md](operations.md)) are not imported again, even if they are still in the feed |
+| Already imported articles | Articles that have an image, or for which the image search has been completed as far as the original article's page, are left untouched on the next refresh (the body is not reprocessed on every refresh) |
+| Publication time | The date in the feed is used. For a future date, or when there is no date, the fetch time is used |
+| Article deletion | Not deleted automatically. Deleting a feed deletes all of its articles too |
+
+- The body is sanitized before it is saved (see [operations.md](operations.md)). About the first 300 characters are kept separately as an excerpt.
+- Fetch requests time out after 15 seconds, and responses over 5MB are not accepted.
+
+### When a fetch fails
+
+The following are tried in order, and if all fail, the error details are saved.
+
+1. If the URL is `http://`, it is retried with `https://`. If that succeeds, the feed's URL is rewritten to `https://`.
+2. For a feed that has never been fetched successfully, the feed is looked up again from the site's page. If found, the URL is rewritten.
+3. The reason for the failure (up to 300 characters) is saved. It is cleared on the next success.
+
+A failing feed gets a "!" in the sidebar, and the reason is shown on the settings page and in Analytics.
+
+### Thumbnails and icons
+
+- A thumbnail is looked for in this order: the image information the feed has (Hatena's image, `media:thumbnail`, `media:content`, an image `enclosure`), then the first image in the body.
+- Articles for which none is found even so are filled in with the OGP image of the original article's page (`og:image`, `twitter:image`). Up to 500 articles per fetch, newest first; even if nothing is found, the article is treated as checked and is not fetched a second time.
+- For a feed's icon, the site page's `<link rel="icon">` (if absent, `apple-touch-icon`; if that is absent too, `/favicon.ico`) is checked only once and saved. When it cannot be loaded, the screen switches to showing the initial letter.
+
+## Categories
+
+- A feed belongs to one category, or to none, in which case it is "Uncategorized".
+- A name is up to 100 characters and cannot be duplicated. An empty category with no feeds is allowed.
+- Deleting a category moves the feeds in it to "Uncategorized".
+- "Uncategorized" is shown only when there are uncategorized feeds. It cannot be renamed or deleted.
+
+## Settings page (feeds)
+
+| Part | Specification |
+|---|---|
+| Right of the heading | "Export OPML" (only when there is a feed), "+ Add category", and "+ Add feed". At a narrow width they wrap onto the next line |
+| Select box | Selects a category. The options are "category name (number of feeds)". The first category at first |
+| Right of the select box | "Rename" and "Delete category" for the selected category (not shown for Uncategorized) |
+| Feed list | Shows only the feeds of the selected category. Each row has "Edit" (change the name and category) and "Delete" |
+
+A feed row shows the following depending on the situation.
+
+- **Fetch failed: <reason>** — when the last fetch failed.
+- **No new articles for 6+ months (latest: <date>)** — when the newest publication date among the imported articles is more than 6 months ago. The number of months is set by `STALE_MONTHS` (`App.jsx`). Feeds without a single article are excluded.
+
+## API
+
+| Method and path | Description |
+|---|---|
+| `GET /api/feeds` | Feeds (including the unread count and the time of the latest article), categories, the bookmark count, and whether a fetch is in progress |
+| `POST /api/feeds` | Add a feed (`url`, `category_id`) |
+| `PATCH /api/feeds/:id` | Change the name or category |
+| `DELETE /api/feeds/:id` | Delete the feed and its articles |
+| `POST /api/feeds/:id/refresh` | Fetch only that feed |
+| `POST /api/refresh` | Fetch all feeds in the background |
+| `GET /api/opml` | Export the feeds as an OPML file (a download) |
+| `POST /api/opml` | Import OPML (the body is XML) |
+| `POST /api/categories` | Add a category |
+| `PATCH /api/categories/:id` | Change the name |
+| `DELETE /api/categories/:id` | Delete (its feeds go to Uncategorized) |
+| `PUT /api/order` | Save the sidebar order (categories, feeds) |

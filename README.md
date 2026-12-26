@@ -1,0 +1,86 @@
+# Naname Reader
+
+A self-hosted RSS reader with AI summaries and translation built in. It summarizes articles with the LLM you choose, and translates them with an LLM or a translation service, showing the original next to the translation.
+
+![Opening an article from a feed and showing its Japanese translation below the original](docs/images/screenshot-translation.gif)
+
+**Reading and translation.** Pick a feed, open an article, and show the translation below the original. The two panes scroll together, and the boundary can be dragged to change the split.
+
+![Opening an article from Home and summarizing it](docs/images/screenshot-summary.gif)
+
+**Summary.** One click summarizes an article with the LLM you chose, here in the full-text view opened from Home. The summary is saved and reused the next time the article is opened.
+
+## Why Naname Reader
+
+- **Original and translation, side by side.** Open an article in two stacked panes and read the translation with the source in view. Articles already in your language are detected and left alone.
+- **Your choice of engine.** Translate with an LLM, Google Cloud Translation, or DeepL. Summarize with any model on Amazon Bedrock (Anthropic, Amazon, OpenAI, and others) or with the Anthropic API. Switch in the settings, and check a model or an engine with one click before you rely on it.
+- **Costs you can see.** Every translation and summary is recorded. The analytics page shows usage and an estimated cost by month, engine, and model. Results are saved and reused, so you pay for an article once.
+- **One container, nothing to configure.** A Node.js server with SQLite inside, started by `docker compose up`. No required environment variables, no external database, no search service.
+- **No API keys on AWS.** On EC2, Naname Reader calls Bedrock with the instance role. Off AWS, one Anthropic API key is enough, or Bedrock can be called with the access key of an IAM user.
+- **A login that is safe from the first minute.** Creating the account needs a one-time code printed to the server log, so nobody else can claim a fresh install. After that, sign in with a password or a passkey; repeated failures are slowed down.
+
+It also has what you expect from a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old read articles.
+
+Naname Reader is built for one person. It has a single account.
+
+## About the name
+
+"Naname" (斜め) is Japanese for "diagonal". It comes from "naname-yomi" (斜め読み, "diagonal reading"), the Japanese word for skimming: running your eyes across a page to pick up the gist. That is how this reader is meant to be used. Skim many feeds with summaries and translations, and read in full only what deserves it.
+
+## Quick start
+
+```sh
+git clone https://github.com/naomichi-y/naname-reader.git
+cd naname-reader
+cp .env.example .env
+docker compose up -d --build
+```
+
+Open `http://localhost:3100/`. The setup page asks for a code; find it with `docker compose logs app | grep setup`, then choose an ID and a password of 10 characters or more. Add feeds from **Settings**, by site URL, feed URL, or OPML file.
+
+The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader from another machine, serve it over HTTPS.
+
+## Translation and summary engines
+
+Set what you have in `.env`, then run `docker compose up -d`. Only the engines you configure can be selected in the settings.
+
+| Engine | Used for | How to enable |
+|---|---|---|
+| Amazon Bedrock | Translation, summaries | Allow `bedrock:InvokeModel` on the instance role (off EC2, on the IAM user whose access key is set in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`). `bedrock:ListInferenceProfiles` adds the model list, and `pricing:GetProducts` adds live prices |
+| Anthropic API | Translation, summaries | `ANTHROPIC_API_KEY` |
+| Google Cloud Translation | Translation | `GOOGLE_TRANSLATE_API_KEY` |
+| DeepL | Translation | `DEEPL_API_KEY` |
+
+Nothing is chosen at first, so nothing is billed until you pick an LLM model and a translation engine in the settings; until then the summary and translation icons are hidden. Bedrock is called in the region set by `BEDROCK_REGION`. The Anthropic API, Google, and DeepL receive the text of the articles you translate or summarize. Details are in [docs/en/translation.md](docs/en/translation.md) and [docs/en/summary.md](docs/en/summary.md).
+
+## Documentation
+
+The specification of each feature, the HTTP API, the tables, and operations are in [docs/](docs/en/README.md).
+
+## Development
+
+The server is in `app/server/` and the UI in `app/web/src/`. With `APP_ENV=development` in `.env`, the container runs the code from the host, so saving a file is enough. In the default production mode, rebuild with `docker compose up -d --build app`.
+
+### Tests
+
+You do not need Node.js on the host. No test connects to an external service.
+
+```sh
+docker run --rm -v "$PWD/app":/src:ro node:24-slim sh -c '
+  mkdir /work && cd /src && cp -r package.json package-lock.json vite.config.js server web test /work/ &&
+  cd /work && npm ci --silent && npm test'
+```
+
+Browser tests (Playwright):
+
+```sh
+docker run --rm --ipc=host -v "$PWD/app":/src:ro mcr.microsoft.com/playwright:v1.66.1-noble sh -c '
+  mkdir /work && cd /src && cp -r package.json package-lock.json vite.config.js playwright.config.js server web test e2e /work/ &&
+  cd /work && npm ci --silent && npm run test:e2e'
+```
+
+Both suites run in GitHub Actions on every pull request. [docs/en/README.md](docs/en/README.md) lists what each test file covers.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

@@ -1,0 +1,178 @@
+# Naname Reader specification
+
+Naname Reader is a personal reader for reading the articles of RSS/Atom feeds in one place.
+This directory holds the specification of each feature. When you change the code, update the relevant document as well.
+The same content in Japanese is in [../ja/](../ja/README.md). Always update both when a document changes.
+
+## List of documents
+
+| Document | Content |
+|---|---|
+| [home-search.md](home-search.md) | Home (tile view) and article search |
+| [feeds.md](feeds.md) | Registering and managing feeds and categories, taking in articles |
+| [articles.md](articles.md) | The article list and reading, read state, bookmarks, full-text view |
+| [display-language.md](display-language.md) | Display language (the language of the UI text) |
+| [theme.md](theme.md) | Theme (the color scheme of the UI) |
+| [translation.md](translation.md) | The translation language setting, and translating articles |
+| [summary.md](summary.md) | Summarizing articles (LLM), and the LLM model setting |
+| [analytics.md](analytics.md) | Analytics (feeds, translation, summary) |
+| [operations.md](operations.md) | Login, environment variables, deployment, security rules |
+
+## Architecture
+
+```
+Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.db)
+                                         ├─ Feeds and original articles of each site
+                                         ├─ LLM (a model on Amazon Bedrock, or Claude on the Anthropic API. Summarization, and translation by an LLM)
+                                         └─ Translation engines (Google Cloud Translation, DeepL. Only when chosen)
+```
+
+- `compose.yaml` runs only `app`. It listens on `127.0.0.1` over HTTP; serving it over HTTPS on a domain is outside this repository.
+- `app` is a server built with Hono, and serves both the API (`/api/...`) and the built UI (a React + Vite SPA).
+- The data is a single SQLite file, placed in the Docker volume `app_data`.
+
+### Where the source is
+
+| Path | Role |
+|---|---|
+| `app/server/index.js` | Definition of the API, starting the scheduled jobs |
+| `app/server/db.js` | Definition of the tables, and the migration that adds columns |
+| `app/server/feeds.js` | Discovering and fetching feeds, saving articles |
+| `app/server/fulltext.js` | Extracts the body text from the page of the original article |
+| `app/server/thumbnails.js` / `favicons.js` | Filling in thumbnails and feed icons |
+| `app/server/cleanup.js` | Cleaning up old articles and usage records |
+| `app/server/opml.js` | Reading and writing OPML |
+| `app/server/translate.js` | Choosing the translation engine, splitting the body text, recording and aggregating usage |
+| `app/server/translate-llm.js`, `translate-google.js`, `translate-deepl.js` | The call for each translation engine |
+| `app/server/llm-client.js` | The client for the LLM (Amazon Bedrock, the Anthropic API). Shared by summarization and translation by an LLM. Bedrock is called in the form of the Messages API or with the Converse API, depending on the model. The list of models is also fetched here, from Bedrock and the Anthropic API |
+| `app/server/connection-test.js` | "Test" in the settings (checks the LLM model and the translation engine by actually calling them once) |
+| `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the period for keeping read articles) |
+| `app/server/i18n.js`, `app/server/locales/` | Text the server returns, by message ID, one table per language (`en.js`, `ja.js`) |
+| `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
+| `app/server/summarize.js` | Summarization by an LLM and recording usage |
+| `app/server/auth.js` | Login (ID and password, passkeys) |
+| `app/server/reset-account.js` | The command that deletes the account (when you forget the password) |
+| `app/server/net.js` | The shared code for fetching external URLs safely |
+| `app/server/sanitize.js` | Sanitizing the HTML taken in |
+| `app/web/src/App.jsx` | The whole UI (one file) |
+| `app/web/src/routes.js` | The mapping between the location shown and the URL (building and parsing) |
+| `app/web/src/api.js` | The functions that call the API from the UI |
+| `app/web/src/i18n.js`, `app/web/src/locales/` | UI text, by message ID, one table per language (`en.js`, `ja.js`) |
+| `app/web/src/styles.css` | Styles |
+| `app/test/` | Tests (see "Tests" below) |
+| `app/e2e/` | E2E tests (Playwright. See "E2E tests" below) |
+
+## Screens and URLs
+
+The UI is a single-page app, and the location shown is expressed by the path of the URL. Reloading or going back returns you to the same location.
+
+| URL | Screen |
+|---|---|
+| `/` | Home |
+| `/search/<search term>` | Search results. When the search term consists only of dots, such as "." or "..", it is `/search?q=<search term>` (if it is put in the path, the browser interprets it as the parent level and removes it) |
+| `/feeds` | All articles |
+| `/feeds/<feed ID>` | The articles of a feed |
+| `/categories/<category ID>`, `/categories/none` | The articles of a category (`none` is Uncategorized) |
+| `/bookmarks` | Bookmarks |
+| `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, summary) |
+| `/settings`, `/settings/feeds`, `/settings/account` | Settings (General, Feeds, Account. The tabs are in this order, and the one opened first is General) |
+
+- In an article list, when an article is open, `/articles/<article ID>` is appended to the end (example: `/feeds/articles/12`).
+- The older form `/articles/<article ID>` opens as "All articles".
+- The X feature has been removed. The former `/x…` opens as "All articles", `/settings/x` as "General" in the settings, and `/analytics/feeds` as "Feeds" in Analytics.
+
+## Sidebar
+
+From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, and the categories and feeds.
+The footer has "Refresh all" and the account menu (Analytics, Settings, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
+
+- Feeds and categories can be reordered by dragging. Dropping a feed onto another category moves it to that category.
+- With the keyboard, placing the focus on a row and pressing Alt + ↑ / ↓ moves it by one within the same group (a feed within the same category, a category among the categories). Moving to another category is done by editing the feed.
+- For a category, grab the category name and drop it anywhere in the group of another category (the category name and the feeds in it). When brought from below, it goes before that category; when brought from above, after it (dropping it on the adjacent category swaps them). The target group is colored, and a line appears on the side where it will go. "Uncategorized" is always last, and dropping onto it puts the category just before Uncategorized.
+- When you bring the pointer close to the top or bottom edge of the sidebar while dragging, the list scrolls automatically.
+- Items that have not been reordered come after the reordered ones, in name order.
+- At a screen width of 1100px or less, the sidebar becomes a drawer and is opened with the ☰ button. At 720px or less, the article list and the preview are shown one at a time, switching between them.
+
+## Tests
+
+The specification is kept as tests in `app/test/`. How to run them is in `README.md` at the repository root.
+
+| File | What it checks | Corresponding document |
+|---|---|---|
+| `routes.test.js` | The mapping between screens and URLs | "Screens and URLs" in this document |
+| `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations and summaries, and so on) | "API" in each document |
+| `feeds.test.js` | Discovering feeds, taking in articles, the behavior on failure | [feeds.md](feeds.md) |
+| `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
+| `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md) |
+| `cleanup.test.js` | The conditions for deleting old articles and usage records, and that deleted articles are not taken in again | [operations.md](operations.md) |
+| `opml.test.js` | Reading OPML, and writing it (the order, escaping, that the written file can be read back) | [feeds.md](feeds.md) |
+| `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, recording usage and the estimated cost | [translation.md](translation.md) |
+| `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock and Anthropic models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API, the handling of a refusal, recording usage | [summary.md](summary.md) |
+| `connection-test.test.js` | The results and failure reasons that "Test" in the settings returns, recording to usage | [summary.md](summary.md), [translation.md](translation.md) |
+| `pricing.test.js` | The rules for taking unit prices from the price list, the defaults when they cannot be taken | [analytics.md](analytics.md) |
+| `i18n.test.js` | Message IDs missing from or unused in the language tables, and tables that do not match each other, the display language setting | [display-language.md](display-language.md) |
+| `auth-password.test.js` | Login (the handling when not logged in, the setup code, registration, verification of the cookie, the return destination, protection against brute force, changing the ID and the password, the profile icon, deleting the account, missing configuration) | [operations.md](operations.md) |
+| `passkey.test.js` | Passkeys (registration and verification, login, rejecting a reused response, required user verification, the limit, deletion). Instead of a device, the test creates a key and signs with it | [operations.md](operations.md) |
+| `net.test.js` | Fetching external URLs (rejecting internal networks, redirects, limits) | [operations.md](operations.md) |
+| `sanitize.test.js` | Sanitizing the HTML taken in | [operations.md](operations.md) |
+
+- They run on the standard test runner of Node.js. No additional packages are used.
+- They create the database in a temporary directory. They do not touch the live data.
+- All communication to the outside (each site, Amazon Bedrock, Anthropic, Google, DeepL) is replaced, and nothing goes out to the network.
+- The API tests check by actually starting the server. They wait for the automatic fetch right after startup, so the whole run takes about 10 seconds.
+- They cover only the server-side processing and the URL mapping. The operation of the UI is checked by the E2E tests below.
+- The test names are the sentences of the specification as they are. When you change the specification, fix the corresponding tests as well.
+
+### E2E tests
+
+The tests that check the UI by operating it in a real browser (Chromium) are in `app/e2e/`. They run on Playwright, and how to run them is in `README.md` at the repository root.
+
+| File | What it checks | Corresponding document |
+|---|---|---|
+| `sidebar-sort.spec.js` | Reordering in the sidebar (categories, feeds, moving to a category, automatic scrolling while dragging, reordering with the keyboard) | "Sidebar" in this document |
+| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, read state, bookmarks, search, URLs | [articles.md](articles.md), [home-search.md](home-search.md) |
+| `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
+| `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, and the close button of the translation pane | [translation.md](translation.md) |
+| `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
+| `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
+| `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
+| `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview | "Sidebar" in this document |
+| `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
+| `fixtures.js` | Shared preparation (the test server, the data, a logged-in page) | — |
+
+| Item | Rule |
+|---|---|
+| Server and data | Start a server for each test, and put the same data into a database in a temporary directory. Tests do not affect each other |
+| Login | Put a test account into the database, and set a signed cookie directly |
+| Communication to the outside | Make the feed URLs internal addresses, so that fetching is always rejected |
+| LLM model and translation engine | Claude Sonnet 5.6 on Amazon Bedrock and LLM are chosen in the data (`chooseLlm`), so that the icons are shown |
+| Translation and summarization | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`), that test fails (to avoid charges) |
+| Screen width | 1280px (a width at which the sidebar is always shown). Only the narrow-screen tests use 390px |
+
+- When you change the operation or the text of the UI, fix the corresponding E2E tests as well.
+- For pull requests, GitHub Actions (`.github/workflows/test.yml`) runs both the unit tests and the E2E tests.
+- "Engineering" in the data has 40 feeds, long enough not to fit on one screen (`ENGINEERING_FEEDS`). This is to check reordering when the drop target is off screen.
+
+- A server is started for each test, and fixed data is put into a database in a temporary directory. The live app and its data are not touched.
+- Login is done by setting a signed cookie directly. Only `auth-password.spec.js`, however, actually operates the setup and login screens (to check the processing that depends on the headers the browser adds).
+- The translation and summarization APIs are not called. If the UI tries to call them, that test fails.
+- The record (trace) of a failed test is written inside the container and disappears when the run ends. To keep it locally, add `-v "$PWD/e2e-results":/out -e E2E_OUTPUT_DIR=/out` to the command you run (it is written to `e2e-results/`).
+- The version of the Playwright image is kept the same as `@playwright/test` in `app/package.json`. To upgrade it, change three places: `app/package.json`, `.github/workflows/test.yml`, and the commands in `README.md`.
+- CI (GitHub Actions) does not connect to external services, so no secrets need to be set. When an E2E test fails, the record is kept for 7 days as an artifact named `e2e-results`.
+
+### Screenshots
+
+`README.md` shows two animations in `docs/images/`. They are captured by hand from the running app, with the theme set to Midnight. The display language is English and the translation language is Japanese. To replace one, save the new image under the same file name.
+
+| File | Screen |
+|---|---|
+| `screenshot-translation.gif` | Animation: choosing a feed, opening an article in the full-text dialog, and showing the Japanese translation below the original |
+| `screenshot-summary.gif` | Animation: opening an article from Home in the full-text dialog and creating its summary |
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| Feed | The source that delivers articles (RSS/Atom) |
+| Article | One item taken in from a feed |
+| Category | A grouping of feeds. A feed that is not in any category is "Uncategorized" |

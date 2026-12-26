@@ -1,0 +1,72 @@
+import { t } from './i18n.js';
+async function request(path, { method = 'GET', json, body, headers } = {}) {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: json ? { 'content-type': 'application/json', ...headers } : headers,
+    body: json ? JSON.stringify(json) : body,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && !path.startsWith('/me')) {
+    window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
+    return new Promise(() => {});
+  }
+  if (!res.ok) throw new Error(data.error || t('common.error', { status: res.status }));
+  return data;
+}
+
+const query = (params) => {
+  const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  return entries.length ? `?${new URLSearchParams(entries)}` : '';
+};
+
+const scopeParams = (scope) =>
+  scope.type === 'feed' ? { feed_id: scope.id } : scope.type === 'category' ? { category_id: scope.id ?? 'none' } : {};
+
+export const api = {
+  me: () => fetch('/api/me').then((res) => (res.ok ? res.json() : { login: null })),
+  logout: () => fetch('/auth/logout', { method: 'POST' }),
+  feeds: () => request('/feeds'),
+  addFeed: (url, categoryId) => request('/feeds', { method: 'POST', json: { url, category_id: categoryId } }),
+  updateFeed: (id, fields) => request(`/feeds/${id}`, { method: 'PATCH', json: fields }),
+  addCategory: (name) => request('/categories', { method: 'POST', json: { name } }),
+  renameCategory: (id, name) => request(`/categories/${id}`, { method: 'PATCH', json: { name } }),
+  removeCategory: (id) => request(`/categories/${id}`, { method: 'DELETE' }),
+  removeFeed: (id) => request(`/feeds/${id}`, { method: 'DELETE' }),
+  importOpml: (xml) => request('/opml', { method: 'POST', body: xml, headers: { 'content-type': 'text/xml' } }),
+  refreshAll: () => request('/refresh', { method: 'POST' }),
+  articles: (scope, { unread, before }) =>
+    request(
+      `/articles${query({
+        ...scopeParams(scope),
+        ...(scope.type === 'bookmarks' ? { bookmarked: 1 } : { unread: unread ? 1 : undefined }),
+        before,
+      })}`,
+    ),
+  article: (id) => request(`/articles/${id}`),
+  setRead: (id, read) => request(`/articles/${id}/read`, { method: 'POST', json: { read } }),
+  setBookmark: (id, bookmarked) => request(`/articles/${id}/bookmark`, { method: 'POST', json: { bookmarked } }),
+  fullText: (id) => request(`/articles/${id}/fulltext`, { method: 'POST' }),
+  translate: (id, full) => request(`/articles/${id}/translate`, { method: 'POST', json: { full } }),
+  reorder: (fields) => request('/order', { method: 'PUT', json: fields }),
+  home: () => request('/home'),
+  search: (q) => request(`/search${query({ q })}`),
+  feedStatus: () => request('/feeds/status'),
+  translateUsage: () => request('/translate/usage'),
+  summarize: (id) => request(`/articles/${id}/summarize`, { method: 'POST' }),
+  summaryUsage: () => request('/summary/usage'),
+  settings: () => request('/settings'),
+  clearSaved: (kind) => request(`/cache/${kind}`, { method: 'DELETE' }),
+  saveSettings: (settings) => request('/settings', { method: 'PUT', json: settings }),
+  uploadIcon: (blob) => request('/account/icon', { method: 'PUT', body: blob, headers: { 'content-type': blob.type } }),
+  removeIcon: () => request('/account/icon', { method: 'DELETE' }),
+  changeLogin: (current, login) => request('/account/login', { method: 'POST', json: { current, login } }),
+  changePassword: (current, next) => request('/account/password', { method: 'POST', json: { current, next } }),
+  passkeys: () => request('/account/passkeys'),
+  passkeyOptions: (current) => request('/account/passkeys/options', { method: 'POST', json: { current } }),
+  addPasskey: (name, response) => request('/account/passkeys', { method: 'POST', json: { name, response } }),
+  deletePasskey: (id) => request(`/account/passkeys/${id}`, { method: 'DELETE' }),
+  listModels: (provider) => request('/settings/models', { method: 'POST', json: { provider } }),
+  testSetting: (target) => request('/settings/test', { method: 'POST', json: { target } }),
+  clearBookmarks: () => request('/bookmarks/clear', { method: 'POST' }),
+  markAllRead: (scope) => request('/mark-read', { method: 'POST', json: scopeParams(scope) }),
+};

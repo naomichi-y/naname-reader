@@ -1,0 +1,83 @@
+# Article list and reading
+
+This is the specification of the "All articles", category, feed, and bookmark screens. The list is on the left, and a preview of the selected article is on the right.
+
+## List
+
+| Item | Specification |
+|---|---|
+| Order | Newest publication time first |
+| Count | 50 at a time. The next page is fetched as "older than this article", so the position does not shift even if articles are marked as read along the way |
+| Content shown | Title, excerpt from the beginning, feed name, time elapsed since publication, thumbnail, bookmarked mark (★) |
+| "Unread only" | A toggle in the header. The choice is saved in the browser. Not on the bookmark screen |
+| "Mark all read" | Marks all unread articles in the displayed scope (all / category / feed) as read at once, after a confirmation |
+
+When a feed fetch finishes, newly added articles are added to the list. The list is not replaced, so the articles added with "Load more" and the reading position remain.
+
+Articles are deleted automatically once the "Keep read articles for" period in the settings (90 days at first) has passed since they were marked as read. Unread articles and bookmarked articles are not deleted ("Cleaning up old data" in [operations.md](operations.md)).
+
+When articles are selected one after another, only the last selected article is shown (even if the response for an earlier selection arrives later, it does not replace it). "Load more" does not add twice even if it is pressed again while loading.
+
+## Opening an article
+
+Pressing an article in the list opens it in the preview on the right.
+
+1. The article is marked as read.
+2. If there is a URL of the original page and the full text has not been fetched yet, the text is extracted from the original page and saved (using Readability). While fetching, "Fetching full text…" is shown.
+3. If the full text could not be fetched, the content that was in the feed is shown.
+4. At first, only the original is shown. Choosing "Show {language} translation" with the icon below the title splits the view into top and bottom panes and shows the translation in the translation language (see [translation.md](translation.md)).
+
+The fetched full text is saved, and the saved copy is used from then on.
+
+### Icons below the title
+
+| Icon | Action |
+|---|---|
+| Expand | Opens the full text of the original article in a large modal |
+| External link | Opens the original article in a new tab |
+| Copy | Copies the URL of the original article to the clipboard. When pressed, it changes to a check mark for 1.5 seconds only |
+| Summary | Opens or closes the summary in the translation language below the title ([summary.md](summary.md)) |
+| Translation (a line-drawn icon of a character next to the letter "A") | Switches between "Show {language} translation" and "Show original only". Original only at first. It is not colored |
+| Bookmark | Adds to or removes from the bookmarks |
+
+The top of the full-text modal of the original article also has the icons for opening the original article in a new tab, copying the URL, summary, translation, and bookmark. Articles opened from a tile on Home or in search can also be bookmarked here. When the full text could not be fetched, the feed content is shown with a note saying so. For articles without a URL of the original page, the open icon and the URL copy are not shown.
+
+The toolbar has "Mark as read / Mark as unread". On narrow screens, "← Back to list" is also shown.
+
+## Read and unread
+
+- Opening an article marks it as read. It can be marked as unread again from the preview toolbar or with the `m` key.
+- The sidebar shows the unread count for each feed, each category, and all articles. The unread counts are updated every 60 seconds (every 3 seconds while fetching).
+
+## Bookmarks
+
+- Toggled with the icon below the title or the `b` key.
+- `/bookmarks` lists the bookmarked articles, whether read or unread.
+- Removing a bookmark on the bookmark screen does not remove the article from the list on the spot. This is so that it can be added back after a mis-press.
+- "Remove all" in the heading of the bookmark screen removes every bookmark at once, after a confirmation that shows the count. The articles themselves are kept. The list becomes empty and the open article is closed. It cannot be pressed when there are no bookmarks.
+- An article whose bookmark was removed is again subject to the automatic deletion of read articles ([operations.md](operations.md), "Cleaning up old data").
+
+## Keyboard shortcuts
+
+Available when the focus is not in an input field.
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Open the next article / the previous article |
+| `v` | Open the original article in a new tab |
+| `m` | Toggle read and unread |
+| `b` | Toggle the bookmark |
+
+## API
+
+| Method and path | Description |
+|---|---|
+| `GET /api/articles` | List. `feed_id`, `category_id` (`none` for uncategorized), `unread=1`, `bookmarked=1`, `before`, `limit` (max 200) |
+| `GET /api/articles/:id` | The article's body, translation, summary (`summary`), and whether it is already in the translation language (`same_language`; false until the original language is known) |
+| `POST /api/articles/:id/read` | Set read / unread (`read`) |
+| `POST /api/articles/:id/bookmark` | Set the bookmark (`bookmarked`) |
+| `POST /api/bookmarks/clear` | Removes every bookmark. Returns the number removed (`changed`) |
+| `POST /api/articles/:id/fulltext` | Fetch the full text from the original page and save it |
+| `POST /api/articles/:id/translate` | Translate (the full text if `full` is true) |
+| `POST /api/articles/:id/summarize` | Summarize ([summary.md](summary.md)) |
+| `POST /api/mark-read` | Mark all unread articles in the given scope as read at once |

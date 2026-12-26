@@ -1,0 +1,347 @@
+// Requests to the translation engines (Bedrock, Google, DeepL) are stubbed and never actually made
+import './helpers/env-bedrock.js';
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { db } from '../server/db.js';
+import { stubFetch } from './helpers/fetch.js';
+import { translateTitle, translateHtml, splitHtml, usageReport, TranslateError } from '../server/translate.js';
+import { TRANSLATE_ENGINES, NONE, getTranslateEngine, setTranslateEngine, isEngineAvailable, engineName, setLlmModel } from '../server/settings.js';
+import { MODEL, chooseLlm } from './helpers/llm.js';
+
+let net;
+beforeEach(() => {
+  db.exec('DELETE FROM translate_calls');
+  chooseLlm();
+});
+afterEach(() => {
+  net?.restore();
+  net = null;
+  delete process.env.GOOGLE_TRANSLATE_API_KEY;
+  delete process.env.DEEPL_API_KEY;
+});
+const calls = () => db.prepare('SELECT * FROM translate_calls ORDER BY id').all();
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const message = (text, over = {}) => ({
+  id: 'msg_test',
+  type: 'message',
+  role: 'assistant',
+  model: MODEL,
+  content: [{ type: 'text', text }],
+  stop_reason: 'end_turn',
+  stop_sequence: null,
+  usage: { input_tokens: 1000, output_tokens: 400 },
+  ...over,
+});
+const bodyOf = (call) => JSON.parse(call.init.body);
+const header = (call, name) => new Headers(call.init.headers).get(name);
+const meta = { source: 'article', label: 't' };
+
+test('translation engine is none, LLM, Google or DeepL; it starts as none, and an engine without an API key cannot be selected', () => {
+  assert.deepEqual(TRANSLATE_ENGINES.map((e) => e.id), ['llm', 'google', 'deepl']);
+  db.exec("DELETE FROM settings WHERE key = 'translate_engine'");
+  assert.equal(getTranslateEngine(), NONE);
+  assert.deepEqual(['llm', 'google', 'deepl'].map((id) => isEngineAvailable(id)), [true, false, false]);
+  assert.equal(setTranslateEngine('deepl'), false);
+  assert.equal(setTranslateEngine('unknown'), false);
+  assert.equal(setTranslateEngine('llm'), true);
+  assert.equal(getTranslateEngine(), 'llm');
+
+  process.env.DEEPL_API_KEY = 'key';
+  assert.equal(setTranslateEngine('deepl'), true);
+  assert.equal(getTranslateEngine(), 'deepl');
+  delete process.env.DEEPL_API_KEY;
+  assert.equal(getTranslateEngine(), NONE, 'an engine whose API key was removed is treated as none');
+  assert.equal(setTranslateEngine(NONE), true);
+});
+
+test('the LLM engine can be selected only while an LLM model is chosen; setting the model to none also sets an LLM engine to none, and choosing a model later does not bring it back', () => {
+  try {
+    assert.equal(getTranslateEngine(), 'llm');
+    setLlmModel(NONE);
+    assert.equal(isEngineAvailable('llm'), false);
+    assert.equal(setTranslateEngine('llm'), false);
+    assert.equal(getTranslateEngine(), NONE);
+    setLlmModel(MODEL);
+    assert.equal(getTranslateEngine(), NONE);
+
+    process.env.DEEPL_API_KEY = 'key';
+    setTranslateEngine('deepl');
+    setLlmModel(NONE);
+    assert.equal(getTranslateEngine(), 'deepl', 'an engine other than LLM is left as it is');
+  } finally {
+    chooseLlm();
+  }
+});
+
+test('LLM: the model is fixed for one article; setting it to none while the body is being translated does not break the remaining chunks', async () => {
+  const paragraph = `<p>${'x'.repeat(6 * 1024)}</p>`;
+  net = stubFetch(() => {
+    setLlmModel(NONE);
+    return json(message('<p>y</p>'));
+  });
+  const result = await translateHtml(paragraph.repeat(6), 'https://example.com/', meta, 'ja');
+  assert.equal(net.calls.length, 6);
+  assert.ok(net.calls.every((c) => decodeURIComponent(c.url).includes(MODEL)));
+  assert.equal((result.match(/<p>y<\/p>/g) || []).length, 6);
+});
+
+test('with no translation engine chosen, a translation is refused without calling anything and nothing is recorded', async () => {
+  setTranslateEngine(NONE);
+  net = stubFetch(() => json(message('x')));
+  await assert.rejects(translateTitle('Hello', meta, 'ja'), TranslateError);
+  assert.equal(net.calls.length, 0);
+  assert.deepEqual(calls(), []);
+});
+
+test('Amazon Translate was removed: it cannot be selected, a saved selection is treated as none, and only its name for records remains', () => {
+  assert.equal(isEngineAvailable('amazon'), false);
+  assert.equal(setTranslateEngine('amazon'), false);
+  db.prepare("UPDATE settings SET value = 'amazon' WHERE key = 'translate_engine'").run();
+  assert.equal(getTranslateEngine(), NONE);
+  assert.equal(engineName('amazon'), 'Amazon Translate');
+});
+
+test('translates into Japanese when no target language is given, and records the source, part and label (up to 200 characters)', async () => {
+  net = stubFetch(() => json(message('<lang>fr</lang><translation>Konnichiwa</translation>')));
+  await translateTitle('Bonjour', { source: 'article', label: 'A'.repeat(300) });
+  await translateHtml('<p>Bonjour</p>', 'https://example.com/', { source: 'article', label: 'b' });
+  for (const call of net.calls) assert.match(bodyOf(call).system, /into Japanese/);
+  assert.deepEqual(calls().map((c) => [c.source, c.part, c.label, c.error]), [
+    ['article', 'title', 'A'.repeat(200), null],
+    ['article', 'body', 'b', null],
+  ]);
+});
+
+test('LLM: the title is translated by the Bedrock model, which also reports the source language; the model and token counts are recorded', async () => {
+  net = stubFetch(() => json(message('<lang>EN</lang>\n<translation>Konnichiwa, sekai</translation>')));
+  assert.deepEqual(await translateTitle('Hello world', meta, 'ja'), { text: 'Konnichiwa, sekai', source: 'en' });
+
+  assert.equal(net.calls.length, 1);
+  assert.equal(net.calls[0].url, `https://bedrock-runtime.ap-northeast-1.amazonaws.com/model/${MODEL}/invoke`);
+  const body = bodyOf(net.calls[0]);
+  assert.match(body.system, /into Japanese/);
+  assert.deepEqual(body.output_config, { effort: 'low' });
+  assert.equal(body.messages[0].content, '<title>Hello world</title>');
+  // Parameters that make Sonnet 5.6 return 400 are not sent
+  for (const key of ['temperature', 'top_p', 'top_k', 'thinking', 'tool_choice']) assert.equal(key in body, false, key);
+
+  const [call] = calls();
+  assert.deepEqual(
+    { engine: call.engine, model: call.model, part: call.part, chars: call.chars, requests: call.requests, input: call.input_tokens, output: call.output_tokens },
+    { engine: 'llm', model: MODEL, part: 'title', chars: '<title>Hello world</title>'.length, requests: 1, input: 1000, output: 400 },
+  );
+});
+
+test('LLM: a title reply not in the expected format is used whole as the translation, leaving the source language unknown', async () => {
+  net = stubFetch(() => json(message('Konnichiwa')));
+  assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'Konnichiwa', source: null });
+});
+
+test('LLM: the body is split into chunks of 8KB or less and code blocks (pre) are returned as is without being sent; unrequested wrappers are stripped and the returned HTML is sanitized', async () => {
+  const paragraph = `<p>${'x'.repeat(3 * 1024)}</p>`;
+  net = stubFetch((url, init) => {
+    const source = JSON.parse(init.body).messages[0].content.replace(/^<source>\n|\n<\/source>$/g, '');
+    return json(message('```html\n' + source + '<script>alert(1)</script>\n```'));
+  });
+  const result = await translateHtml(`${paragraph.repeat(5)}<pre><code>npm install</code></pre>`, 'https://example.com/', meta, 'en');
+
+  assert.equal(net.calls.length, 3, 'five 3KB paragraphs split into 2, 2 and the rest');
+  assert.match(bodyOf(net.calls[0]).system, /into English/);
+  assert.ok(net.calls.every((call) => !bodyOf(call).messages[0].content.includes('<pre')), 'pre is not translated, so it is not sent (sending it would be billed)');
+  assert.equal((result.match(/<p>/g) || []).length, 5);
+  assert.match(result, /<pre><code>npm install<\/code><\/pre>/);
+  assert.doesNotMatch(result, /```|<script|<source>|translate=/);
+
+  const [call] = calls();
+  assert.deepEqual([call.engine, call.part, call.requests, call.input_tokens, call.output_tokens], ['llm', 'body', 3, 3000, 1200]);
+});
+
+test('LLM: a refusal or a truncated translation is not used; it becomes an error and is recorded', async () => {
+  net = stubFetch(() => json(message('', { content: [], stop_reason: 'refusal' })));
+  await assert.rejects(translateTitle('Hello', meta), (err) => err instanceof TranslateError && /declined to translate/.test(err.message));
+  net.restore();
+  net = stubFetch(() => json(message('<p>cut off here', { stop_reason: 'max_tokens' })));
+  await assert.rejects(translateHtml('<p>Hello</p>', 'https://example.com/', meta), (err) => err instanceof TranslateError && /got cut off/.test(err.message));
+
+  assert.deepEqual(calls().map((c) => [c.engine, c.input_tokens > 0, Boolean(c.error)]), [['llm', true, true], ['llm', true, true]]);
+});
+
+test('LLM: a Bedrock error fails with the status code and the engine identifiable, and is recorded with 0 tokens', async () => {
+  net = stubFetch(() => json({ type: 'error', error: { type: 'permission_error', message: 'not authorized' } }, 403));
+  await assert.rejects(translateTitle('Hello', meta), (err) => err.status === 403 && err.engine === 'llm');
+  const [call] = calls();
+  assert.deepEqual([call.engine, call.model, call.input_tokens, call.requests], ['llm', MODEL, 0, 1]);
+  assert.match(call.error, /not authorized/);
+});
+
+test('LLM: when an Anthropic model is selected, the Anthropic API translates and the estimated cost uses the unit price of that model', async () => {
+  process.env.ANTHROPIC_API_KEY = 'sk-ant-test';
+  try {
+    setLlmModel('claude-opus-5-6');
+    net = stubFetch(() => json(message('<lang>en</lang><translation>Konnichiwa</translation>', { model: 'claude-opus-5-6' })));
+    assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'Konnichiwa', source: 'en' });
+    assert.equal(net.calls[0].url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(header(net.calls[0], 'authorization'), 'Bearer sk-ant-test');
+    assert.equal(bodyOf(net.calls[0]).model, 'claude-opus-5-6');
+
+    const [call] = calls();
+    assert.deepEqual([call.engine, call.model, call.input_tokens, call.output_tokens], ['llm', 'claude-opus-5-6', 1000, 400]);
+    assert.ok(Math.abs(usageReport().calls[0].cost - (1000 * 4 + 400 * 20) / 1e6) < 1e-12, 'Opus 5.6 costs 4 dollars input and 20 dollars output per million tokens');
+  } finally {
+    delete process.env.ANTHROPIC_API_KEY;
+    chooseLlm();
+  }
+});
+
+test('Google: sends the API key in a header and receives the source language Google detected; the body is sent as HTML in chunks of 20KB or less', async () => {
+  process.env.GOOGLE_TRANSLATE_API_KEY = 'google-key';
+  setTranslateEngine('google');
+  net = stubFetch((url, init) => {
+    const { q } = JSON.parse(init.body);
+    return json({ data: { translations: [{ translatedText: `translated:${q[0]}`, detectedSourceLanguage: 'en' }] } });
+  });
+  assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'translated:Hello', source: 'en' });
+  const paragraph = `<p>${'x'.repeat(8 * 1024)}</p>`;
+  const result = await translateHtml(`${paragraph.repeat(3)}<pre>code</pre>`, 'https://example.com/', meta, 'ja');
+
+  assert.equal(net.calls[0].url, 'https://translation.googleapis.com/language/translate/v2', 'the key is not put in the URL');
+  assert.equal(header(net.calls[0], 'x-goog-api-key'), 'google-key');
+  assert.deepEqual(bodyOf(net.calls[0]), { q: ['Hello'], target: 'ja', format: 'text' });
+  assert.equal(net.calls.length, 3, 'one call for the title and two for the body');
+  assert.deepEqual([bodyOf(net.calls[1]).target, bodyOf(net.calls[1]).format], ['ja', 'html']);
+  assert.doesNotMatch(bodyOf(net.calls[2]).q[0], /<pre/, 'pre is not translated, so it is not sent');
+  assert.match(result, /<pre>code<\/pre>/);
+  assert.equal((result.match(/<p>/g) || []).length, 3);
+
+  assert.deepEqual(calls().map((c) => [c.engine, c.part, c.requests, c.input_tokens]), [
+    ['google', 'title', 1, 0],
+    ['google', 'body', 2, 0],
+  ]);
+  assert.equal(calls()[0].chars, 5);
+});
+
+test('DeepL: picks the endpoint by key type and sends the target language in DeepL notation; the body is sent as HTML', async () => {
+  process.env.DEEPL_API_KEY = 'deepl-key:fx';
+  setTranslateEngine('deepl');
+  net = stubFetch((url, init) => {
+    const { text } = JSON.parse(init.body);
+    return json({ translations: [{ detected_source_language: 'JA', text: `translated:${text[0]}` }] });
+  });
+  assert.deepEqual(await translateTitle('Konnichiwa', meta, 'en'), { text: 'translated:Konnichiwa', source: 'ja' });
+  await translateHtml('<p>Konnichiwa</p>', 'https://example.com/', meta, 'ja');
+
+  assert.equal(net.calls[0].url, 'https://api-free.deepl.com/v2/translate', 'free plan key (ending in :fx)');
+  assert.equal(header(net.calls[0], 'authorization'), 'DeepL-Auth-Key deepl-key:fx');
+  assert.deepEqual(bodyOf(net.calls[0]), { text: ['Konnichiwa'], target_lang: 'EN-US' });
+  assert.deepEqual(bodyOf(net.calls[1]), { text: ['<p>Konnichiwa</p>'], target_lang: 'JA', tag_handling: 'html' });
+
+  process.env.DEEPL_API_KEY = 'deepl-pro-key';
+  await translateTitle('Bonjour', meta, 'ja');
+  assert.equal(net.calls[2].url, 'https://api.deepl.com/v2/translate');
+  assert.deepEqual(calls().map((c) => c.engine), ['deepl', 'deepl', 'deepl']);
+});
+
+test('a Google or DeepL error fails with the service name and status code as the reason, and what was sent is recorded', async () => {
+  process.env.GOOGLE_TRANSLATE_API_KEY = 'google-key';
+  process.env.DEEPL_API_KEY = 'deepl-key';
+  net = stubFetch((url) => json({ error: 'x' }, url.includes('deepl') ? 456 : 403));
+  setTranslateEngine('google');
+  await assert.rejects(translateTitle('Hello', meta), (err) => err instanceof TranslateError && err.message === 'Google Cloud Translation 403');
+  setTranslateEngine('deepl');
+  await assert.rejects(translateTitle('Hello', meta), (err) => err instanceof TranslateError && err.message === 'DeepL 456');
+  assert.deepEqual(calls().map((c) => [c.engine, c.chars, c.error]), [['google', 5, 'Google Cloud Translation 403'], ['deepl', 5, 'DeepL 456']]);
+});
+
+test('a body whose single element exceeds the limit keeps the tag of that element and is split at the boundaries of its child elements', () => {
+  const paragraph = `<p>${'x'.repeat(40)}</p>`;
+  const pieces = splitHtml(`<div class="page">${paragraph.repeat(4)}</div><p>tail</p>`, 100);
+  assert.deepEqual(pieces, [
+    { literal: '<div class="page">' },
+    { html: paragraph.repeat(2) },
+    { html: paragraph.repeat(2) },
+    { literal: '</div>' },
+    { html: '<p>tail</p>' },
+  ]);
+});
+
+test('a part over the limit that cannot be split further is returned untranslated; tables and quotes over the limit are split at inner boundaries', () => {
+  const long = `<p>${'<b>x</b>'.repeat(30)}</p>`;
+  assert.deepEqual(splitHtml(`<p>head</p>${long}<p>tail</p>`, 100), [{ html: '<p>head</p>' }, { literal: long }, { html: '<p>tail</p>' }]);
+  assert.deepEqual(splitHtml('y'.repeat(200), 100), [{ literal: 'y'.repeat(200) }]);
+
+  const row = `<tr><td>${'x'.repeat(40)}</td></tr>`;
+  const small = `<table><tbody>${row}</tbody></table>`;
+  assert.deepEqual(splitHtml(small, 100), [{ html: small }]);
+  assert.deepEqual(splitHtml(`<table><tbody>${row.repeat(3)}</tbody></table>`, 120), [
+    { literal: '<table>' },
+    { literal: '<tbody>' },
+    { html: row.repeat(2) },
+    { html: row },
+    { literal: '</tbody>' },
+    { literal: '</table>' },
+  ]);
+});
+
+test('code blocks (pre) are returned as is without joining a translated chunk; an element containing a large pre is split even when within the limit', () => {
+  const big = `<pre translate="no"><code translate="no">${'x'.repeat(2000)}</code></pre>`;
+  assert.deepEqual(splitHtml(`<p>a</p><pre><code>${'x'.repeat(2000)}</code></pre><p>b</p>`, 8192), [{ html: '<p>a</p>' }, { literal: big }, { html: '<p>b</p>' }]);
+  assert.deepEqual(splitHtml(`<div><p>a</p><pre><code>${'x'.repeat(2000)}</code></pre><p>b</p></div>`, 8192), [
+    { literal: '<div>' },
+    { html: '<p>a</p>' },
+    { literal: big },
+    { html: '<p>b</p>' },
+    { literal: '</div>' },
+  ]);
+  const small = '<div><p>a</p><pre translate="no">npm i</pre></div>';
+  assert.deepEqual(splitHtml('<div><p>a</p><pre>npm i</pre></div>', 8192), [{ html: small }]);
+});
+
+test('LLM: when one body chunk fails the remaining chunks are not sent, and the tokens of those already sent are recorded', async () => {
+  const html = Array.from({ length: 12 }, (_, i) => `<p>${i} ${'x'.repeat(7 * 1024)}</p>`).join('');
+  let n = 0;
+  net = stubFetch(async () => {
+    const mine = ++n;
+    // Only the second is truncated. The other 3 respond after it
+    if (mine !== 2) await new Promise((resolve) => setTimeout(resolve, 30));
+    return json(mine === 2 ? message('<p>cut off here', { stop_reason: 'max_tokens' }) : message('<p>translated</p>'));
+  });
+  await assert.rejects(translateHtml(html, 'https://example.com/', meta), (err) => err instanceof TranslateError && /got cut off/.test(err.message));
+  assert.equal(net.calls.length, 4, 'the remaining 8 are not sent once the failure is known');
+  const [call] = calls();
+  assert.deepEqual([call.requests, call.input_tokens, call.output_tokens, Boolean(call.error)], [4, 4000, 1600, true], 'all 4 that were sent are recorded');
+});
+
+test('usage is aggregated by month, source and engine, and the estimated cost uses the unit price of the engine used (tokens for LLM, characters for Google and DeepL)', () => {
+  const insert = db.prepare(
+    'INSERT INTO translate_calls (at, source, part, label, engine, model, chars, requests, detect_units, input_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
+  );
+  // Straddles a month boundary in Japan time (the same January 31 in UTC)
+  const january = Date.UTC(2026, 0, 31, 14, 0);
+  insert.run(january, 'article', 'body', 'llm', 'llm', MODEL, 3000, 0, 1_000_000, 100_000);
+  insert.run(january, 'article', 'body', 'google', 'google', null, 500_000, 0, 0, 0);
+  insert.run(january, 'article', 'title', 'deepl', 'deepl', null, 200_000, 0, 0, 0);
+  insert.run(january, 'x', 'body', 'amazon', 'amazon', null, 1_000_000, 10_000, 0, 0);
+  insert.run(Date.UTC(2026, 0, 31, 16, 0), 'article', 'title', 'feb', 'google', null, 100_000, 0, 0, 0);
+  const report = usageReport();
+
+  assert.deepEqual(report.months.map((m) => [m.month, m.translations, m.chars, m.cost]), [
+    ['2026-02', 1, 100_000, 2],
+    ['2026-01', 4, 1_703_000, 34],
+  ]);
+  const january2026 = report.months[1];
+  assert.deepEqual(january2026.engines.map((e) => [e.engine, e.name, e.cost]), [
+    ['amazon', 'Amazon Translate', 16],
+    ['google', 'Google Cloud Translation', 10],
+    ['deepl', 'DeepL', 5],
+    ['llm', 'LLM', 3],
+  ], 'ordered by character count, largest first');
+  assert.deepEqual(january2026.sources.map((s) => [s.source, s.translations, s.cost]), [['x', 1, 16], ['article', 3, 18]]);
+  assert.deepEqual(report.calls.map((c) => c.label), ['feb', 'amazon', 'deepl', 'google', 'llm'], 'history is newest first');
+  assert.deepEqual(report.prices, {
+    llm: { model: MODEL, input: 2, output: 10 },
+    google: { per_million: 20 },
+    deepl: { per_million: 25 },
+    amazon: { per_million: 15, detect_per_unit: 0.0001 },
+  });
+});

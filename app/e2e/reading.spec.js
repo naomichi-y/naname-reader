@@ -1,0 +1,233 @@
+import { test, expect, sidebar, categoryRow, feedRow } from './fixtures.js';
+
+const items = (page) => page.locator('.list .item .item-title');
+
+test('redirects to login when not logged in', async ({ playwright, app }) => {
+  const request = await playwright.request.newContext();
+  const res = await request.get(`${app.url}/feeds`, { maxRedirects: 0 });
+  expect(res.status()).toBe(302);
+  expect(res.headers().location).toBe('/auth/login?next=%2Ffeeds');
+  await request.dispose();
+});
+
+test('home shows recent articles as tiles', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');
+  await expect(page.locator('.tile .tile-title')).toHaveText(['AWS Lambda update', 'Budget plan for next year', 'Weekend weather', 'Kubernetes tips']);
+  await expect(page.locator('.list-head h1')).toHaveText('Home');
+});
+
+test('the period of articles shown on Home is chosen in the General tab of settings; it starts at 1 day and applies when Home is opened next', async ({ page }) => {
+  await page.goto('/settings');
+  const select = page.getByLabel('Articles shown on Home');
+  await expect(select).toHaveValue('1');
+  await expect(select.locator('option')).toHaveText(['Last 1 day', 'Last 2 days', 'Last 3 days', 'Last 7 days']);
+  await select.selectOption({ label: 'Last 7 days' });
+  await expect(select).toHaveValue('7');
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-days.png`, fullPage: true });
+
+  await page.getByRole('link', { name: 'Naname Reader (back to Home)' }).click();
+  await expect(page.locator('.tile .tile-title')).toHaveText(['AWS Lambda update', 'Budget plan for next year', 'Weekend weather', 'Kubernetes tips', 'News from Gamma', 'Last week in review']);
+  await expect(page.locator('.list-head h1')).toHaveText('Home');
+});
+
+test('selecting a category lists its unread articles newest first and changes the URL', async ({ page, app }) => {
+  await page.goto('/');
+  await categoryRow(page, 'News').locator('.nav-main').click();
+
+  await expect(page).toHaveURL(`/categories/${app.ids.news}`);
+  await expect(page.locator('.list h1')).toHaveText('News');
+  await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year', 'Weekend weather']);
+});
+
+test('selecting a feed lists only the articles of that feed', async ({ page, app }) => {
+  await page.goto('/');
+  await feedRow(page, 'Beta News').locator('.nav-main').click();
+
+  await expect(page).toHaveURL(`/feeds/${app.ids.beta}`);
+  await expect(items(page)).toHaveText(['Weekend weather']);
+});
+
+test('opening an article shows the preview, marks it read and lowers the unread count; the same article opens after a reload', async ({ page, app }) => {
+  await page.goto(`/categories/${app.ids.news}`);
+  await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveText('2');
+
+  await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+
+  await expect(page).toHaveURL(`/categories/${app.ids.news}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview h1').first()).toHaveText('AWS Lambda update');
+  await expect(page.locator('.preview')).toContainText('Body of AWS Lambda update.');
+  await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveText('1');
+  await expect(page.locator('.list .item', { hasText: 'AWS Lambda update' })).toHaveClass(/read/);
+
+  await page.reload();
+  await expect(page.locator('.preview h1').first()).toHaveText('AWS Lambda update');
+});
+
+test('unchecking "unread only" also lists read articles', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year']);
+
+  await page.getByLabel('Unread only').uncheck();
+
+  await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year', 'Last week in review']);
+});
+
+test('"mark all as read" asks for confirmation and marks only the displayed scope as read', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await expect(items(page)).toHaveCount(2);
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('Mark all articles in "Alpha News" as read?');
+    dialog.accept();
+  });
+
+  await page.getByRole('button', { name: 'Mark all read' }).click();
+
+  await expect(page.locator('.list .empty')).toHaveText('No unread articles.');
+  await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveCount(0);
+  await expect(feedRow(page, 'Beta News').locator('.count')).toHaveText('1');
+});
+
+test('a bookmarked article appears under "Bookmarks" and disappears when the bookmark is removed', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.budget}`);
+  await page.getByRole('button', { name: 'Add bookmark' }).click();
+  await expect(page.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+
+  await sidebar(page).getByRole('button', { name: /^Bookmarks/ }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  await expect(items(page)).toHaveText(['Budget plan for next year']);
+
+  await page.locator('.list .item', { hasText: 'Budget plan for next year' }).click();
+  await page.getByRole('button', { name: 'Remove bookmark' }).click();
+  await page.goto('/bookmarks');
+  await expect(page.locator('.list .empty')).toContainText('No bookmarked articles.');
+});
+
+test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {
+  await page.goto('/bookmarks');
+  await expect(page.getByRole('button', { name: 'Remove all' })).toBeDisabled();
+
+  app.db.prepare('UPDATE articles SET bookmarked_at = ? WHERE id IN (?, ?)').run(Date.now(), app.ids.budget, app.ids.weather);
+  await page.goto(`/bookmarks/articles/${app.ids.budget}`);
+  await expect(items(page)).toHaveCount(2);
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: 'Remove all' }).click();
+  await expect(items(page)).toHaveCount(2);
+
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('Remove all bookmarks (2)?');
+    dialog.accept();
+  });
+  await page.getByRole('button', { name: 'Remove all' }).click();
+  await expect(page.locator('.list .empty')).toContainText('No bookmarked articles.');
+  await expect(page).toHaveURL('/bookmarks');
+  await expect(page.getByRole('button', { name: 'Remove all' })).toBeDisabled();
+  const kept = app.db.prepare('SELECT COUNT(*) AS n FROM articles WHERE id IN (?, ?) AND bookmarked_at IS NULL').get(app.ids.budget, app.ids.weather);
+  expect(kept.n).toBe(2);
+});
+
+test('searching from the sidebar opens the search results page with the matching articles', async ({ page }) => {
+  await page.goto('/');
+  const input = sidebar(page).getByRole('searchbox');
+  await input.fill('Lambda');
+  await input.press('Enter');
+
+  await expect(page).toHaveURL('/search/Lambda');
+  await expect(page.locator('.tile .tile-title')).toHaveText(['AWS Lambda update']);
+  await expect(page.getByRole('searchbox')).toHaveCount(1);
+  await expect(input).toHaveValue('Lambda');
+});
+
+test('clicking a home tile opens the full-text modal in place, and closing it marks the tile as read', async ({ page, context, app }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  app.db.prepare('UPDATE articles SET url = ? WHERE title = ?').run('http://127.0.0.1/lambda', 'AWS Lambda update');
+  await page.goto('/');
+  const tile = page.locator('.tile', { hasText: 'AWS Lambda update' });
+  await expect(tile).not.toHaveClass(/read/);
+  await tile.click();
+
+  const reader = page.locator('dialog.reader');
+  await expect(reader.locator('h1').first()).toHaveText('AWS Lambda update');
+  await expect(page).toHaveURL('/');
+  await expect(reader.locator('.content')).toContainText('Body of AWS Lambda update.');
+  await expect(reader).toContainText('The full text could not be fetched, so the feed content is shown.');
+
+  await expect(reader.getByRole('button', { name: 'Summarize in Japanese' })).toBeVisible();
+  await reader.getByRole('button', { name: 'Copy URL' }).click();
+  await expect(reader.getByRole('button', { name: 'Copied' })).toBeVisible();
+  await reader.getByRole('button', { name: 'Add bookmark' }).click();
+  await expect(reader.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://127.0.0.1/lambda');
+
+  await reader.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(reader).toHaveCount(0);
+  await expect(tile).toHaveClass(/read/);
+});
+
+test('clicking the logo returns to home', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await page.getByRole('link', { name: 'Naname Reader (back to Home)' }).click();
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.tile').first()).toBeVisible();
+});
+
+test('an article without a source URL still shows the feed body in the modal, without the open and copy buttons', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'Kubernetes tips' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader.locator('.content')).toContainText('Body of Kubernetes tips.');
+  await expect(reader.getByRole('link', { name: 'Open the original in a new tab' })).toHaveCount(0);
+  await expect(reader.getByRole('button', { name: 'Copy URL' })).toHaveCount(0);
+});
+
+test('a late response for the previous article does not replace the preview when articles are selected in quick succession', async ({ page, app }) => {
+  // Delay only the response for the first article so that it arrives after the one selected later
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(`**/api/articles/${app.ids.lambda}`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/categories/${app.ids.news}`);
+  await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+  await page.locator('.list .item', { hasText: 'Weekend weather' }).click();
+  await expect(page.locator('.preview h1').first()).toHaveText('Weekend weather');
+
+  const late = page.waitForResponse(`**/api/articles/${app.ids.lambda}`);
+  release();
+  await late;
+  await expect(page.locator('.preview h1').first()).toHaveText('Weekend weather');
+  await expect(page).toHaveURL(`/categories/${app.ids.news}/articles/${app.ids.weather}`);
+});
+
+test('double-clicking "load more" does not list the same articles twice', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 120; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${i}`, now - 40 * 3600_000 - i * 1000, now, now);
+  // Delay the next-page response so that the second click arrives before the first response
+  await page.route('**/api/articles?*before=*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await expect(page.locator('.list .item')).toHaveCount(50);
+
+  await page.getByRole('button', { name: 'Load more' }).dblclick();
+  await expect(page.locator('.list .item')).toHaveCount(100);
+  await page.waitForTimeout(600);
+  await expect(page.locator('.list .item')).toHaveCount(100);
+});
+
+test('a dots-only term like ".." can be searched and the search results remain after a reload', async ({ page }) => {
+  await page.goto('/');
+  const input = sidebar(page).getByRole('searchbox');
+  await input.fill('..');
+  await input.press('Enter');
+  await expect(page).toHaveURL('/search?q=..');
+  await expect(page.getByRole('heading', { name: 'Results for ".."' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Results for ".."' })).toBeVisible();
+});

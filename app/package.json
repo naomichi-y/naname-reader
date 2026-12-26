@@ -1,0 +1,35 @@
+{
+  "name": "naname-reader",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "vite build",
+    "test": "node --test \"test/*.test.js\"",
+    "test:e2e": "vite build && playwright test"
+  },
+  "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.4.2",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@aws-sdk/client-bedrock": "^3.1197.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1197.0",
+    "@aws-sdk/client-pricing": "^3.1197.0",
+    "@hono/node-server": "^2.2.0",
+    "@mozilla/readability": "^0.6.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "fast-xml-parser": "^5.12.2",
+    "hono": "^5.0.5",
+    "linkedom": "^0.18.15",
+    "rss-parser": "^3.13.0",
+    "sanitize-html": "^2.19.0",
+    "undici": "^7.30.5"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6"
+  }
+}
