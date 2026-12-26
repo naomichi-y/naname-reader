@@ -421,6 +421,15 @@ function installPasskeys(app) {
     return c.json(passkeyList(), 201);
   });
 
+  app.patch('/api/account/passkeys/:id', async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const name = String(body.name ?? '').trim().slice(0, PASSKEY_NAME_MAX_CHARS);
+    if (!name) return c.json({ error: t('api.account.passkey_name_required') }, 400);
+    const { changes } = db.prepare('UPDATE passkeys SET name = ? WHERE id = ?').run(name, Number(c.req.param('id')));
+    if (!changes) return c.json({ error: t('api.account.passkey_not_found') }, 404);
+    return c.json(passkeyList());
+  });
+
   app.delete('/api/account/passkeys/:id', (c) => {
     const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
     if (!changes) return c.json({ error: t('api.account.passkey_not_found') }, 404);

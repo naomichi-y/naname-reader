@@ -48,6 +48,23 @@ export function setHomeDays(days) {
   return true;
 }
 
+export const UNCATEGORIZED = 'none';
+
+// The hidden categories are kept, not the shown ones, so that a category added later is shown on Home
+export function getHomeHiddenCategories() {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'home_hidden_categories'").get();
+  try {
+    const ids = JSON.parse(row?.value ?? '[]');
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setHomeHiddenCategories(ids) {
+  db.prepare("INSERT INTO settings (key, value) VALUES ('home_hidden_categories', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify([...new Set(ids)]));
+}
+
 // Number of days to keep read articles. 0 means never remove
 export const ARTICLE_RETENTION_CHOICES = [30, 60, 90, 180, 365, 0];
 export const DEFAULT_ARTICLE_RETENTION_DAYS = 90;
@@ -87,6 +104,7 @@ export function setDisplayLanguage(code) {
 export const LLM_PROVIDERS = [
   { id: 'bedrock', name: 'Amazon Bedrock' },
   { id: 'anthropic', name: 'Anthropic', keyEnv: 'ANTHROPIC_API_KEY' },
+  { id: 'openai', name: 'OpenAI', keyEnv: 'OPENAI_API_KEY' },
 ];
 
 export const providerKey = (id) => {
@@ -136,6 +154,11 @@ const FALLBACK_MODELS = {
     { id: 'claude-opus-5-6', name: 'Claude Opus 5.6' },
     { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' },
   ],
+  openai: [
+    { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol' },
+    { id: 'gpt-6.3-astra', name: 'gpt-6.3-astra' },
+    { id: 'gpt-6-luna', name: 'gpt-6-luna' },
+  ],
 };
 const FALLBACK_COST = { input: 2, output: 10 };
 
@@ -168,6 +191,8 @@ const toModel = {
     return { id, provider: 'bedrock', ...bedrockVendor(id), api, name, ...(api === 'messages' ? { priceName: name } : {}), cost };
   },
   anthropic: ({ id, name }) => ({ id, provider: 'anthropic', ...vendorOf('anthropic'), api: 'messages', name, cost: anthropicCost(id) ?? { ...FALLBACK_COST } }),
+  // OpenAI has no price API and no price table is kept, so usage on these models is left out of the cost estimates
+  openai: ({ id, name }) => ({ id, provider: 'openai', ...vendorOf('openai'), api: 'chat', name, cost: null }),
 };
 
 const savedKey = (provider) => `${provider}_models`;
@@ -225,10 +250,14 @@ export function unavailableLlmModel() {
   return isLlmModelAvailable(id) ? null : id;
 }
 
-// Bedrock IDs have the form "scope.vendor.model"; Anthropic IDs have no dot. Reads the saved value, so a model that left the list still counts
+// Bedrock IDs have the form "scope.vendor.model". OpenAI IDs can contain a dot too ("gpt-6.2-sol"), but never as "word.word."
+export const isBedrockModelId = (id) => /^[a-z]+\.[a-z0-9]+\./.test(String(id));
+export const isOpenAiModelId = (id) => /^(gpt-|chatgpt-|o\d)/.test(String(id));
+
+// Reads the saved value, so a model that left the list still counts
 export function usesBedrock() {
   const id = savedLlmModel();
-  return id !== NONE && id.includes('.');
+  return id !== NONE && isBedrockModelId(id);
 }
 
 export function setLlmModel(id) {

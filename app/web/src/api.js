@@ -64,6 +64,7 @@ export const api = {
   passkeys: () => request('/account/passkeys'),
   passkeyOptions: (current) => request('/account/passkeys/options', { method: 'POST', json: { current } }),
   addPasskey: (name, response) => request('/account/passkeys', { method: 'POST', json: { name, response } }),
+  renamePasskey: (id, name) => request(`/account/passkeys/${id}`, { method: 'PATCH', json: { name } }),
   deletePasskey: (id) => request(`/account/passkeys/${id}`, { method: 'DELETE' }),
   listModels: (provider) => request('/settings/models', { method: 'POST', json: { provider } }),
   testSetting: (target) => request('/settings/test', { method: 'POST', json: { target } }),

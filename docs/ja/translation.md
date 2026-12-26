@@ -23,7 +23,7 @@
 
 | エンジン | 設定の値 | 呼び出し先 | 選べる条件 | 課金の単位 |
 |---|---|---|---|---|
-| LLM | `llm` | 「LLM のモデル」で選んだモデル（Claude のほか、Amazon Bedrock のほかのモデルも選べる）。モデルと呼び出し先（Amazon Bedrock か Anthropic の API）は「LLM のモデル」（[summary.md](summary.md)）で決まり、要約と共通 | LLM のモデルを選んでいるあいだ | 入出力のトークン数 |
+| LLM | `llm` | 「LLM のモデル」で選んだモデル（Claude のほか、Amazon Bedrock のほかのモデルも選べる）。モデルと呼び出し先（Amazon Bedrock、Anthropic の API、OpenAI の API のどれか）は「LLM のモデル」（[summary.md](summary.md)）で決まり、要約と共通 | LLM のモデルを選んでいるあいだ | 入出力のトークン数 |
 | Google Cloud Translation | `google` | Cloud Translation の Basic（v2） | 環境変数 `GOOGLE_TRANSLATE_API_KEY` に API キーを設定したとき | 文字数 |
 | DeepL | `deepl` | DeepL API | 環境変数 `DEEPL_API_KEY` に API キーを設定したとき | 文字数 |
 

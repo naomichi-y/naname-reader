@@ -11,7 +11,7 @@ const HOST = 'naname.test';
 const ORIGIN = `https://${HOST}`;
 
 const { db } = await import('../server/db.js');
-const { installAuth, currentSetupCode, resetAttempts, MAX_PASSKEYS } = await import('../server/auth.js');
+const { installAuth, currentSetupCode, resetAttempts, MAX_PASSKEYS, PASSKEY_NAME_MAX_CHARS } = await import('../server/auth.js');
 
 const hono = new Hono();
 installAuth(hono);
@@ -257,6 +257,25 @@ test(`at most ${MAX_PASSKEYS} passkeys; registration cannot be started once the 
   assert.equal(res.status, 400);
   assert.equal(challenge, null);
   db.exec("DELETE FROM passkeys WHERE credential_id LIKE 'filler-%'");
+});
+
+test('renaming a passkey changes only its name; an empty name is refused and a long one is cut at the limit', async () => {
+  const before = db.prepare('SELECT * FROM passkeys').get();
+  const rename = (id, body) =>
+    app.request(`/api/account/passkeys/${id}`, { method: 'PATCH', headers: { cookie: session, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await app.request(`/api/account/passkeys/${before.id}`, { method: 'PATCH' })).status, 401);
+  assert.equal((await rename(9999, { name: 'Phone' })).status, 404);
+  assert.equal((await rename(before.id, { name: '   ' })).status, 400);
+  assert.equal((await rename(before.id, {})).status, 400);
+  assert.equal(db.prepare('SELECT name FROM passkeys WHERE id = ?').get(before.id).name, before.name);
+
+  const res = await rename(before.id, { name: '  Phone  ' });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).passkeys[0].name, 'Phone');
+  await rename(before.id, { name: 'x'.repeat(PASSKEY_NAME_MAX_CHARS + 10) });
+  const after = db.prepare('SELECT * FROM passkeys WHERE id = ?').get(before.id);
+  assert.equal(after.name, 'x'.repeat(PASSKEY_NAME_MAX_CHARS));
+  assert.deepEqual({ ...after, name: before.name }, { ...before });
 });
 
 test('deleting a passkey stops login with that key', async () => {

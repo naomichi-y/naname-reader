@@ -2026,6 +2026,7 @@ function GeneralSettings({ onError }) {
   const [saving, setSaving] = useState(false);
   const [provider, setProvider] = useState(null);
   const [tests, setTests] = useState({});
+  const homeCategorySeq = useRef(0);
   const savedSummaries = useClearSaved('summaries', {
     confirm: t('settings.saved.summaries.confirm'),
     delete: t('settings.saved.summaries.delete'),
@@ -2083,6 +2084,20 @@ function GeneralSettings({ onError }) {
       onError(err);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const changeHomeCategory = async (id, shown) => {
+    const seq = ++homeCategorySeq.current;
+    const previous = data.home_categories;
+    const next = previous.map((c) => (c.id === id ? { ...c, shown } : c));
+    setData((current) => ({ ...current, home_categories: next }));
+    try {
+      const saved = await api.saveSettings({ home_hidden_categories: next.filter((c) => !c.shown).map((c) => c.id) });
+      if (seq === homeCategorySeq.current) setData(saved);
+    } catch (err) {
+      if (seq === homeCategorySeq.current) setData((current) => ({ ...current, home_categories: previous }));
+      onError(err);
     }
   };
 
@@ -2161,8 +2176,9 @@ function GeneralSettings({ onError }) {
 
   return (
     <>
+      <h2 className="settings-section">{t('settings.group.display')}</h2>
       <div className="settings-head">
-        <h2>{t('settings.theme.title')}</h2>
+        <h3>{t('settings.theme.title')}</h3>
       </div>
       <div className="theme-options" role="radiogroup" aria-label={t('settings.theme.title')}>
         {data.themes.map((id) => (
@@ -2189,7 +2205,7 @@ function GeneralSettings({ onError }) {
       </p>
 
       <div className="settings-head">
-        <h2>{t('settings.display_language.title')}</h2>
+        <h3>{t('settings.display_language.title')}</h3>
       </div>
       <div className="settings-filter">
         <select
@@ -2208,8 +2224,9 @@ function GeneralSettings({ onError }) {
       </div>
       <p className="hint settings-note">{t('settings.display_language.hint')}</p>
 
+      <h2 className="settings-section">{t('settings.group.translation')}</h2>
       <div className="settings-head">
-        <h2>{t('settings.language.title')}</h2>
+        <h3>{t('settings.language.title')}</h3>
       </div>
       <div className="settings-filter">
         <select aria-label={t('settings.language.title')} value={data.language} disabled={saving} onChange={(e) => change({ language: e.target.value })}>
@@ -2225,7 +2242,7 @@ function GeneralSettings({ onError }) {
       </p>
 
       <div className="settings-head">
-        <h2>{t('settings.llm.title')}</h2>
+        <h3>{t('settings.llm.title')}</h3>
       </div>
       <div className="settings-filter">
         <select
@@ -2280,12 +2297,13 @@ function GeneralSettings({ onError }) {
         ))}
       <p className="hint settings-note">
         {t('settings.llm.hint', {
-          key: data.llm_providers.find((p) => p.id === 'anthropic')?.key_env,
+          anthropic: data.llm_providers.find((p) => p.id === 'anthropic')?.key_env,
+          openai: data.llm_providers.find((p) => p.id === 'openai')?.key_env,
         })}
       </p>
 
       <div className="settings-head">
-        <h2>{t('settings.engine.title')}</h2>
+        <h3>{t('settings.engine.title')}</h3>
       </div>
       <div className="settings-filter">
         <select
@@ -2313,8 +2331,9 @@ function GeneralSettings({ onError }) {
         })}
       </p>
 
+      <h2 className="settings-section">{t('settings.group.home')}</h2>
       <div className="settings-head">
-        <h2>{t('settings.home.title')}</h2>
+        <h3>{t('settings.home.days_heading')}</h3>
       </div>
       <div className="settings-filter">
         <select aria-label={t('settings.home.title')} value={data.home_days} disabled={saving} onChange={(e) => changeHomeDays(Number(e.target.value))}>
@@ -2327,8 +2346,26 @@ function GeneralSettings({ onError }) {
       </div>
       <p className="hint settings-note">{t('settings.home.hint')}</p>
 
+      {data.home_categories.length > 0 && (
+        <>
+          <div className="settings-head">
+            <h3>{t('settings.home.categories_heading')}</h3>
+          </div>
+          <div className="settings-filter" role="group" aria-label={t('settings.home.categories_title')}>
+            {data.home_categories.map((category) => (
+              <label key={category.id} className="toggle settings-check">
+                <input type="checkbox" checked={category.shown} onChange={(e) => changeHomeCategory(category.id, e.target.checked)} />
+                <span>{category.name ?? t('feeds.uncategorized')}</span>
+              </label>
+            ))}
+          </div>
+          <p className="hint settings-note">{t('settings.home.categories_hint')}</p>
+        </>
+      )}
+
+      <h2 className="settings-section">{t('settings.group.articles')}</h2>
       <div className="settings-head">
-        <h2>{t('settings.retention.title')}</h2>
+        <h3>{t('settings.retention.title')}</h3>
       </div>
       <div className="settings-filter">
         <select
@@ -2470,6 +2507,7 @@ function PasskeySettings() {
   const [data, setData] = useState(null);
   const [name, setName] = useState('');
   const [current, setCurrent] = useState('');
+  const [editing, setEditing] = useState(null);
   const { busy, run, result, fail } = useAccountForm();
   const supported = typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function';
 
@@ -2499,6 +2537,15 @@ function PasskeySettings() {
     run(async () => setData(await api.deletePasskey(passkey.id)), t('account.passkeys.deleted'));
   };
 
+  const rename = (e, passkey) => {
+    e.preventDefault();
+    if (editing.name.trim() === passkey.name) return setEditing(null);
+    run(async () => {
+      setData(await api.renamePasskey(passkey.id, editing.name));
+      setEditing(null);
+    }, t('account.passkeys.renamed'));
+  };
+
   const full = data && data.passkeys.length >= data.max;
   return (
     <>
@@ -2509,17 +2556,43 @@ function PasskeySettings() {
         <ul className="passkey-list">
           {data.passkeys.map((passkey) => (
             <li key={passkey.id}>
-              <span className="settings-label">
-                <span>{passkey.name}</span>
-                <small>
-                  {t('account.passkeys.added_at', { date: dateTime(passkey.created_at) })}
-                  {' / '}
-                  {passkey.last_used_at ? t('account.passkeys.last_used', { date: dateTime(passkey.last_used_at) }) : t('account.passkeys.never_used')}
-                </small>
-              </span>
-              <button type="button" onClick={() => remove(passkey)} disabled={busy} aria-label={t('account.passkeys.delete_aria', { name: passkey.name })}>
-                {t('common.delete')}
-              </button>
+              {editing?.id === passkey.id ? (
+                <form className="passkey-rename" onSubmit={(e) => rename(e, passkey)}>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={editing.name}
+                    onChange={(e) => setEditing({ id: passkey.id, name: e.target.value })}
+                    onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
+                    maxLength={50}
+                    aria-label={t('account.passkeys.new_name_aria', { name: passkey.name })}
+                    required
+                  />
+                  <button type="submit" disabled={busy}>
+                    {t('common.save')}
+                  </button>
+                  <button type="button" onClick={() => setEditing(null)}>
+                    {t('common.cancel')}
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <span className="settings-label">
+                    <span>{passkey.name}</span>
+                    <small>
+                      {t('account.passkeys.added_at', { date: dateTime(passkey.created_at) })}
+                      {' / '}
+                      {passkey.last_used_at ? t('account.passkeys.last_used', { date: dateTime(passkey.last_used_at) }) : t('account.passkeys.never_used')}
+                    </small>
+                  </span>
+                  <button type="button" onClick={() => setEditing({ id: passkey.id, name: passkey.name })} disabled={busy} aria-label={t('account.passkeys.rename_aria', { name: passkey.name })}>
+                    {t('account.passkeys.rename')}
+                  </button>
+                  <button type="button" onClick={() => remove(passkey)} disabled={busy} aria-label={t('account.passkeys.delete_aria', { name: passkey.name })}>
+                    {t('common.delete')}
+                  </button>
+                </>
+              )}
             </li>
           ))}
         </ul>

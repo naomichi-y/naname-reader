@@ -75,6 +75,7 @@
 | チャレンジ | 署名させる乱数は、署名付きの短命な Cookie（`naname_webauthn`、5 分）で持つ。1 回使ったものは期限まで覚えておき、同じ応答をもう一度送られても通さない |
 | 失敗の数え方 | パスキーでのログインの失敗も、パスワードと同じ記録に数える（5 回続くと待たせる）。登録のときのパスワード違いも同じ |
 | 削除 | 「アカウント」タブの一覧から。消しても、ID とパスワードでは入れる |
+| 名前の変更 | 一覧の「名前を変更」で、その場で名前を変える（50 文字まで。空にはできない）。パスワードは聞かない。変わるのは名前だけで、鍵はそのまま使える |
 | なくしたとき | ID とパスワードでログインし、なくした端末のパスキーを消す |
 | ログインの有効期間 | パスワードでのログインと同じ Cookie（30 日）。ID かパスワードを変えると、パスキーで入った端末のログインも切れる（パスキーそのものは残る） |
 | ブラウザ側の処理 | ログインの画面のボタンは `/auth/passkey.js` が動かす（CSP でページの中のスクリプトを止めているため、別のファイルにしている）。ブラウザの標準の API だけを使う |
@@ -88,6 +89,7 @@ API は次のとおりです。
 | `GET /api/account/passkeys` | 一覧（名前、登録した時刻、最後に使った時刻）と上限。鍵の ID や公開鍵は返さない |
 | `POST /api/account/passkeys/options` | 登録の 1 段め。いまのパスワード（`current`）を確かめ、登録のオプションを返す |
 | `POST /api/account/passkeys` | 登録の 2 段め。端末の応答（`response`）を確かめ、`name` を付けて保存する |
+| `PATCH /api/account/passkeys/:id` | 名前を `name` に変える。空なら 400 |
 | `DELETE /api/account/passkeys/:id` | 削除 |
 | `POST /auth/passkey/options` | ログインの 1 段め（ログインなしで呼べる）。パスキーが 1 つもなければ 400 |
 | `POST /auth/passkey` | ログインの 2 段め。署名を確かめてログインさせ、戻り先（`next`。このサイト内だけ）を返す |
@@ -104,11 +106,12 @@ API は次のとおりです。
 | `BEDROCK_REGION` | | `AWS_REGION` と同じ | Bedrock を呼ぶリージョン |
 | `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` | | なし | EC2 のインスタンスロールがない場所で Amazon Bedrock を呼ぶための、IAM ユーザーのアクセスキー。両方を設定する。設定しなければ、インスタンスロールを使う |
 | `ANTHROPIC_API_KEY` | | なし | Anthropic の API キー。設定すると、LLM のモデルに Anthropic のモデルを選べる（一覧は Anthropic の API から取る） |
+| `OPENAI_API_KEY` | | なし | OpenAI の API キー。設定すると、LLM のモデルに OpenAI のモデルを選べる（一覧は OpenAI の API から取る） |
 | `GOOGLE_TRANSLATE_API_KEY` | | なし | Google Cloud Translation の API キー。設定すると、翻訳エンジンに選べる |
 | `DEEPL_API_KEY` | | なし | DeepL API のキー。設定すると、翻訳エンジンに選べる。無料プランのキーは末尾が `:fx` |
 
 
-初めは、翻訳エンジン（[translation.md](translation.md)）も LLM のモデル（[summary.md](summary.md)）も選ばれておらず、設定で選ぶまで何も呼びません。Anthropic のモデルは、`ANTHROPIC_API_KEY` を設定したときだけ選べ、記事の内容を Anthropic の API に送ります。Google Cloud Translation と DeepL は、上の API キーを設定したときだけ選べ、記事の内容を AWS の外のサービスに送ります。
+初めは、翻訳エンジン（[translation.md](translation.md)）も LLM のモデル（[summary.md](summary.md)）も選ばれておらず、設定で選ぶまで何も呼びません。Anthropic のモデルは、`ANTHROPIC_API_KEY` を設定したときだけ選べ、記事の内容を Anthropic の API に送ります。OpenAI のモデルは、`OPENAI_API_KEY` を設定したときだけ選べ、記事の内容を OpenAI の API に送ります。Google Cloud Translation と DeepL は、上の API キーを設定したときだけ選べ、記事の内容を AWS の外のサービスに送ります。
 
 要約と、LLM での翻訳に使う Amazon Bedrock は、インスタンスロールで呼び出します。認証は EC2 のインスタンスロールで、キーの設定は不要です（インスタンスロールがない場所で動かすときは、下の「EC2 の外から Amazon Bedrock を呼ぶ」）。リージョンは `BEDROCK_REGION`（未設定なら `compose.yaml` の `AWS_REGION`）で決めています。ロールには `bedrock:InvokeModel` の許可が必要です。モデルの一覧を取るための `bedrock:ListInferenceProfiles` も許可してください（なくても動きますが、選べるのは Claude Sonnet 5.6 だけになります）。対象は、推論プロファイル（`arn:aws:bedrock:<リージョン>:<アカウント ID>:inference-profile/global.anthropic.claude-sonnet-5-6`）と、その先のモデル（`arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-5-6`）の両方です。使うモデルは環境変数ではなく、画面の設定（LLM のモデル）で選びます（[summary.md](summary.md)）。一覧のほかのモデルを使うときは、そのモデルの推論プロファイルと、その先のモデルも `bedrock:InvokeModel` の対象に加えます（Claude 以外のモデルも同じ許可で、Converse API で呼びます。Bedrock のコンソールでモデルの利用を有効にしておく必要があるものもあります）。
 
@@ -157,7 +160,7 @@ docker compose logs --tail 20 app  # 起動を確認する
 | 処理 | 間隔 |
 |---|---|
 | フィードの取得 | 起動の 5 秒後、その後 15 分ごと |
-| Bedrock と Anthropic のモデルの一覧の取得、AWS の料金表からの単価の取得 | 起動時、その後 24 時間ごと |
+| Bedrock、Anthropic、OpenAI のモデルの一覧の取得、AWS の料金表からの単価の取得 | 起動時、その後 24 時間ごと |
 | 古いデータの整理 | 起動の 1 分後、その後 24 時間ごと |
 
 ### 古いデータの整理
@@ -207,7 +210,7 @@ SQLite のテーブルは次のとおりです。定義は `app/server/db.js` �
 | `categories` | カテゴリ |
 | `feeds` | フィード（URL、名前、カテゴリ、アイコン、最後の取得日時とエラー） |
 | `articles` | 記事（本文、全文、訳文、要約、元の言語と訳・要約の言語、サムネイル、既読・ブックマークの日時） |
-| `settings` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、既読の記事を残す期間）と、API から取ったモデルの一覧（`bedrock_models`、`anthropic_models`）、自動で作った Cookie の署名の値（`session_secret`） |
+| `settings` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、既読の記事を残す期間）と、API から取ったモデルの一覧（`bedrock_models`、`anthropic_models`）、自動で作った Cookie の署名の値（`session_secret`） |
 | `removed_articles` | 期間を過ぎて消した記事のフィードと `guid`（取り込み直さないために覚えておく） |
 | `users` | アカウント（1 行だけ）。ID、パスワードのハッシュ、`token_version`、プロフィールアイコン（画像、種類、保存した時刻） |
 | `passkeys` | 登録したパスキー。端末が決めた鍵の ID、公開鍵、署名の回数、名前、登録した時刻、最後に使った時刻 |

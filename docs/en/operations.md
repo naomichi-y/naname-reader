@@ -75,6 +75,7 @@ This is one more way in that you can add to the account. You can log in with jus
 | Challenge | The random value to be signed is held in a short-lived signed cookie (`naname_webauthn`, 5 minutes). One that has been used once is remembered until it expires, and the same response does not pass even if it is sent again |
 | How failures are counted | Failures of login with a passkey are also counted in the same record as the password (5 in a row make the client wait). The same goes for a wrong password at registration |
 | Deletion | From the list in the "Account" tab. Even after deleting, you can get in with the ID and the password |
+| Renaming | "Rename" in the list changes the name in place (up to 50 characters, cannot be empty). The password is not asked for. Only the name changes; the key keeps working |
 | When you lose it | Log in with the ID and the password, and delete the passkey of the lost device |
 | Validity period of the login | The same cookie as login with a password (30 days). Changing the ID or the password also ends the login of the devices that got in with a passkey (the passkeys themselves remain) |
 | Browser-side processing | The button on the login screen is driven by `/auth/passkey.js` (it is a separate file because the CSP blocks scripts inside the page). Only the standard APIs of the browser are used |
@@ -88,6 +89,7 @@ The API is as follows.
 | `GET /api/account/passkeys` | The list (name, time of registration, time last used) and the limit. The key ID and the public key are not returned |
 | `POST /api/account/passkeys/options` | Step 1 of registration. Checks the current password (`current`) and returns the registration options |
 | `POST /api/account/passkeys` | Step 2 of registration. Checks the response of the device (`response`) and saves it with `name` |
+| `PATCH /api/account/passkeys/:id` | Changes the name to `name`. 400 if it is empty |
 | `DELETE /api/account/passkeys/:id` | Deletion |
 | `POST /auth/passkey/options` | Step 1 of login (can be called without logging in). 400 if there is no passkey at all |
 | `POST /auth/passkey` | Step 2 of login. Checks the signature, logs the user in, and returns the return destination (`next`. Only within this site) |
@@ -104,11 +106,12 @@ They are written in `.env` at the repository root (the template is `.env.example
 | `BEDROCK_REGION` | | Same as `AWS_REGION` | The region in which Bedrock is called |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | | None | The access key of an IAM user, for calling Amazon Bedrock where there is no EC2 instance role. Set both. If not set, the instance role is used |
 | `ANTHROPIC_API_KEY` | | None | The API key of Anthropic. When set, Anthropic models can be chosen as the LLM model (the list is fetched from the Anthropic API) |
+| `OPENAI_API_KEY` | | None | The API key of OpenAI. When set, OpenAI models can be chosen as the LLM model (the list is fetched from the OpenAI API) |
 | `GOOGLE_TRANSLATE_API_KEY` | | None | The API key of Google Cloud Translation. When set, it can be chosen as the translation engine |
 | `DEEPL_API_KEY` | | None | The key of the DeepL API. When set, it can be chosen as the translation engine. A key of the free plan ends with `:fx` |
 
 
-At first, neither a translation engine ([translation.md](translation.md)) nor an LLM model ([summary.md](summary.md)) is chosen, and nothing is called until they are chosen in the settings. Anthropic models can be chosen only when `ANTHROPIC_API_KEY` is set, and they send the content of articles to the Anthropic API. Google Cloud Translation and DeepL can be chosen only when the API keys above are set, and they send the content of articles to services outside AWS.
+At first, neither a translation engine ([translation.md](translation.md)) nor an LLM model ([summary.md](summary.md)) is chosen, and nothing is called until they are chosen in the settings. Anthropic models can be chosen only when `ANTHROPIC_API_KEY` is set, and they send the content of articles to the Anthropic API. OpenAI models can be chosen only when `OPENAI_API_KEY` is set, and they send the content of articles to the OpenAI API. Google Cloud Translation and DeepL can be chosen only when the API keys above are set, and they send the content of articles to services outside AWS.
 
 Amazon Bedrock, used for summarization and for translation by an LLM, is called with the instance role. Authentication is by the EC2 instance role, and no key needs to be set (to run the app where there is no instance role, see "Calling Amazon Bedrock from outside EC2" below). The region is decided by `BEDROCK_REGION` (`AWS_REGION` in `compose.yaml` if not set). The role needs the `bedrock:InvokeModel` permission. Also allow `bedrock:ListInferenceProfiles`, which is for fetching the list of models (the app runs without it, but only Claude Sonnet 5.6 can be chosen). The resources are both the inference profile (`arn:aws:bedrock:<region>:<account ID>:inference-profile/global.anthropic.claude-sonnet-5-6`) and the model behind it (`arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-5-6`). The model to use is chosen not by an environment variable but in the settings of the UI (LLM model) ([summary.md](summary.md)). To use another model in the list, add the inference profile of that model and the model behind it to the resources of `bedrock:InvokeModel` as well (models other than Claude use the same permission and are called with the Converse API. Some of them need model access to be enabled in the Bedrock console beforehand).
 
@@ -157,7 +160,7 @@ docker compose logs --tail 20 app  # Check the startup
 | Job | Interval |
 |---|---|
 | Fetching feeds | 5 seconds after startup, then every 15 minutes |
-| Fetching the lists of Bedrock and Anthropic models, fetching the unit prices from the AWS price list | At startup, then every 24 hours |
+| Fetching the lists of Bedrock, Anthropic, and OpenAI models, fetching the unit prices from the AWS price list | At startup, then every 24 hours |
 | Cleaning up old data | 1 minute after startup, then every 24 hours |
 
 ### Cleaning up old data
@@ -207,7 +210,7 @@ The SQLite tables are as follows. They are defined in `app/server/db.js`.
 | `categories` | Categories |
 | `feeds` | Feeds (URL, name, category, icon, the time of the last fetch and its error) |
 | `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, the times of being read and bookmarked) |
-| `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the period for keeping read articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), and the automatically created value for signing cookies (`session_secret`) |
+| `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the period for keeping read articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), and the automatically created value for signing cookies (`session_secret`) |
 | `removed_articles` | The feed and the `guid` of articles deleted after their period passed (remembered so that they are not taken in again) |
 | `users` | The account (one row only). ID, password hash, `token_version`, the profile icon (the image, its type, the time it was saved) |
 | `passkeys` | The registered passkeys. The key ID decided by the device, the public key, the signature count, name, time of registration, time last used |

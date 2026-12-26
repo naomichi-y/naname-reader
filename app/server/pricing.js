@@ -1,5 +1,5 @@
 import { PricingClient, GetProductsCommand } from '@aws-sdk/client-pricing';
-import { LLM_MODELS, anthropicCost } from './settings.js';
+import { LLM_MODELS, anthropicCost, isBedrockModelId, isOpenAiModelId } from './settings.js';
 
 const env = (name, fallback) => (process.env[name] ?? '').trim() || fallback;
 const REGION = env('AWS_REGION', 'ap-northeast-1');
@@ -26,7 +26,7 @@ export function llmPrice(modelId) {
   if (model) return model.cost;
   const claude = id.indexOf('claude-');
   if (claude >= 0) return anthropicCost(id.slice(claude)) ?? DEFAULT_PRICE;
-  return id.includes('.') ? null : DEFAULT_PRICE;
+  return isBedrockModelId(id) || isOpenAiModelId(id) ? null : DEFAULT_PRICE;
 }
 const DEFAULT_PRICE = { input: 2, output: 10 };
 

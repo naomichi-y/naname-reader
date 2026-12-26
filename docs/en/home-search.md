@@ -9,11 +9,16 @@ Articles from the last 1 day (within 24 hours) are laid out as tiles, newest fir
 | Item | Specification |
 |---|---|
 | Article range | Publication time within the chosen period. Up to 300 (`HOME_MAX_ARTICLES` in `index.js`); when there are more, the older ones are left out |
-| Period | Chosen in "Articles shown on Home" in the "General" tab of the settings, from the last 1, 2, 3, or 7 days (`HOME_DAYS_CHOICES` in `settings.js`). 1 day at first, also for an install that is already running. It is saved as soon as it is chosen (`home_days` in `settings`), and applies the next time Home is opened |
+| Period | Chosen in "Period" under "Home" in the "General" tab of the settings, from the last 1, 2, 3, or 7 days (`HOME_DAYS_CHOICES` in `settings.js`). 1 day at first, also for an install that is already running. It is saved as soon as it is chosen (`home_days` in `settings`), and applies the next time Home is opened |
+| Categories | Chosen in "Categories" under "Home" in the "General" tab of the settings, with one checkbox per category and one for "Uncategorized" (shown while there are uncategorized feeds). Only articles of the checked categories are laid out. Every category is checked at first, also for an install that is already running, and a category added later starts checked. It is saved as soon as it is changed, and applies the next time Home is opened. All articles, the lists of categories and feeds, and search are not affected |
 | Order | Newest publication time first |
 | Refresh | Refetched when the screen is opened and when a feed fetch finishes. Refetching changes neither the reading position nor the number of tiles laid out |
 
 - The heading shows only "Home", without the number of days.
+- The categories left out of Home are saved, not the ones shown (`home_hidden_categories` in `settings`: category IDs, and `"none"` for Uncategorized). This is why a new category is shown without anything being saved.
+- The limit of 300 is counted after the categories are left out.
+- Deleting a category removes it from the saved list. Its feeds move to "Uncategorized" and follow the checkbox of "Uncategorized".
+- With every checkbox off, Home is empty.
 
 ## Tiles
 
@@ -45,6 +50,6 @@ The search covers the title, the translated title, the excerpt from the beginnin
 | Method and path | Description |
 |---|---|
 | `GET /api/home` | Returns `{ days: { articles }, articles }`. `days.articles` is the period in use |
-| `GET /api/settings` | The period of Home (`home_days`) and the choices (`home_days_choices`) |
-| `PUT /api/settings` | Changes the period of Home (`home_days`). A value that is not among the choices is 400 |
+| `GET /api/settings` | The period of Home (`home_days`) and the choices (`home_days_choices`). The categories and whether each is shown on Home (`home_categories`: `{ id, name, shown }`; Uncategorized has the `id` `"none"` and the `name` `null`) |
+| `PUT /api/settings` | Changes the period of Home (`home_days`). A value that is not among the choices is 400. `home_hidden_categories` (a list of category IDs and `"none"`) replaces the categories left out of Home. A list with an ID that does not exist is 400 |
 | `GET /api/search?q=<query>` | Returns `{ articles }`. Empty if the query is empty |

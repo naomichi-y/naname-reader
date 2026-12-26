@@ -31,6 +31,30 @@ test('the period of articles shown on Home is chosen in the General tab of setti
   await expect(page.locator('.list-head h1')).toHaveText('Home');
 });
 
+test('the categories shown on Home are chosen in the General tab of settings; all are checked at first, and an unchecked one is left out of Home only', async ({ page }) => {
+  await page.goto('/settings');
+  const group = page.getByRole('group', { name: 'Categories shown on Home' });
+  await expect(group.getByRole('checkbox')).toHaveCount(4);
+  for (const name of ['Engineering', 'News', 'Later', 'Uncategorized']) await expect(group.getByLabel(name)).toBeChecked();
+  const left = async (locator) => Math.round((await locator.boundingBox()).x);
+  expect(await left(group)).toBe(await left(page.getByRole('heading', { name: 'Categories', exact: true })));
+
+  await group.getByLabel('News').uncheck();
+  await expect(group.getByLabel('News')).not.toBeChecked();
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-categories.png`, fullPage: true });
+  await page.getByRole('link', { name: 'Naname Reader (back to Home)' }).click();
+  await expect(page.locator('.tile .tile-title')).toHaveText(['Kubernetes tips']);
+
+  await page.goto('/settings');
+  await expect(group.getByLabel('News')).not.toBeChecked();
+  await group.getByLabel('News').check();
+  await group.getByLabel('Engineering').focus();
+  await page.keyboard.press('Space');
+  await expect(group.getByLabel('Engineering')).not.toBeChecked();
+  await page.getByRole('link', { name: 'Naname Reader (back to Home)' }).click();
+  await expect(page.locator('.tile .tile-title')).toHaveText(['AWS Lambda update', 'Budget plan for next year', 'Weekend weather']);
+});
+
 test('selecting a category lists its unread articles newest first and changes the URL', async ({ page, app }) => {
   await page.goto('/');
   await categoryRow(page, 'News').locator('.nav-main').click();

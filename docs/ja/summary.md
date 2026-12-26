@@ -1,6 +1,6 @@
 # 記事の要約
 
-記事を LLM（Amazon Bedrock のモデルか、Anthropic の API の Claude）で、翻訳の言語（[translation.md](translation.md)。初めは日本語）に要約します。
+記事を LLM（Amazon Bedrock のモデル、Anthropic の API の Claude、OpenAI の API のモデルのどれか）で、翻訳の言語（[translation.md](translation.md)。初めは日本語）に要約します。
 
 ## 使い方
 
@@ -41,7 +41,7 @@
 
 | 項目 | 仕様 |
 |---|---|
-| 選べるモデル | 下の表（`settings.js` の `LLM_MODELS`。Bedrock と Anthropic のそれぞれから取った一覧を合わせたもの）。画面では、「提供元」の欄（先頭が「使わない」、続いて提供元を名前順）で提供元を選ぶと、「モデル」の欄にそのモデルが並ぶ。API キーが未設定の Anthropic は「Anthropic（API キーが必要）」と出し、選べない |
+| 選べるモデル | 下の表（`settings.js` の `LLM_MODELS`。Bedrock、Anthropic、OpenAI のそれぞれから取った一覧を合わせたもの）。画面では、「提供元」の欄（先頭が「使わない」、続いて提供元を名前順）で提供元を選ぶと、「モデル」の欄にそのモデルが並ぶ。API キーが未設定の提供元は「Anthropic（API キーが必要）」「OpenAI（API キーが必要）」と出し、選べない |
 | 開発元 | Amazon Bedrock のモデルは、モデルの欄の中で開発元ごとにまとめて出す（Anthropic、Amazon、OpenAI など）。開発元は ID の 2 つめの部分から読む（`global.openai.…` → OpenAI。`settings.js` の `VENDOR_NAMES`） |
 | 提供元の欄の初めの値 | いま選んでいるモデルの提供元。選んでいなければ「使わない」。提供元を切り替えただけでは保存せず、モデルを選んだときに保存する。「使わない」を選んだときは、すぐに保存する |
 | 初めの値 | 「使わない」（`none`）。モデルを選ぶまで、何も呼ばず、費用もかからない。これが初めの値になった時点でフィードがあった環境は、以前の初めの値の Amazon Bedrock の Claude Sonnet 5.6 を引き継ぐ（起動時に 1 度だけ設定に書く。`db.js`） |
@@ -56,6 +56,7 @@
 |---|---|---|---|
 | Amazon Bedrock（`bedrock`） | AWS から取った推論プロファイルの一覧（下の「Bedrock のモデルの一覧」） | いつでも（EC2 のインスタンスロールで呼ぶ。アクセスキーを設定したときは、それで呼ぶ）。ただし、動くのは `bedrock:InvokeModel` を許可したモデルだけ | Claude は、Anthropic の単価の表の値が既定で、AWS の料金表から取れればその値。Claude 以外は単価を持たず、概算額を出さない |
 | Anthropic（`anthropic`） | Anthropic の Models API から取った一覧（下の「Anthropic のモデルの一覧」） | 環境変数 `ANTHROPIC_API_KEY` に API キーを設定したとき | `settings.js` の単価の表（`ANTHROPIC_PRICES`） |
+| OpenAI（`openai`） | OpenAI の Models API から取った一覧（下の「OpenAI のモデルの一覧」） | 環境変数 `OPENAI_API_KEY` に API キーを設定したとき | なし。概算額は出さない（「—」） |
 
 ### Bedrock のモデルの一覧
 
@@ -87,7 +88,7 @@ Bedrock のモデルの一覧は、推論プロファイルの一覧（`ListInfe
 
 | 失敗 | `models_error` | 提供元の見出し | 選択欄の下の表示（エラーの色） |
 |---|---|---|---|
-| 権限がない（状態コード 401・403、`AccessDeniedException`） | `denied` | 「Amazon Bedrock（一覧を取得する権限がありません）」 | Bedrock は、`bedrock:ListInferenceProfiles` を許可するよう伝える。Anthropic は、API キーを確かめるよう伝える |
+| 権限がない（状態コード 401・403、`AccessDeniedException`） | `denied` | 「Amazon Bedrock（一覧を取得する権限がありません）」 | Bedrock は、`bedrock:ListInferenceProfiles` を許可するよう伝える。Anthropic と OpenAI は、API キーを確かめるよう伝える |
 | そのほか（通信の失敗、使えるモデルが 1 つもない） | `failed` | 「…（一覧を取得できませんでした）」 | 一覧を取得できなかったことを伝える |
 
 どちらの場合も、モデルは前に取れた一覧（なければ固定の 1 つ）から選べます。一覧を取る権限がなくても、モデルを呼ぶ権限があれば要約と翻訳は動くためです。
@@ -109,8 +110,24 @@ Anthropic のモデルの一覧は、コードに固定せず、Anthropic の Mo
 - 新しいモデルは、次に一覧を取り直したとき（遅くとも 1 日後か、再起動のあと）に選べるようになります。単価の表にないうちは、概算額が実際とずれることがあります。料金が変わったときと合わせて、表を直してください。
 
 - Anthropic のモデルは、記事の内容を AWS の外（Anthropic の API）に送ります。
+
+### OpenAI のモデルの一覧
+
+OpenAI のモデルの一覧は、OpenAI の Models API（`GET /v1/models`）から取ります（`llm-client.js` の `refreshOpenAiModels`）。OpenAI は 2026-12-26 に提供元として足しました。
+
+| 項目 | 決まり |
+|---|---|
+| 取るタイミング | 起動時と、その後 24 時間ごと。API キーを設定していなければ取りに行かない |
+| 出すモデル | API はモデルの種類を返さないので、文章を作るモデルを ID で選ぶ。`gpt-`、`chatgpt-`、`o` と数字で始まるもののうち、音声、リアルタイム、読み上げ、画像、埋め込み、モデレーション、検索、instruct、codex、computer use、deep research のモデルと、日付つきのスナップショット（ID の末尾が `-YYYY-MM-DD`）を除く |
+| 並び | 保存する一覧は、新しい順（`created`）。設定の画面では名前順。API は表示名を返さないので、名前はモデルの ID |
+| 保存 | 取れた一覧は `settings` テーブル（`openai_models`）に残し、再起動のあとも使う |
+| 取れなかったとき | 前に取れた一覧のまま。一度も取れていなければ、固定の一覧（`gpt-6.2-sol`、`gpt-6.3-astra`、`gpt-6-luna`。`FALLBACK_MODELS`） |
+| 選んであったモデルが一覧から消えたとき | 「使わない」として扱う |
+| 単価 | なし。OpenAI には料金を返す API がなく、単価の表も持たないので、使用量はトークン数で記録し、概算額は「—」として合計に含めない |
+
+- OpenAI のモデルは、記事の内容を AWS の外（OpenAI の API）に送ります。
 - どちらの一覧も API から取るので、モデルを足す作業はありません（単価の表だけ、必要なら直します）。
-- 概算額の単価は、モデルごとに持ちます（Bedrock の Claude は、AWS の料金表から取れればその値。Anthropic のモデルは料金表にないので、`settings.js` の単価の表の値。Bedrock の Claude 以外は単価なし）。要約の概算額は、要約したときのモデルの単価で出します（[analytics.md](analytics.md)）。
+- 概算額の単価は、モデルごとに持ちます（Bedrock の Claude は、AWS の料金表から取れればその値。Anthropic のモデルは料金表にないので、`settings.js` の単価の表の値。Bedrock の Claude 以外と OpenAI のモデルは単価なし）。要約の概算額は、要約したときのモデルの単価で出します（[analytics.md](analytics.md)）。
 
 ### テスト
 
@@ -132,6 +149,7 @@ Anthropic のモデルの一覧は、コードに固定せず、Anthropic の Mo
 |---|---|
 | モデル | 画面の設定で選んだモデル（上の「LLM のモデル」） |
 | 呼び出し先（Anthropic） | Anthropic の API（`api.anthropic.com` の Messages API）。認証は `ANTHROPIC_API_KEY` の API キー |
+| 呼び出し先（OpenAI） | OpenAI の API（`api.openai.com` の Chat Completions）。認証は `OPENAI_API_KEY` の API キー。指示は `developer` のメッセージで送り、長さの上限は `max_completion_tokens`、`reasoning_effort` は `low`。`reasoning_effort` を受け付けないモデル（400）には、それを外してもう一度だけ頼む。使用量の記録には、応答にある日付つきのスナップショットではなく、設定で選んだ ID を残す |
 | 呼び出し先（Bedrock の Claude 以外と、4.7 より前の Claude） | Bedrock の Converse API（`bedrock-runtime` の Converse）。モデルを問わず同じ形で呼べる。許可は同じ `bedrock:InvokeModel`。`effort` は送らない。頼んだ出力の長さを受け付けないモデルは、長さを指定せずにやり直す（モデルの既定の長さになる） |
 | 呼び出し先（Bedrock の Claude 4.7 以降） | Bedrock の `bedrock-runtime`（InvokeModel）。推論プロファイルの ID で呼ぶ。リージョンは `BEDROCK_REGION`、未設定なら `AWS_REGION`。東京では Messages API 側（`bedrock-mantle`）に Sonnet 5.6 がないため、こちらを使う |
 | 認証（Bedrock） | EC2 のインスタンスロール。キーの設定は不要。インスタンスロールがない場所では、IAM ユーザーのアクセスキー（`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`。[operations.md](operations.md) の「EC2 の外から Amazon Bedrock を呼ぶ」） |
