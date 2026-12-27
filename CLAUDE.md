@@ -12,6 +12,10 @@ A pull request into `develop` is created, and commits are added to an open one, 
 
 Whenever you add, change, or remove anything under `docs/en/`, make the same change under `docs/ja/` in the same piece of work, and the other way round. The two must have the same files, sections, tables, and values. Never leave one language updated and the other stale.
 
+## Do not repeat what a document already says
+
+Before adding text to `README.md` or `docs/`, read the whole file and check whether it already says the same thing, also in other words or in another section. If it does, correct or extend that sentence instead of adding a new one. Add a paragraph or a section only for what is not written anywhere in the file.
+
 ## After a change, always apply it to the running app
 
 When you change code under `app/` (server, screen, styles), apply it to the running app as part of that same work, without waiting for confirmation.
