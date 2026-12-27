@@ -19,7 +19,7 @@ const FEED_OPTIONS = {
 };
 const MAX_ITEMS_PER_FETCH = 100;
 // CDATA and comments are matched too, to be kept as they are
-const EMPTY_ENTRY = /<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<!--[\s\S]*?(?:-->|$)|<entry\s*(?:\/>|>\s*<\/entry\s*>)/g;
+const EMPTY_ENTRY = /<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<!--[\s\S]*?(?:-->|$)|<entry\s*(?:\/>|>(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<\/entry\s*>)/g;
 const SNIPPET_CHARS = 300;
 
 const isImageFile = (url) => /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(url || '');
