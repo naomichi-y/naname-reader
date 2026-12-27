@@ -201,6 +201,7 @@ A crafted feed or page can keep a parser busy for minutes or use up the memory, 
 | Memory of one worker | 512MB (`PARSE_MEMORY_MB`) |
 | Workers at a time | 2 (`MAX_WORKERS`). The rest wait their turn. An idle worker ends after 1 minute |
 | URL | 2,048 characters (`MAX_URL_CHARS` in `limits.js`). A longer one is dropped: the link, the image, or the address of the site is left out |
+| `guid` of an article | 2,048 characters (`GUID_MAX_CHARS`). A longer one makes the fetch of the feed fail ([feeds.md](feeds.md)) |
 | Title | 1,000 characters (`TITLE_MAX_CHARS`) |
 | Author | 200 characters (`AUTHOR_MAX_CHARS`) |
 

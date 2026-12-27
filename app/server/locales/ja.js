@@ -75,6 +75,7 @@ export default {
   'display_language.name': '日本語',
   'fetch.address_blocked': 'このアドレスにはアクセスできません',
   'fetch.connect_error': '接続できませんでした ({code})',
+  'fetch.feed.guid_too_long': 'フィードに長すぎる記事 ID があるため、読み取りませんでした',
   'fetch.feed.not_found': 'この URL からフィードを見つけられませんでした',
   'fetch.feed.parse_error': 'フィードとして解析できませんでした',
   'fetch.feed.untitled': '(無題)',

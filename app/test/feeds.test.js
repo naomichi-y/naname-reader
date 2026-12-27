@@ -2,7 +2,7 @@ import './helpers/env.js';
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
-import { discoverFeed, refreshFeed, refreshAll } from '../server/feeds.js';
+import { discoverFeed, refreshFeed, refreshAll, settledGuids } from '../server/feeds.js';
 import { HttpError } from '../server/net.js';
 import { stubFetch, HOST, rss, atom, xmlResponse, htmlResponse } from './helpers/fetch.js';
 
@@ -375,4 +375,46 @@ test('an article saved by its title, before its relative URL could be resolved, 
       [['First', '/first', 5, 6], ['Weekly', '/weekly-1', 5, null], ['Weekly', '/weekly-2', null, null]],
     );
   }
+});
+
+test('a feed with a guid longer than 2,048 characters is a failed fetch that saves nothing, and is taken in again once it is corrected', async () => {
+  const feed = addFeed({ last_fetched_at: 1 });
+  const items = (length) => [{ title: 'A', guid: 'a' }, { title: 'B', guid: 'b'.repeat(length) }];
+  stub = stubFetch(() => xmlResponse(rss('F', items(2049))));
+  await refreshFeed(feed);
+  const failed = getFeed(feed.id);
+  assert.match(failed.last_error, /article ID that is too long/);
+  assert.equal(failed.fail_count, 1);
+  assert.ok(failed.next_fetch_at > Date.now());
+  assert.equal(articlesOf(feed.id).length, 0);
+  await assert.rejects(discoverFeed(feed.url), (err) => err instanceof HttpError && err.status === 422);
+  stub.restore();
+  stub = stubFetch(() => xmlResponse(rss('F', items(2048))));
+  await refreshFeed(failed);
+  assert.equal(getFeed(feed.id).last_error, null);
+  assert.equal(articlesOf(feed.id).length, 2);
+});
+
+test('a long title used in place of a guid is cut and does not fail the feed', async () => {
+  const feed = addFeed();
+  stub = stubFetch(() => xmlResponse(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>${HOST}/</link><item><title>${'t'.repeat(5000)}</title></item></channel></rss>`));
+  for (let i = 0; i < 2; i++) await refreshFeed(getFeed(feed.id));
+  assert.deepEqual(articlesOf(feed.id).map((a) => a.guid.length), [2048]);
+});
+
+test('at most 1,000 guids are loaded for a fetch, and an older article still in the feed is not added again', async () => {
+  const { id } = addFeed();
+  const save = db.prepare('INSERT INTO articles (feed_id, guid, title, image_url, published_at, created_at) VALUES (?, ?, ?, ?, 1, 1)');
+  const remove = db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, ?)');
+  for (let i = 0; i < 600; i++) {
+    save.run(id, `saved-${i}`, 'S', `${HOST}/i.png`);
+    remove.run(id, `removed-${i}`, i);
+  }
+  const guids = settledGuids(id);
+  assert.equal(guids.length, 1000);
+  assert.deepEqual(['saved-99', 'saved-100', 'removed-99', 'removed-100'].map((guid) => guids.includes(guid)), [false, true, false, true]);
+  stub = stubFetch(() => xmlResponse(rss('F', [{ title: 'S', guid: 'saved-0' }, { title: 'R', guid: 'removed-0' }])));
+  await refreshFeed(getFeed(id));
+  assert.equal(getFeed(id).last_error, null);
+  assert.equal(articlesOf(id).length, 600);
 });

@@ -10,12 +10,17 @@ import { t } from './i18n.js';
 const FEED_ACCEPT =
   'application/rss+xml, application/atom+xml, application/rdf+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.8';
 const FEED_LINK_MAX_CHARS = 512 * 1024;
+const MAX_SETTLED_GUIDS = 1000;
 const RETRY_BASE_MS = 30 * 60 * 1000;
 const RETRY_MAX_MS = 24 * 60 * 60 * 1000;
 // The scheduled run comes a little before or after its interval, so a feed due within this time is fetched in the run
 const DUE_SLACK_MS = 60 * 1000;
 
-const parseFeed = (text, options) => parse('feed', [text, options]);
+async function parseFeed(text, options) {
+  const parsed = await parse('feed', [text, options]);
+  if (parsed?.guidTooLong) throw new HttpError(422, t('fetch.feed.guid_too_long'));
+  return parsed;
+}
 
 // Only references that end with a semicolon: &section= in a URL is not &sect;
 const decodeUrl = (value) =>
@@ -67,14 +72,17 @@ const insertArticle = db.prepare(`
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 
-// The guids of a feed for which another fetch changes nothing: already saved with the image looked up, or removed after the retention period (cleanup.js)
-const settledGuids = (feedId) =>
+// The guids of a feed for which another fetch changes nothing: already saved with the image looked up, or removed after the retention period (cleanup.js).
+// Only the newest: the list grows for as long as the feed is kept, and storeItems checks every article again anyway
+export const settledGuids = (feedId) =>
   db
     .prepare(`
-      SELECT guid FROM articles WHERE feed_id = :id AND (image_url IS NOT NULL OR image_checked_at IS NOT NULL)
-      UNION ALL SELECT guid FROM removed_articles WHERE feed_id = :id
+      SELECT * FROM (
+        SELECT guid FROM articles WHERE feed_id = :id AND (image_url IS NOT NULL OR image_checked_at IS NOT NULL) ORDER BY id DESC LIMIT :limit
+      )
+      UNION ALL SELECT * FROM (SELECT guid FROM removed_articles WHERE feed_id = :id ORDER BY removed_at DESC LIMIT :limit)
     `)
-    .all({ id: feedId })
+    .all({ id: feedId, limit: MAX_SETTLED_GUIDS / 2 })
     .map((row) => row.guid);
 
 const parseFor = (feed, res) => parseFeed(res.text, { feedUrl: feed.url, siteUrl: feed.site_url, skip: settledGuids(feed.id) });

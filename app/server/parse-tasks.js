@@ -5,7 +5,7 @@ import { parseHTML } from 'linkedom';
 import { XMLParser } from 'fast-xml-parser';
 import { cleanHtml, toText, toTitle, httpLink } from './sanitize.js';
 import { splitHtml } from './split-html.js';
-import { MAX_URL_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS } from './limits.js';
+import { MAX_URL_CHARS, GUID_MAX_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS } from './limits.js';
 
 const FEED_OPTIONS = {
   customFields: {
@@ -51,7 +51,7 @@ const authorOf = (item) => {
   return typeof author === 'string' ? author.slice(0, AUTHOR_MAX_CHARS) : null;
 };
 
-// skip: the guids that need no work, so that their bodies are not sanitized again on every fetch. Returns null when the text is not a feed
+// skip: the guids that need no work, so that their bodies are not sanitized again on every fetch. Returns null when the text is not a feed, and guidTooLong when it must not be stored
 export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   // A new parser for each document: after some broken documents, a reused one never answers for the next
   const parsed = await new Parser(FEED_OPTIONS).parseString(text).catch(() => null);
@@ -63,14 +63,17 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   for (const item of (parsed.items || []).slice(0, MAX_ITEMS_PER_FETCH)) {
     const url = httpLink(item.link, base);
     const ownId = firstText(item.guid, item.id);
-    const guid = firstText(ownId, url, item.title).trim();
+    if (ownId.length > GUID_MAX_CHARS) return { guidTooLong: true };
+    // A long title is no sign of a broken feed (posts without a title of their own), so it is only cut
+    const titleAsGuid = firstText(item.title).trim().slice(0, GUID_MAX_CHARS);
+    const guid = firstText(ownId, url, titleAsGuid).trim();
     if (skipped.has(guid)) continue;
     const content = cleanHtml(firstText(item['content:encoded'], item.content, item.summary), url || base);
     const published = Date.parse(firstText(item.isoDate, item.pubDate));
     items.push({
       guid,
       // What the article was saved under when its URL could not be resolved
-      titleGuid: !ownId && url ? firstText(item.title).trim() : '',
+      titleGuid: !ownId && url ? titleAsGuid : '',
       url,
       title: toTitle(firstText(item.title)),
       author: authorOf(item),

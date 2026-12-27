@@ -201,6 +201,7 @@ docker compose logs --tail 20 app  # 起動を確認する
 | ワーカー 1 つのメモリ | 512MB（`PARSE_MEMORY_MB`） |
 | 同時に動くワーカー | 2 つ（`MAX_WORKERS`）。残りは順番を待つ。使っていないワーカーは 1 分で終わる |
 | URL | 2,048 文字（`limits.js` の `MAX_URL_CHARS`）。超えるものは落とす（リンク、画像、サイトのアドレスがないものとして扱う） |
+| 記事の `guid` | 2,048 文字（`GUID_MAX_CHARS`）。超えるものがあると、そのフィードの取得は失敗になる（[feeds.md](feeds.md)） |
 | タイトル | 1,000 文字（`TITLE_MAX_CHARS`） |
 | 著者 | 200 文字（`AUTHOR_MAX_CHARS`） |
 
