@@ -130,8 +130,6 @@ const feedColumns = db.prepare('PRAGMA table_info(feeds)').all().map((c) => c.na
 if (!feedColumns.includes('icon_url')) db.exec('ALTER TABLE feeds ADD COLUMN icon_url TEXT');
 // An icon saved as data: (a placeholder some sites put first) is looked for again at the next fetch
 db.exec("UPDATE feeds SET icon_url = NULL WHERE icon_url IS NOT NULL AND icon_url NOT LIKE 'http://%' AND icon_url NOT LIKE 'https://%'");
-// Filled in again at the next fetch
-db.exec("UPDATE feeds SET site_url = NULL WHERE site_url IS NOT NULL AND site_url NOT LIKE 'http://%' AND site_url NOT LIKE 'https://%'");
 if (!feedColumns.includes('etag')) {
   db.exec(`
     ALTER TABLE feeds ADD COLUMN etag TEXT;
@@ -140,6 +138,11 @@ if (!feedColumns.includes('etag')) {
     ALTER TABLE feeds ADD COLUMN next_fetch_at INTEGER;
   `);
 }
+// Filled in again at the next fetch, which must not be answered with 304
+db.exec(`
+  UPDATE feeds SET site_url = NULL, etag = NULL, last_modified = NULL
+  WHERE site_url IS NOT NULL AND site_url NOT LIKE 'http://%' AND site_url NOT LIKE 'https://%'
+`);
 
 if (feedColumns.includes('category')) {
   db.exec('BEGIN');

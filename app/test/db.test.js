@@ -70,3 +70,19 @@ test('articles read before the way of reading was recorded are sorted once at st
   assert.equal(after.prepare("SELECT read_by FROM articles WHERE guid = 'bulk-1'").get().read_by, 'article', 'not sorted again at the next start');
   after.close();
 });
+
+test('a site address that is not http or https is cleared at startup together with the validators, so that the next fetch fills it in', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
+  startWith(file);
+  const before = new DatabaseSync(file);
+  before.exec(`
+    INSERT INTO feeds (url, site_url, etag, last_modified, created_at)
+    VALUES ('http://127.0.0.1/a.xml', '/', 'e', 'm', 0), ('http://127.0.0.1/b.xml', 'https://b.example/', 'e', 'm', 0)
+  `);
+  before.close();
+  startWith(file);
+  const db = new DatabaseSync(file, { readOnly: true });
+  const rows = db.prepare('SELECT site_url, etag, last_modified FROM feeds ORDER BY url').all().map((row) => Object.values(row));
+  db.close();
+  assert.deepEqual(rows, [[null, null, null], ['https://b.example/', 'e', 'm']]);
+});
