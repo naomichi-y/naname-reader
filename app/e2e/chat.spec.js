@@ -187,6 +187,7 @@ test('the shortcuts keep working while the panel is open: moving to another arti
 });
 
 test('a panel moved to the corner of the screen is inside the full-text dialog when that opens', async ({ page, app }) => {
+  app.db.prepare("UPDATE articles SET url = 'http://127.0.0.1/lambda' WHERE id = ?").run(app.ids.lambda);
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
   await chatIcon(page.locator('.preview')).click();
   const from = await panel(page).locator('.chat-head').boundingBox();
