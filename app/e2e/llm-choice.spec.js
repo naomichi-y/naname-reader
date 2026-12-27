@@ -66,3 +66,13 @@ test('the choices in the General tab are listed in name order, with "Do not use"
   expect(await options('Provider')).toEqual(['Do not use', 'Amazon Bedrock', 'Anthropic (API key required)', 'OpenAI (API key required)']);
   expect(await options('Translation engine')).toEqual(['Do not use', 'DeepL (no API key set)', 'Google Cloud Translation (no API key set)', 'LLM']);
 });
+
+test('a long unbroken string in the error of "Test" wraps instead of making a narrow screen scroll sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.route('**/api/settings/test', (route) => route.fulfill({ json: { ok: false, message: `https://example.com/${'a'.repeat(200)}` } }));
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Test' }).first().click();
+  await expect(page.getByText('https://example.com/aaa')).toBeVisible();
+  const overflow = await page.locator('.page-body').evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBe(0);
+});
