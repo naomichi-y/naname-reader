@@ -15,11 +15,11 @@ const RESULT = {
 const save = (db, result) => db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?)").run(JSON.stringify(result));
 const open = (db, n) => db.prepare("UPDATE articles SET read_at = id, read_by = 'article' WHERE id IN (SELECT id FROM articles ORDER BY id LIMIT ?)").run(n);
 
-test('"Recommended" in the sidebar opens the saved result with the reason of each feed; "Add" opens the add dialog with the URL filled in, and a feed already subscribed shows "Added"', async ({ page, app }) => {
+test('"Recommended feeds" in the sidebar opens the saved result with the reason of each feed; "Add" opens the add dialog with the URL filled in, and a feed already subscribed shows "Added"', async ({ page, app }) => {
   save(app.db, RESULT);
   open(app.db, 5);
   await page.goto('/');
-  await sidebar(page).getByRole('button', { name: 'Recommended' }).click();
+  await sidebar(page).getByRole('button', { name: 'Recommended feeds' }).click();
   await expect(page).toHaveURL('/recommendations');
   await expect(page.getByRole('heading', { level: 1, name: 'Recommended feeds' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
@@ -57,7 +57,7 @@ test('with no LLM model chosen, "Recommended" is not in the sidebar and the scre
   await page.goto('/recommendations');
   await expect(page.getByText('No LLM model is chosen. Choose one under "LLM model" in the settings')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Search for recommended feeds' })).toHaveCount(0);
-  await expect(sidebar(page).getByRole('button', { name: 'Recommended' })).toHaveCount(0);
+  await expect(sidebar(page).getByRole('button', { name: 'Recommended feeds' })).toHaveCount(0);
 });
 
 test('on a narrow screen the result fits the width', async ({ page, app }) => {

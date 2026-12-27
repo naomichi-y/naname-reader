@@ -199,7 +199,7 @@ export default {
   'nav.log_out': 'ログアウト',
   'nav.logo_home': 'Naname Reader（ホームに戻る）',
   'nav.open_menu': 'メニューを開く',
-  'nav.recommendations': 'おすすめ',
+  'nav.recommendations': 'おすすめフィード',
   'nav.refresh_all': 'すべて更新',
   'nav.refreshing': '記事を取得中…',
   'nav.reorder_hint': 'ドラッグか、Alt + ↑ / ↓ で並べ替え',

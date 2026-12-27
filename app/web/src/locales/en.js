@@ -199,7 +199,7 @@ export default {
   'nav.log_out': 'Log out',
   'nav.logo_home': 'Naname Reader (back to Home)',
   'nav.open_menu': 'Open menu',
-  'nav.recommendations': 'Recommended',
+  'nav.recommendations': 'Recommended feeds',
   'nav.refresh_all': 'Refresh all',
   'nav.refreshing': 'Fetching articles…',
   'nav.reorder_hint': 'Drag, or press Alt + ↑ / ↓, to reorder',

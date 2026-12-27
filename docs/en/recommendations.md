@@ -1,6 +1,6 @@
 # Recommended feeds
 
-Naname Reader asks the LLM to suggest feeds that are not subscribed to yet, from the articles opened most recently. The screen is "Recommended" in the sidebar (`/recommendations`).
+Naname Reader asks the LLM to suggest feeds that are not subscribed to yet, from the articles opened most recently. The screen is "Recommended feeds" in the sidebar (`/recommendations`).
 
 ## Usage
 
@@ -15,7 +15,7 @@ Press "Search for recommended feeds". The LLM model chosen in the settings ([sum
 | One feed in the list | The icon of the site, the name of the feed (a link to the site, when its URL is known), the URL of the feed, a one-sentence description of what the feed covers, up to 3 of its recent articles, and "Add" |
 | "Add" | Opens the "Add feed" dialog ([feeds.md](feeds.md)) with the URL filled in. The category is chosen there |
 | A feed already subscribed | Shows "Added" instead of the button. This follows the feed list, so it also changes when the feed is deleted |
-| When no LLM model is chosen | "Recommended" is not shown in the sidebar. The screen opened by its URL asks to choose a model, and has no button |
+| When no LLM model is chosen | "Recommended feeds" is not shown in the sidebar. The screen opened by its URL asks to choose a model, and has no button |
 | Sample articles | The first 3 articles in the feed (`SAMPLE_ARTICLES`), each with its title, its date, and a thumbnail, linking to the original article in a new tab. The date is written the same way as on a tile of Home ("3 days ago", or the date once 30 days have passed); an article for which the feed gives no date, and a result saved before dates were kept, shows none. They are taken from the feed fetched for the check and saved with the result; they are not saved as articles. The thumbnail is looked for in the same order as for a registered article ([feeds.md](feeds.md)): the image information of the feed, the first image in the body, and, only when neither exists, the OGP image of the original article's page (one fetch per such article, through `safeFetch`). An article for which none is found shows a frame that says "No image"; an image that was found but cannot be loaded by the browser shows "Image could not be loaded" |
 | Language of the description | The translation language ([translation.md](translation.md)), as for summaries |
 
