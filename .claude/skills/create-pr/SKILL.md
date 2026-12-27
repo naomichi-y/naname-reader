@@ -97,7 +97,7 @@ Leave a finding as it is, and report it, when any of these applies:
 
 Then:
 
-1. Make the fixes by the rules of `CLAUDE.md` (both languages of the docs). In production mode, apply them to the running app only after step 2 has passed on the final commit; in development mode they are live as soon as they are saved and add a test for a fixed bug. Commit each fix on its own, apart from the user's commits, so that one can be taken out without the others. Do not amend or rebase existing commits.
+1. Make the fixes by the rules of `CLAUDE.md` (both languages of the docs) and add a test for a fixed bug. In production mode, apply them to the running app only after step 2 has passed on the final commit; in development mode they are live as soon as they are saved. Commit each fix on its own, apart from the user's commits, so that one can be taken out without the others. Do not amend or rebase existing commits.
 2. Run all of step 2 again on the new commit. If a test fails because of a fix, take that fix out with `git revert` and report the finding as not fixed, and run the tests again.
 3. Record the new commit with `git rev-parse HEAD`: from here on it is the commit that step 5 pushes. Do not run the reviews again; say in the report that the fixes themselves were not reviewed.
 
