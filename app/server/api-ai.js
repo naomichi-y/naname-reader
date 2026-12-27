@@ -7,7 +7,7 @@ import { toText } from './sanitize.js';
 import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS } from './summarize.js';
 import { askArticle, chatMessages, clearChats, ChatError, MAX_QUESTION_CHARS } from './chat.js';
-import { recommendations, refreshRecommendations, RecommendError } from './recommend.js';
+import { recommendations, refreshRecommendations, hideFeed, unhideFeed, RecommendError } from './recommend.js';
 import { articleRecommendations, refreshArticleRecommendations } from './recommend-articles.js';
 import { getLanguage, getLlmModel, getTranslateEngine, languageName, llmProviderName, sameLanguage, savedIn, NONE } from './settings.js';
 import { t } from './i18n.js';
@@ -198,6 +198,17 @@ export function installAiApi(api) {
     } catch (err) {
       throw recommendFailure(err);
     }
+    return c.json(recommendations());
+  });
+
+  api.post('/recommendations/hidden', async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    hideFeed(body?.url);
+    return c.json(recommendations());
+  });
+
+  api.delete('/recommendations/hidden', (c) => {
+    unhideFeed(c.req.query('url') ?? '');
     return c.json(recommendations());
   });
 

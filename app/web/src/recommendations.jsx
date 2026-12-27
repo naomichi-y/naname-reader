@@ -85,10 +85,48 @@ function SampleThumbnail({ url }) {
   );
 }
 
+function FeedLabel({ feed, children }) {
+  return (
+    <span className="settings-label">
+      {feed.site_url ? (
+        <a href={feed.site_url} target="_blank" rel="noopener noreferrer">
+          {feed.title}
+        </a>
+      ) : (
+        <span>{feed.title}</span>
+      )}
+      <small>{feed.url}</small>
+      {children}
+    </span>
+  );
+}
+
+function HiddenFeeds({ feeds, onUnhide }) {
+  return (
+    <details className="recommend-hidden">
+      <summary>{t('recommendations.hidden_heading', { n: feeds.length })}</summary>
+      <p className="hint settings-note">{t('recommendations.hidden_hint')}</p>
+      <div className="settings-group">
+        {feeds.map((feed) => (
+          <div key={feed.url} className="settings-row">
+            <Favicon feed={feed} />
+            <FeedLabel feed={feed} />
+            <button className="link" aria-label={t('recommendations.unhide_aria', { title: feed.title })} onClick={() => onUnhide(feed.url)}>
+              {t('recommendations.unhide')}
+            </button>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
   const language = useLanguage();
-  // Reload when a feed is added or deleted, so that "Added" follows the feed list
-  const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, feeds.length, onError);
+  const [changes, setChanges] = useState(0);
+  // Reload when a feed is added or deleted, so that "Added" follows the feed list, and when one is hidden or shown again
+  const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, `${feeds.length}:${changes}`, onError);
+  const change = (request) => (url) => request(url).then(() => setChanges((n) => n + 1)).catch(onError);
   const enough = data && data.opened >= data.min_opened;
 
   return (
@@ -110,30 +148,25 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
               status={enough ? t('recommendations.opened', { n: data.opened }) : t('recommendations.too_few', { n: data.opened, min: data.min_opened })}
               madeAt={data.at && t('recommendations.made_at', { time: dateTime(data.at) })}
             />
-            {data.at && !data.feeds.length && <p className="empty">{t('recommendations.none', { n: data.candidates })}</p>}
+            {data.at && !data.feeds.length && <p className="empty">{data.all_hidden ? t('recommendations.all_hidden') : t('recommendations.none', { n: data.candidates })}</p>}
             {data.feeds.length > 0 && (
               <div className="settings-group">
                 {data.feeds.map((feed) => (
                   <div key={feed.url} className="recommend-feed">
                   <div className="settings-row">
                     <Favicon feed={feed} />
-                    <span className="settings-label">
-                      {feed.site_url ? (
-                        <a href={feed.site_url} target="_blank" rel="noopener noreferrer">
-                          {feed.title}
-                        </a>
-                      ) : (
-                        <span>{feed.title}</span>
-                      )}
-                      <small>{feed.url}</small>
-                      {feed.reason && <small className="recommend-reason">{feed.reason}</small>}
-                    </span>
+                    <FeedLabel feed={feed}>{feed.reason && <small className="recommend-reason">{feed.reason}</small>}</FeedLabel>
                     {feed.subscribed ? (
                       <span className="hint recommend-added">{t('recommendations.added')}</span>
                     ) : (
-                      <button className="link" aria-label={t('recommendations.add_aria', { title: feed.title })} onClick={() => onAdd(feed.url)}>
-                        {t('recommendations.add')}
-                      </button>
+                      <>
+                        <button className="link" aria-label={t('recommendations.add_aria', { title: feed.title })} onClick={() => onAdd(feed.url)}>
+                          {t('recommendations.add')}
+                        </button>
+                        <button className="link" aria-label={t('recommendations.hide_aria', { title: feed.title })} onClick={() => change(api.hideRecommendation)(feed.url)}>
+                          {t('recommendations.hide')}
+                        </button>
+                      </>
                     )}
                   </div>
                   {feed.articles?.length > 0 && (
@@ -164,6 +197,7 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
                 ))}
               </div>
             )}
+            {data.hidden.length > 0 && <HiddenFeeds feeds={data.hidden} onUnhide={change(api.unhideRecommendation)} />}
           </>
         )}
       </div>

@@ -93,6 +93,7 @@ export default {
   'language.ja': 'Japanese',
   'recommend.bedrock_permission_error': 'Could not find recommendations (no permission to use Amazon Bedrock)',
   'recommend.error': 'Could not find recommendations ({reason})',
+  'recommend.feed_not_found': 'This feed is no longer among the recommended feeds. Reload the page',
   'recommend.no_model': 'No LLM model is chosen. Choose one in the settings',
   'recommend.no_new_articles': 'There are no unread articles to choose from',
   'recommend.refused': 'the model declined to answer',

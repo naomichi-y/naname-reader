@@ -93,6 +93,7 @@ export default {
   'language.ja': '日本語',
   'recommend.bedrock_permission_error': 'おすすめを探せませんでした (Amazon Bedrock を使う権限がありません)',
   'recommend.error': 'おすすめを探せませんでした ({reason})',
+  'recommend.feed_not_found': 'このフィードは、もうおすすめにありません。ページを読み込み直してください',
   'recommend.no_model': 'LLM モデルが選ばれていません。設定で選んでください',
   'recommend.no_new_articles': '選べる未読の記事がありません',
   'recommend.refused': 'モデルが回答を断りました',

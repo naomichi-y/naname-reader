@@ -85,7 +85,7 @@ test('the number of articles to use is chosen in the General tab of settings; it
 test('a late response from before a feed was added does not turn "Added" back into "Add"', async ({ page, app }) => {
   save(app.db, RESULT);
   open(app.db, 5);
-  const answer = (subscribed) => ({ ...RESULT, opened: 5, min_opened: 5, running: false, feeds: [{ ...RESULT.feeds[0], subscribed }] });
+  const answer = (subscribed) => ({ ...RESULT, hidden: [], opened: 5, min_opened: 5, running: false, feeds: [{ ...RESULT.feeds[0], subscribed }] });
   let release;
   const held = new Promise((resolve) => (release = resolve));
   let added = 0;
@@ -137,7 +137,7 @@ test('a late response of the wait for a running search does not turn "Added" bac
       waiting += 1;
       await held;
     }
-    await route.fulfill({ json: { ...RESULT, opened: 5, min_opened: 5, running: !subscribed && !late, feeds: [{ ...RESULT.feeds[0], subscribed }] } });
+    await route.fulfill({ json: { ...RESULT, hidden: [], opened: 5, min_opened: 5, running: !subscribed && !late, feeds: [{ ...RESULT.feeds[0], subscribed }] } });
   });
   await page.route('**/api/feeds', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
@@ -160,4 +160,35 @@ test('a late response of the wait for a running search does not turn "Added" bac
   await (await late).finished();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(addButton).toHaveCount(0);
+});
+
+test('"Hide" moves a feed to the hidden feeds, where it stays after a reload; "Show again" brings it back', async ({ page, app }) => {
+  save(app.db, { ...RESULT, feeds: RESULT.feeds.slice(0, 1) });
+  open(app.db, 5);
+  await page.goto('/recommendations');
+  const hidden = page.locator('.recommend-hidden');
+  await expect(page.getByRole('button', { name: 'Hide "Suggested Blog"' })).toBeVisible();
+  await expect(hidden).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Hide "Suggested Blog"' }).click();
+  await expect(page.locator('.recommend-feed')).toHaveCount(0);
+  await expect(page.getByText('All of the feeds found are hidden.')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.recommend-feed')).toHaveCount(0);
+
+  await hidden.getByText('Hidden feeds (1)').click();
+  await expect(hidden.getByRole('link', { name: 'Suggested Blog' })).toBeVisible();
+  await hidden.getByRole('button', { name: 'Show "Suggested Blog" again' }).click();
+  await expect(page.locator('.recommend-feed')).toHaveCount(1);
+  await expect(hidden).toHaveCount(0);
+});
+
+test('on a narrow screen the hidden feeds fit the width', async ({ page, app }) => {
+  save(app.db, RESULT);
+  app.db.prepare("INSERT INTO hidden_feeds (url, title, hidden_at) VALUES (?, 'A hidden feed with a rather long name', 1)").run(`http://127.0.0.1/${'long-path/'.repeat(20)}feed.xml`);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/recommendations');
+  await page.getByText('Hidden feeds (1)').click();
+  await expect(page.getByRole('button', { name: /^Show "A hidden feed/ })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

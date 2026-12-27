@@ -164,7 +164,7 @@ test('feed recommendations start empty and report how many opened articles there
   for (const method of ['GET', 'POST']) assert.equal((await call('/recommendations', { method, auth: false })).status, 401);
   const { status, data } = await call('/recommendations');
   assert.equal(status, 200);
-  assert.deepEqual(data, { at: null, based_on: 0, candidates: 0, feeds: [], opened: 0, min_opened: 5, running: false });
+  assert.deepEqual(data, { at: null, based_on: 0, candidates: 0, feeds: [], opened: 0, min_opened: 5, running: false, all_hidden: false, hidden: [] });
   const refused = await call('/recommendations', { method: 'POST' });
   assert.equal(refused.status, 400);
   assert.match(refused.data.error, /at least 5/);

@@ -137,7 +137,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `translate.test.js` | 翻訳エンジンの選び方とエンジンごとの送り方、訳す先の言語、元の言語の自動判定、分割して送る決まり、使用量の記録と概算額 | [translation.md](translation.md) |
 | `summarize.test.js` | LLM のモデルと提供元の選び方、Bedrock、Anthropic、OpenAI のモデルの一覧の取得、Bedrock（Messages API の形、Converse API）と Anthropic の API、OpenAI の API に送る内容、断られたときの扱い、使用量の記録 | [summary.md](summary.md) |
 | `chat.test.js` | 記事のチャット。Bedrock（Messages API の形、Converse API）、Anthropic の API、OpenAI の API にストリームで送る内容、質問と一緒に送る会話、会話の保存、保存しない回答（途中で切れた、断られた、空）、使用量の記録、記事と一緒の削除 | [chat.md](chat.md) |
-| `recommend.test.js` | おすすめフィード。送る記事とフィード、提案されたフィードの確認、LLM を呼ばない条件、失敗、使用量の記録 | [recommendations.md](recommendations.md) |
+| `recommend.test.js` | おすすめフィード。送る記事とフィード、提案されたフィードの確認、非表示のフィード、LLM を呼ばない条件、失敗、使用量の記録 | [recommendations.md](recommendations.md) |
 | `recommend-articles.test.js` | ホームの AI のおすすめ。送る記事、回答の読み取り、保存した記事のうち出すもの、LLM を呼ばない条件、失敗、使用量の記録 | [home-search.md](home-search.md) |
 | `connection-test.test.js` | 設定の「テスト」が返す結果と失敗の理由、使用量への記録 | [summary.md](summary.md)、[translation.md](translation.md) |
 | `pricing.test.js` | 料金表から単価を取る決まり、取れないときの既定値 | [analytics.md](analytics.md) |
@@ -167,7 +167,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `split.spec.js` | 上下 2 ペインの分け方の変更、「訳も表示」を別の記事に引き継がないこと、訳のペインの閉じるボタン、途中までの訳に出す案内 | [translation.md](translation.md) |
 | `llm-choice.spec.js` | 何も選んでいないあいだは要約と翻訳のアイコンを出さないこと、設定でモデルとエンジンを選ぶと出ること。使えなくなったモデルの表示、全般タブの選択肢の並び | [summary.md](summary.md)、[translation.md](translation.md) |
 | `chat.spec.js` | 記事のチャット。プレビューと全文のダイアログのアイコンとパネル、保存済みの会話、次の記事でも開いたままであること、ドラッグでのパネルの移動、質問の送信と回答または失敗の表示、LLM のモデルを選んでいないあいだはアイコンを出さないこと、設定での保存済みのチャットの削除、狭い画面。回答の作成中にパネルを閉じて開き直したとき、接続が切れたとき、フォーカスとショートカット、上へのスクロール、日本語入力の確定の Enter | [chat.md](chat.md) |
-| `recommendations.spec.js` | おすすめフィードの画面。保存してある結果、「追加」、押せない検索ボタン、LLM のモデルを選んでいないときの画面、狭い画面 | [recommendations.md](recommendations.md) |
+| `recommendations.spec.js` | おすすめフィードの画面。保存してある結果、「追加」、非表示と解除、押せない検索ボタン、LLM のモデルを選んでいないときの画面、狭い画面 | [recommendations.md](recommendations.md) |
 | `home-recommended.spec.js` | ホームの AI のおすすめ。切り替えと URL、保存してある結果、選ぶ操作、押せないボタン、LLM のモデルを選んでいないとき、狭い画面 | [home-search.md](home-search.md) |
 | `display-language.spec.js` | 表示言語を変えると画面の文言が切り替わること | [display-language.md](display-language.md) |
 | `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
