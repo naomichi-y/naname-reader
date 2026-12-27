@@ -134,12 +134,16 @@ async function confirmAll(candidates) {
   return results.filter((feed) => feed && !isSubscribed.get(feed.url) && !seen.has(feed.url) && seen.add(feed.url));
 }
 
+// The same site often has an RSS and an Atom feed, which differ only in the URL
+const isHidden = (feed) => Boolean(db.prepare('SELECT 1 FROM hidden_feeds WHERE url = ? OR (site_url = ? AND title = ?)').get(feed.url, feed.site_url, feed.title));
 const hiddenFeeds = () => db.prepare('SELECT url, title, site_url, icon_url FROM hidden_feeds ORDER BY hidden_at DESC, url').all();
 
 export function hideFeed(url) {
   const feed = readJsonSetting(SAVED_KEY)?.feeds.find((f) => f.url === url);
   if (!feed) throw new HttpError(404, t('recommend.feed_not_found'));
-  db.prepare('INSERT OR IGNORE INTO hidden_feeds (url, title, site_url, icon_url, hidden_at) VALUES (?, ?, ?, ?, ?)').run(feed.url, feed.title, feed.site_url, feed.icon_url ?? null, Date.now());
+  // One row per site, or taking one out would leave the feed hidden by the other
+  if (isHidden(feed)) return;
+  db.prepare('INSERT INTO hidden_feeds (url, title, site_url, icon_url, hidden_at) VALUES (?, ?, ?, ?, ?)').run(feed.url, feed.title, feed.site_url, feed.icon_url ?? null, Date.now());
 }
 
 export const unhideFeed = (url) => {
@@ -181,10 +185,8 @@ export function refreshRecommendations() {
 export function recommendations() {
   const saved = readJsonSetting(SAVED_KEY);
   const isSubscribed = db.prepare('SELECT 1 FROM feeds WHERE url = ?');
-  // The same site often has an RSS and an Atom feed, which differ only in the URL
-  const isHidden = db.prepare('SELECT 1 FROM hidden_feeds WHERE url = ? OR (site_url = ? AND title = ?)');
   const found = saved?.feeds ?? [];
-  const feeds = found.filter((feed) => !isHidden.get(feed.url, feed.site_url, feed.title));
+  const feeds = found.filter((feed) => !isHidden(feed));
   return {
     at: saved?.at ?? null,
     based_on: saved?.based_on ?? 0,

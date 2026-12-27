@@ -228,3 +228,12 @@ test('only a feed of the saved result can be hidden', () => {
   for (const url of [`${HOST}/unknown.xml`, undefined]) assert.throws(() => hideFeed(url), (err) => err instanceof HttpError && err.status === 404);
   assert.deepEqual(recommendations().hidden, []);
 });
+
+test('hiding both the RSS and the Atom feed of a site keeps one entry, so that showing it again brings both back', () => {
+  const twins = ['/rss.xml', '/atom.xml'].map((path) => ({ url: `${HOST}${path}`, title: 'Blog A', site_url: `${HOST}/`, icon_url: null, reason: 'r', articles: [] }));
+  db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 2, feeds: twins }));
+  for (const feed of twins) hideFeed(feed.url);
+  assert.deepEqual(recommendations().hidden.map((f) => f.url), [twins[0].url]);
+  unhideFeed(twins[0].url);
+  assert.equal(recommendations().feeds.length, 2);
+});
