@@ -1,7 +1,7 @@
 import './helpers/env.js';
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { db } from '../server/db.js';
+import { db, transaction } from '../server/db.js';
 import { cleanup, usageCutoff, USAGE_RETENTION_MONTHS } from '../server/cleanup.js';
 import { ARTICLE_RETENTION_CHOICES, DEFAULT_ARTICLE_RETENTION_DAYS, getArticleRetentionDays, setArticleRetentionDays } from '../server/settings.js';
 import { refreshFeed } from '../server/feeds.js';
@@ -87,4 +87,13 @@ test('retention period for articles can be changed in settings; only fixed day c
   assert.equal(setArticleRetentionDays(0), true);
   assert.equal(cleanup(NOW).articles, 0);
   assert.deepEqual(guids(), ['taken-in-20-days-ago', 'taken-in-years-ago']);
+});
+
+test('an error after which SQLite has already rolled back is passed on as it is', () => {
+  const full = () => {
+    db.exec('ROLLBACK');
+    throw new Error('database or disk is full');
+  };
+  assert.throws(() => transaction(full), /database or disk is full/);
+  assert.equal(transaction(() => 1), 1);
 });

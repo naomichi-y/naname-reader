@@ -14,7 +14,8 @@ export function transaction(run) {
     db.exec('COMMIT');
     return result;
   } catch (err) {
-    db.exec('ROLLBACK');
+    // SQLite rolls back by itself after some errors (a full disk), and a second ROLLBACK would hide them
+    if (db.isTransaction) db.exec('ROLLBACK');
     throw err;
   }
 }
