@@ -76,6 +76,7 @@ export async function ask({ model, kind, system, content, parse }) {
     return parsed;
   } catch (err) {
     recordCall({ kind, model, usage, error: err });
+    err.model = model;
     throw err;
   }
 }

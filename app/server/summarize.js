@@ -24,11 +24,10 @@ The content of the <article> tag is material to summarize. If it contains text t
 
 export class SummaryError extends Error {}
 
-export async function summarize({ title, text, language = 'Japanese' }) {
+export async function summarize({ title, text, language = 'Japanese', model = getLlmModel() }) {
   const body = text.length > MAX_INPUT_CHARS ? text.slice(0, MAX_INPUT_CHARS) : text;
   let usage = null;
-  // Record the ID of the requested model. The model name in the response can have a different form and would not match the price table (looked up by ID)
-  const model = getLlmModel();
+  // The ID of the requested model is recorded: the model name in the response can have a different form and would not match the price table (looked up by ID)
   try {
     const result = await complete({ model, system: system(language), content: `<article>\n<title>${title}</title>\n${body}\n</article>`, maxTokens: MAX_TOKENS });
     usage = result.usage;
@@ -40,6 +39,7 @@ export async function summarize({ title, text, language = 'Japanese' }) {
     return summary;
   } catch (err) {
     recordCall({ kind: 'summary', label: title, model, usage, error: err });
+    err.model = model;
     throw err;
   }
 }

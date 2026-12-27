@@ -70,7 +70,7 @@ export function translateTitle(text, meta, target = 'ja') {
 
 export function failureReason(err) {
   if (err instanceof TranslateError) return err.message;
-  const name = err.engine === 'llm' ? llmProviderName(getLlmModel()) : err.engine ? engineName(err.engine) : '';
+  const name = err.engine === 'llm' ? llmProviderName(err.model ?? getLlmModel()) : err.engine ? engineName(err.engine) : '';
   return [name, err.status ?? err.$metadata?.httpStatusCode ?? err.name].filter(Boolean).join(' ');
 }
 

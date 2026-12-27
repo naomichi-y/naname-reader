@@ -73,6 +73,7 @@ export async function askArticle({ article, text, question, onText, model = getL
   } catch (err) {
     usage ??= err.usage ?? null;
     recordCall({ kind: 'chat', label: article.title, model, usage, error: err });
+    err.model = model;
     throw err;
   }
 }

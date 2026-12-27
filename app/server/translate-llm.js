@@ -34,6 +34,7 @@ async function ask(model, system, content, maxTokens, use) {
     result = await complete({ model, system, content, maxTokens, timeout: TIMEOUT_MS });
   } catch (err) {
     use({ chars: [...content].length, model });
+    err.model = model;
     throw err;
   }
   use({ chars: [...content].length, model, inputTokens: result.usage.input_tokens, outputTokens: result.usage.output_tokens });

@@ -28,10 +28,10 @@ async function textForLlm(article) {
   return toText(fullHtml || article.content_html);
 }
 
-async function summarizeArticle(article, language) {
+async function summarizeArticle(article, language, model) {
   const text = await textForLlm(article);
   if (text.length < MIN_INPUT_CHARS) throw new HttpError(400, t('summary.too_short'));
-  const summary = await summarize({ title: article.title, text, language: languageName(language) });
+  const summary = await summarize({ title: article.title, text, language: languageName(language), model });
   db.prepare('UPDATE articles SET summary = ?, summary_lang = ? WHERE id = ?').run(summary, language, article.id);
 }
 
@@ -40,7 +40,7 @@ function llmFailure(err, area, OwnError, text) {
   console.error(`${area} failed:`, err.name, err.status ?? '', err.message);
   if (err instanceof OwnError) return new HttpError(502, text.error(err.message));
   // 403 is returned when the instance role lacks permission or the model has not been enabled
-  const provider = llmProviderName(getLlmModel());
+  const provider = llmProviderName(err.model ?? getLlmModel());
   if (err.status === 403 && provider === 'Amazon Bedrock') return new HttpError(502, text.denied());
   return new HttpError(502, text.error(err.status ? `${provider} ${err.status}` : err.name));
 }
@@ -105,11 +105,13 @@ export function installAiApi(api) {
   api.post('/articles/:id/summarize', async (c) => {
     const article = getArticle(c.req.param('id'));
     if (!article.summary) {
-      if (getLlmModel() === NONE) throw new HttpError(400, t('summary.no_model'));
+      // Read once here: the full text is fetched before the call, and the setting may change meanwhile
+      const model = getLlmModel();
+      if (model === NONE) throw new HttpError(400, t('summary.no_model'));
       const language = getLanguage();
       const key = `${article.id}:${language}`;
       if (!summarizing.has(key)) {
-        summarizing.set(key, summarizeArticle(article, language).finally(() => summarizing.delete(key)));
+        summarizing.set(key, summarizeArticle(article, language, model).finally(() => summarizing.delete(key)));
       }
       try {
         await summarizing.get(key);
