@@ -146,7 +146,7 @@ test('a connection that breaks partway says that the answer was interrupted, and
   await expect(panel(page).getByLabel('Question')).toHaveValue('What is it about?');
 });
 
-test('an answer being written goes on in the full-text dialog, after closing the panel and on the way back from another article; what is typed is kept for each article', async ({ page, app }) => {
+test('an answer being written goes on after closing the panel and on the way back from another article; what is typed is kept for each article', async ({ page, app }) => {
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
   await chatIcon(page.locator('.preview')).click();
   await streamByHand(page);
