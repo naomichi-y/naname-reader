@@ -83,6 +83,7 @@ export async function askArticle({ article, text, question, onText }) {
     record(null);
     return chatMessages(article.id);
   } catch (err) {
+    usage ??= err.usage ?? null;
     record(String(err.message || err).slice(0, 300));
     throw err;
   }

@@ -81,6 +81,7 @@ async function converseStream({ onText, ...request }) {
     }
   } catch (err) {
     err.status ??= err.$metadata?.httpStatusCode;
+    err.usage = converseUsage(usage);
     throw err;
   }
   return { text: text.trim(), stop: stopReason ? converseStop(stopReason) : 'incomplete', model: request.model, usage: converseUsage(usage) };
@@ -113,8 +114,17 @@ async function messages(client, { model, system, content, maxTokens, timeout }) 
 async function messagesStream(client, { model, system, messages: turns, maxTokens, onText }) {
   const stream = client.messages.stream({ model, max_tokens: maxTokens, output_config: { effort: 'low' }, system, messages: turns });
   stream.on('text', (delta) => onText(delta));
-  const message = await stream.finalMessage();
-  return { ...fromMessage(message, model), ...(message.stop_reason ? {} : { stop: 'incomplete' }) };
+  let usage = null;
+  stream.on('streamEvent', (_, snapshot) => {
+    usage = snapshot.usage;
+  });
+  try {
+    const message = await stream.finalMessage();
+    return { ...fromMessage(message, model), ...(message.stop_reason ? {} : { stop: 'incomplete' }) };
+  } catch (err) {
+    err.usage = { input_tokens: usage?.input_tokens ?? 0, output_tokens: usage?.output_tokens ?? 0 };
+    throw err;
+  }
 }
 
 const OPENAI_URL = 'https://api.openai.com/v1';
@@ -168,32 +178,37 @@ async function chatStream({ onText, timeout, ...request }) {
   let refused = false;
   let usage = null;
   let buffer = '';
-  for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
-    buffer += part;
-    const lines = buffer.split('\n');
-    buffer = lines.pop();
-    for (const line of lines) {
-      if (!line.startsWith('data:')) continue;
-      const data = line.slice(5).trim();
-      if (!data || data === '[DONE]') continue;
-      let event;
-      try {
-        event = JSON.parse(data);
-      } catch {
-        continue;
-      }
-      if (event.error) throw Object.assign(new Error(event.error.message || 'OpenAI stream error'), { name: 'OpenAIError' });
-      if (event.usage) usage = event.usage;
-      const choice = event.choices?.[0];
-      if (!choice) continue;
-      if (choice.delta?.refusal) refused = true;
-      if (choice.finish_reason) finish = choice.finish_reason;
-      const delta = choice.delta?.content;
-      if (typeof delta === 'string' && delta) {
-        text += delta;
-        onText(delta);
+  try {
+    for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
+      buffer += part;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        let event;
+        try {
+          event = JSON.parse(data);
+        } catch {
+          continue;
+        }
+        if (event.error) throw Object.assign(new Error(event.error.message || 'OpenAI stream error'), { name: 'OpenAIError' });
+        if (event.usage) usage = event.usage;
+        const choice = event.choices?.[0];
+        if (!choice) continue;
+        if (choice.delta?.refusal) refused = true;
+        if (choice.finish_reason) finish = choice.finish_reason;
+        const delta = choice.delta?.content;
+        if (typeof delta === 'string' && delta) {
+          text += delta;
+          onText(delta);
+        }
       }
     }
+  } catch (err) {
+    err.usage = chatUsage(usage);
+    throw err;
   }
   return { text: text.trim(), stop: finish || refused ? chatStop(finish, refused) : 'incomplete', model: request.model, usage: chatUsage(usage) };
 }
@@ -213,7 +228,7 @@ export function complete(request) {
 }
 
 // Takes the turns of a conversation in messages and hands each piece of the answer to onText as it arrives.
-// stop is 'incomplete' when the stream ended without saying why
+// stop is 'incomplete' when the stream ended without saying why. An error partway carries the usage known so far
 export function stream(request) {
   const route = routeOf(request.model);
   if (route === 'anthropic') return messagesStream(anthropicClient(), request);

@@ -156,6 +156,14 @@ test('an answer whose stream ends without a stop reason is not saved, on the Mes
   assert.deepEqual(saved(article), []);
 });
 
+test('an answer that fails partway is recorded with the tokens known by then', async () => {
+  const article = newArticle('Failed partway');
+  net = stubFetch(() => bedrockStream([...events().slice(0, 3), { type: 'content_block_delta', index: 9, delta: { type: 'text_delta', text: 'x' } }, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }]));
+  await assert.rejects(askArticle({ article, text: 'body', question: 'q', onText: () => {} }));
+  assert.deepEqual(saved(article), []);
+  assert.deepEqual(calls().map((c) => [c.input_tokens, Boolean(c.error)]), [[900, true]]);
+});
+
 test('a permission error from Bedrock fails with its status code, saves nothing and is recorded with 0 tokens', async () => {
   const article = newArticle('Denied');
   net = stubFetch(() => new Response(JSON.stringify({ message: 'not authorized to perform bedrock:InvokeModelWithResponseStream' }), { status: 403, headers: { 'content-type': 'application/json' } }));
