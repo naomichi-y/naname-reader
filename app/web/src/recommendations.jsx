@@ -13,6 +13,7 @@ export function useRecommendations(load, search, reloadKey, onError) {
   const [finding, setFinding] = useState(false);
   const findingRef = useRef(false);
   const shown = useRef(true);
+  const latestKey = useRef(reloadKey);
   useEffect(() => {
     shown.current = true;
     return () => {
@@ -22,6 +23,7 @@ export function useRecommendations(load, search, reloadKey, onError) {
 
   useEffect(() => {
     let current = true;
+    latestKey.current = reloadKey;
     load().then((d) => current && setData(d)).catch(onError);
     return () => {
       current = false;
@@ -44,8 +46,14 @@ export function useRecommendations(load, search, reloadKey, onError) {
     if (findingRef.current) return;
     findingRef.current = true;
     setFinding(true);
+    let key = latestKey.current;
     try {
-      const d = await search();
+      let d = await search();
+      // The list changed during the search (a feed was added or hidden), so this answer may be from before that
+      while (shown.current && key !== latestKey.current) {
+        key = latestKey.current;
+        d = await load();
+      }
       if (shown.current) setData(d);
     } catch (err) {
       onError(err);

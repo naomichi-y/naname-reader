@@ -231,3 +231,23 @@ test('with the keyboard, the focus moves on to the next feed after "Hide" and "S
     await expect(left ? page.locator('.recommend-hidden button').first() : page.locator('.recommendations .page-body')).toBeFocused();
   }
 });
+
+test('the answer of a search that was made before a feed was hidden does not bring the feed back', async ({ page, app }) => {
+  save(app.db, { ...RESULT, feeds: RESULT.feeds.slice(0, 1) });
+  open(app.db, 5);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route('**/api/recommendations', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    await route.fulfill({ json: { ...RESULT, hidden: [], all_hidden: false, opened: 5, min_opened: 5, running: false, feeds: [{ ...RESULT.feeds[0], subscribed: false }] } });
+  });
+  await page.goto('/recommendations');
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await page.getByRole('button', { name: 'Hide "Suggested Blog"' }).click();
+  await expect(page.getByText('Hidden feeds (1)')).toBeVisible();
+  release();
+  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
+  await expect(page.locator('.recommend-feed')).toHaveCount(0);
+  await expect(page.getByText('Hidden feeds (1)')).toBeVisible();
+});
