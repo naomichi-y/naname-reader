@@ -9,6 +9,7 @@ Press "Search for recommended feeds". The LLM model chosen in the settings ([sum
 | Item | Specification |
 |---|---|
 | When it runs | Only when the button is pressed. Opening the screen does not search (because each search is billed) |
+| The row of the button | The button reads "Search for recommended feeds" before the first search and "Refresh" after it. Next to it is the number of opened articles that will be used, and at the right end the time of the last search ("Last updated: …"), the same layout as "AI picks" on Home ([home-search.md](home-search.md)) |
 | Storage | The result of the last search is saved (`feed_recommendations` in the `settings` table) and shown as is the next time the screen is opened. A new search replaces it. A failed search leaves it as it was |
 | While searching | The button is disabled and shows "Searching…". A search requested while one is in progress waits for it, so the LLM is called once. If the screen is opened again during a search, it waits for that search by asking every 3 seconds (`RECOMMENDATION_POLL_MS`) without starting another |
 | One feed in the list | The icon of the site, the name of the feed (a link to the site, when its URL is known), the URL of the feed, a one-sentence description of what the feed covers, up to 3 of its recent articles, and "Add" |

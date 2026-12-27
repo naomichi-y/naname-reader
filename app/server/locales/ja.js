@@ -32,6 +32,7 @@ export default {
   'api.settings.recommend_articles_invalid': 'その件数は選べません',
   'api.settings.retention_invalid': 'その期間は選べません',
   'api.settings.theme_invalid': 'そのテーマは選べません',
+  'auth.cross_site': '別のサイトからの要求のため、受け付けませんでした',
   'auth.env.incomplete': '設定が完了していません',
   'auth.env.missing': '.env に次の項目を設定してください: {items}',
   'auth.env.session_secret': 'SESSION_SECRET (32 文字以上)',
@@ -97,5 +98,6 @@ export default {
   'translation.full_text_required': '先に全文を取得してください',
   'translation.no_engine': '翻訳エンジンが選ばれていません。設定で選んでください',
   'translation.refused': 'モデルがこの記事の翻訳を行いませんでした',
+  'summary.truncated': '要約が途中で切れました',
   'translation.truncated': '訳が長すぎて、途中で切れました',
 };

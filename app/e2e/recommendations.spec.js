@@ -22,8 +22,8 @@ test('"Recommended" in the sidebar opens the saved result with the reason of eac
   await sidebar(page).getByRole('button', { name: 'Recommended' }).click();
   await expect(page).toHaveURL('/recommendations');
   await expect(page.getByRole('heading', { level: 1, name: 'Recommended feeds' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Search again' })).toBeEnabled();
-  await expect(page.getByText('from 6 opened articles')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
+  await expect(page.getByText(/^Last updated: .+$/)).toBeVisible();
 
   const rows = page.locator('.recommendations .settings-row');
   await expect(rows).toHaveCount(2);

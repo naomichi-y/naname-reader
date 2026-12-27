@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanHtml, toText } from '../server/sanitize.js';
+import { cleanHtml, toText, toTitle } from '../server/sanitize.js';
 
 const BASE = 'https://example.com/blog/post';
 
@@ -50,4 +50,23 @@ test('toText strips tags, decodes entities and collapses whitespace to one space
   assert.equal(toText('<p>A &amp; B</p>\n\n<p>C&nbsp;&lt;D&gt;</p>'), 'A & B C <D>');
   assert.equal(toText(''), '');
   assert.equal(toText(null), '');
+});
+
+test('the images of a picture are made absolute, and a source left with no image is removed', () => {
+  const html = cleanHtml(
+    '<picture><source srcset="img/a.webp 1x, /img/a,w_800.webp 2x" type="image/webp"><source srcset="javascript:x()"><source data-srcset="//cdn.example.com/b.avif"><img src="img/a.png"></picture>',
+    BASE,
+  );
+  assert.match(html, /<source srcset="https:\/\/example\.com\/blog\/img\/a\.webp 1x, https:\/\/example\.com\/img\/a,w_800\.webp 2x" type="image\/webp">/);
+  assert.match(html, /<source srcset="https:\/\/cdn\.example\.com\/b\.avif">/);
+  assert.equal(html.match(/<source/g).length, 2);
+  assert.doesNotMatch(html, /javascript/);
+});
+
+test('a title keeps angle brackets that are not a pair of formatting tags', () => {
+  assert.equal(toTitle('Why Vec<T> beats <div> soup'), 'Why Vec<T> beats <div> soup');
+  assert.equal(toTitle('a < b &amp;&amp; c > d'), 'a < b && c > d');
+  assert.equal(toTitle('<em>New</em>: <code>Option<T></code>\n  explained'), 'New: Option<T> explained');
+  assert.equal(toTitle('<script>alert(1)</script>'), '<script>alert(1)</script>');
+  assert.equal(toTitle(undefined), '');
 });

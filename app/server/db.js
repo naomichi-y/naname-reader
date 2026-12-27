@@ -125,6 +125,14 @@ if (!columns.includes('read_by')) {
 
 const feedColumns = db.prepare('PRAGMA table_info(feeds)').all().map((c) => c.name);
 if (!feedColumns.includes('icon_url')) db.exec('ALTER TABLE feeds ADD COLUMN icon_url TEXT');
+if (!feedColumns.includes('etag')) {
+  db.exec(`
+    ALTER TABLE feeds ADD COLUMN etag TEXT;
+    ALTER TABLE feeds ADD COLUMN last_modified TEXT;
+    ALTER TABLE feeds ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE feeds ADD COLUMN next_fetch_at INTEGER;
+  `);
+}
 
 if (feedColumns.includes('category')) {
   db.exec('BEGIN');

@@ -19,6 +19,7 @@ Articles from the last 1 day (within 24 hours) are laid out as tiles, newest fir
 - The limit of 300 is counted after the categories are left out.
 - Deleting a category removes it from the saved list. Its feeds move to "Uncategorized" and follow the checkbox of "Uncategorized".
 - With every checkbox off, Home is empty.
+- While there are no feeds at all, "Latest" shows a short guide in place of "No recent articles.", with two buttons: "+ Add feed" opens the dialog for adding a feed, and "Import OPML" opens the file chooser and imports the chosen file ([feeds.md](feeds.md)). With feeds but no articles in the period, "No recent articles." is shown.
 - While an LLM model is chosen ([summary.md](summary.md)), the heading has a switch between "Latest" (the articles above) and "AI picks" (below). Home always opens with "Latest"; the choice is not saved.
 
 ## AI picks (`/recommended`)
@@ -27,13 +28,14 @@ The LLM chooses, from the unread articles, the ones close to the articles opened
 
 | Item | Specification |
 |---|---|
-| When it runs | Only when "Choose articles" ("Choose again" from the second time) is pressed. Opening the screen does not call the LLM (because each time is billed) |
+| When it runs | Only when "Choose articles" ("Refresh" from the second time) is pressed. Opening the screen does not call the LLM (because each time is billed) |
 | Based on | The same articles as recommended feeds: the latest 50 that were marked as read one at a time, and at least 5 ("Articles the suggestion is based on" in [recommendations.md](recommendations.md)) |
 | Chosen from | Unread articles published in the last 7 days (`CANDIDATE_DAYS` in `recommend-articles.js`), without the categories left out of Home. The newest 200 (`MAX_CANDIDATE_ARTICLES`). The period of Home is not used, because one day often leaves too few |
 | Number chosen | Up to 24 (`MAX_PICKS`). Fewer when few articles match |
 | What is sent | The title (up to 200 characters) and the feed name of each article. The body is not sent. They go to the provider of the chosen model |
 | Storage | The IDs of the last result are saved (`article_recommendations` in `settings`) and shown the next time. Choosing again replaces them. A failure leaves them as they were |
 | After the choice | An article that was read stays, dimmed. A deleted article, and one whose category was left out of Home later, are not shown |
+| Above the tiles | One row: the button, the number of unread articles to choose from, and at the right end the time of the last choice ("Last updated"). A one-sentence explanation is shown above the row only until the first choice is made |
 | While choosing | The button is disabled and shows "Choosing…". A request made meanwhile waits for the one in progress, so the LLM is called once. If the screen is opened again, it asks every 3 seconds and waits |
 | When the button is disabled | Fewer than 5 opened articles, or no unread article to choose from |
 | When no LLM model is chosen | The switch is not shown. The screen opened by its URL asks to choose a model |

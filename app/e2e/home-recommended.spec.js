@@ -20,7 +20,7 @@ test('Home opens with the latest articles and switches to the AI picks and back;
   await expect(page).toHaveURL('/recommended');
   await expect(picks).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.tile-title')).toHaveText(['Kubernetes tips', 'AWS Lambda update']);
-  await expect(page.getByText('from 5 unread articles, based on 6 opened articles')).toBeVisible();
+  await expect(page.getByText(/^Last updated: .+$/)).toBeVisible();
   await shot(page, 'home-picks');
   await page.reload();
   await expect(page.locator('.tile')).toHaveCount(2);
@@ -49,7 +49,7 @@ test('nothing is chosen by opening the AI picks; the button asks the server once
   expect(posts).toBe(0);
   await choose.click();
   await expect(page.locator('.tile-title')).toHaveText(['News from Gamma']);
-  await expect(page.getByRole('button', { name: 'Choose again' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
   expect(posts).toBe(1);
 });
 

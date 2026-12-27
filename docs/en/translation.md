@@ -8,9 +8,10 @@ This is the language in which translations and summaries are created. The langua
 
 | Item | Specification |
 |---|---|
-| Initial value | Japanese (`ja`) |
+| Initial value | The same as the display language, until a language is chosen here (English on a new install). While none is chosen, changing the display language changes the translation language with it, and translations and summaries made in the other language are no longer used. Once chosen, it no longer follows. If the display language is not one of the selectable languages, English |
+| An install that never chose a language | Until 2026-12-27 the initial value was Japanese. From then on such an install follows the display language too: with the display in English, translations and summaries are made in English, and the Japanese ones are kept but not used until Japanese is chosen |
 | Selectable languages | Japanese, English (`LANGUAGES` in `settings.js`) |
-| A saved setting in a language that can no longer be chosen | Treated as the initial value (Japanese). Translations and summaries created in that language are kept, but are not used |
+| A saved setting in a language that can no longer be chosen | Treated as not chosen (the initial value). Translations and summaries created in that language are kept, but are not used |
 | Stored in | The `settings` table on the server. One for the whole app, not per browser |
 | When changed | The screen is reloaded. Translations and summaries created until then are kept, not deleted, but are not used. They are recreated in the new language when an article is opened (this costs money) |
 | When changed back | Unless they have been overwritten, the translations and summaries created before are used again |

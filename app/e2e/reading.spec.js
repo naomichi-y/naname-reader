@@ -255,3 +255,23 @@ test('a dots-only term like ".." can be searched and the search results remain a
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Results for ".."' })).toBeVisible();
 });
+
+test('with no feeds, Home shows a guide with buttons to add a feed and to import OPML, and the guide goes away once a feed exists', async ({ page, app }) => {
+  app.db.exec('DELETE FROM feeds');
+  await page.goto('/');
+  const start = page.locator('.home-start');
+  await expect(start).toContainText('There are no feeds yet.');
+  await expect(page.getByText('No recent articles.')).toHaveCount(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-start.png` });
+
+  await start.getByRole('button', { name: '+ Add feed' }).click();
+  await expect(page.getByLabel('Site or feed URL')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  const opml = '<?xml version="1.0"?><opml version="2.0"><body><outline type="rss" text="Local" xmlUrl="http://127.0.0.1:9/feed.xml"/></body></opml>';
+  await expect(start.getByRole('button', { name: 'Import OPML' })).toBeVisible();
+  await start.locator('input[type="file"]').setInputFiles({ name: 'feeds.opml', mimeType: 'text/xml', buffer: Buffer.from(opml) });
+  await expect(page.getByText('Added 1 of 1 feeds.')).toBeVisible();
+  await expect(start).toHaveCount(0);
+  await expect(page.getByText('No recent articles.')).toBeVisible();
+});

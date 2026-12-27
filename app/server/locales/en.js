@@ -32,6 +32,7 @@ export default {
   'api.settings.recommend_articles_invalid': 'That number of articles is not available',
   'api.settings.retention_invalid': 'That period is not available',
   'api.settings.theme_invalid': 'That theme is not available',
+  'auth.cross_site': 'The request came from another site and was refused',
   'auth.env.incomplete': 'Setup is not complete',
   'auth.env.missing': 'Set the following in .env: {items}',
   'auth.env.session_secret': 'SESSION_SECRET (32 characters or more)',
@@ -97,5 +98,6 @@ export default {
   'translation.full_text_required': 'Fetch the full text first',
   'translation.no_engine': 'No translation engine is chosen. Choose one in the settings',
   'translation.refused': 'the model declined to translate this article',
+  'summary.truncated': 'the summary got cut off partway',
   'translation.truncated': 'the translation was too long and got cut off',
 };

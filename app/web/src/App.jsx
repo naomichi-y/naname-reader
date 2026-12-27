@@ -156,6 +156,7 @@ function timeAgo(ts) {
 
 export default function App() {
   const [feeds, setFeeds] = useState([]);
+  const [feedsLoaded, setFeedsLoaded] = useState(false);
   const [categories, setCategories] = useState([]);
   const [bookmarkCount, setBookmarkCount] = useState(0);
   const [accountMenu, setAccountMenu] = useState(false);
@@ -209,10 +210,17 @@ export default function App() {
   const loadFeeds = useCallback(async () => {
     const data = await api.feeds();
     setFeeds(data.feeds);
+    setFeedsLoaded(true);
     setCategories(data.categories);
     setBookmarkCount(data.bookmarks);
     setRefreshing(data.refreshing);
   }, []);
+
+  const opmlImported = async ({ total, added }) => {
+    setAdding(false);
+    notify(t('feeds.opml_imported', { total, added }));
+    await loadFeeds().catch(fail);
+  };
 
   useEffect(() => {
     loadFeeds().catch(fail);
@@ -887,6 +895,9 @@ export default function App() {
         <HomeView
           view={scope.id}
           onView={(id) => selectScope(id ? { type: 'home', id } : { type: 'home' })}
+          feedCount={feedsLoaded ? feeds.length : null}
+          onAddFeed={() => setAdding({ categoryId: null })}
+          onImported={opmlImported}
           refreshing={refreshing}
           onOpenArticle={openTileArticle}
           onMenu={() => setSidebarOpen(true)}
@@ -1115,11 +1126,7 @@ export default function App() {
             notify(t('feeds.added', { title: feed.title, n: added }));
             await loadFeeds().catch(fail);
           }}
-          onImported={async ({ total, added }) => {
-            setAdding(false);
-            notify(t('feeds.opml_imported', { total, added }));
-            await loadFeeds().catch(fail);
-          }}
+          onImported={opmlImported}
         />
       )}
 
@@ -1552,7 +1559,7 @@ function TileView({ title, note, tools, lead, data, empty, resetKey, onOpenArtic
       <div className="home-body" ref={bodyRef}>
         {!data && <p className="empty">{t('common.loading')}</p>}
         {lead}
-        {data && !tiles.length && empty && <p className="empty">{empty}</p>}
+        {data && !tiles.length && empty && (typeof empty === 'string' ? <p className="empty">{empty}</p> : empty)}
         <div className="tiles">
           {tiles.slice(0, shown).map((item) => (
             <button
@@ -1585,7 +1592,7 @@ function TileView({ title, note, tools, lead, data, empty, resetKey, onOpenArtic
   );
 }
 
-function HomeView({ view, onView, ...props }) {
+function HomeView({ view, onView, feedCount, onAddFeed, onImported, ...props }) {
   const language = useLanguage();
   const recommended = view === 'recommended';
   const tools = (language.canSummarize || recommended) && (
@@ -1598,10 +1605,43 @@ function HomeView({ view, onView, ...props }) {
       </button>
     </div>
   );
-  return recommended ? <RecommendedArticles {...props} tools={tools} /> : <NewestArticles {...props} tools={tools} />;
+  if (recommended) return <RecommendedArticles {...props} tools={tools} />;
+  return <NewestArticles {...props} tools={tools} feedCount={feedCount} start={<HomeStart onAddFeed={onAddFeed} onImported={onImported} onError={props.onError} />} />;
 }
 
-function NewestArticles({ refreshing, onError, ...view }) {
+function HomeStart({ onAddFeed, onImported, onError }) {
+  const fileRef = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const importFile = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      await onImported(await api.importOpml(await file.text()));
+    } catch (err) {
+      onError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="home-start">
+      <p>{t('home.start.hint')}</p>
+      <div className="home-start-actions">
+        <button className="primary" onClick={onAddFeed}>
+          {t('feeds.add.button')}
+        </button>
+        <button className="link" disabled={busy} onClick={() => fileRef.current.click()}>
+          {t('feeds.add.import_opml')}
+        </button>
+        <input ref={fileRef} type="file" accept=".opml,.xml,text/xml" hidden onChange={importFile} />
+      </div>
+    </div>
+  );
+}
+
+function NewestArticles({ refreshing, onError, feedCount, start, ...view }) {
   const [data, setData] = useState(null);
 
   useEffect(() => {
@@ -1614,9 +1654,9 @@ function NewestArticles({ refreshing, onError, ...view }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshing, onError]);
+  }, [refreshing, onError, feedCount]);
 
-  return <TileView {...view} title={t('nav.home')} data={data} empty={t('home.empty')} />;
+  return <TileView {...view} title={t('nav.home')} data={feedCount === null ? null : data} empty={feedCount === 0 ? start : t('home.empty')} />;
 }
 
 function RecommendedArticles({ refreshing, onError, ...view }) {
@@ -1635,19 +1675,15 @@ function RecommendedArticles({ refreshing, onError, ...view }) {
         : t('home.recommended.no_new', { days: data.days });
   const lead = data && (
     <div className="home-lead">
-      <p className="hint settings-note">{t('home.recommended.hint')}</p>
+      {!data.at && <p className="hint settings-note">{t('home.recommended.hint')}</p>}
       <div className="recommend-actions">
         <button className="primary" disabled={busy || !enough || !data.available} onClick={find}>
           {busy && <Spinner />}
           {busy ? t('home.recommended.finding') : data.at ? t('home.recommended.find_again') : t('home.recommended.find')}
         </button>
         <span className="hint">{status}</span>
+        {data.at && <span className="hint home-lead-time">{t('home.recommended.made_at', { time: dateTime(data.at) })}</span>}
       </div>
-      {data.at && (
-        <p className="hint settings-note">
-          {t('home.recommended.made_at', { time: dateTime(data.at), n: data.based_on, candidates: data.candidates })}
-        </p>
-      )}
     </div>
   );
   return <TileView {...view} title={t('nav.home')} data={data} lead={lead} empty={data?.at ? t('home.recommended.empty') : null} resetKey={data?.at} />;
@@ -1792,10 +1828,8 @@ function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
               <span className="hint">
                 {enough ? t('recommendations.opened', { n: data.opened }) : t('recommendations.too_few', { n: data.opened, min: data.min_opened })}
               </span>
+              {data.at && <span className="hint home-lead-time">{t('recommendations.made_at', { time: dateTime(data.at) })}</span>}
             </div>
-            {data.at && (
-              <p className="hint settings-note">{t('recommendations.made_at', { time: dateTime(data.at), n: data.based_on })}</p>
-            )}
             {data.at && !data.feeds.length && <p className="empty">{t('recommendations.none', { n: data.candidates })}</p>}
             {data.feeds.length > 0 && (
               <div className="settings-group">

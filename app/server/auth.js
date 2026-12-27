@@ -191,6 +191,7 @@ export const currentSetupCode = () => setupCode;
 
 // Origin cannot be relied on (Referrer-Policy is no-referrer, so it is null even for same-site forms), so check Sec-Fetch-Site.
 // For old browsers and commands without Sec-Fetch-Site, compare the host of Origin (the proxy in front strips HTTPS, so http vs https is not compared)
+const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 const sameOrigin = (c) => {
   const site = c.req.header('sec-fetch-site');
   if (site) return site === 'same-origin';
@@ -584,6 +585,8 @@ export function installAuth(app) {
       return page(c, 503, t('auth.env.incomplete'), t('auth.env.missing', { items: missing.join(', ') }));
     }
     if (c.req.path.startsWith('/auth/')) return next();
+    // SameSite=Lax still sends the cookie from a sibling subdomain or another port of localhost, so every request that changes something is checked
+    if (!SAFE_METHODS.includes(c.req.method) && !sameOrigin(c)) return c.json({ error: t('auth.cross_site') }, 403);
     const session = currentSession(c);
     if (session) {
       c.set('session', session);

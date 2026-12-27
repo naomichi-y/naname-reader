@@ -10,6 +10,8 @@ import { usageReport } from '../server/summarize.js';
 import { HttpError } from '../server/net.js';
 import { NONE, DEFAULT_RECOMMEND_ARTICLES, RECOMMEND_ARTICLES_CHOICES, getRecommendArticles, setRecommendArticles } from '../server/settings.js';
 
+db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('language', 'ja')").run();
+
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const answer = (text, over = {}) =>
   json({ id: 'msg_test', type: 'message', role: 'assistant', model: MODEL, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 900, output_tokens: 250 }, ...over });

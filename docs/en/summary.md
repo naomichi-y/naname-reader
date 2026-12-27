@@ -158,6 +158,10 @@ The client is in `llm-client.js`, and summaries and LLM translation call only `c
 | Handling of the article | The article is wrapped in an `<article>` tag and passed as material, and the model is told not to follow anything in it that looks like an instruction |
 | Concurrency | So that summaries of the same article do not run at the same time, a request waits for the one in progress |
 
+### When the summary is cut off
+
+When the answer stops at the output limit (`stop` is `max_tokens`: `max_tokens` on Claude and Converse, `length` on OpenAI), the summary is not saved and an error is shown on the screen, the same as for LLM translation. A saved summary is reused from then on, so a cut-off one would otherwise stay for good. The tokens used are recorded in the history as a failure. Pressing the icon again asks the model again, which is billed again. Before 2026-12-27 a cut-off summary was saved as it was.
+
 ### When the model refuses
 
 When the model refuses to summarize (`stop_reason` is `refusal`), the summary is not saved and an error is shown on the screen. There is no retry with another model. It is recorded in the history as a failure.
@@ -171,6 +175,7 @@ When the model refuses to summarize (`stop_reason` is `refusal`), the summary is
 | On Bedrock, the instance role (or the IAM user of the access key) has no permission (403) | Could not summarize (no permission to use Amazon Bedrock) |
 | Other LLM errors | Could not summarize (provider name status code). Example: `Anthropic 401` is when the API key is wrong |
 | Refused | Could not summarize (the model declined to summarize this article) |
+| Cut off at the output limit | Could not summarize (the summary got cut off partway) |
 
 ## Usage records
 

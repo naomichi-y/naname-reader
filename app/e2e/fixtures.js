@@ -40,6 +40,7 @@ function seed(db) {
   };
   insert('users', TEST_USER);
   chooseLlm(db);
+  db.exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('language', 'ja')");
   // Set icon_url so the app does not go looking for an icon
   const feed = (row) =>
     insert('feeds', { icon_url: 'http://127.0.0.1/icon.png', last_fetched_at: now - 1000, created_at: now, ...row });

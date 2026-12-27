@@ -19,7 +19,7 @@ let net;
 beforeEach(() => {
   db.exec('DELETE FROM translate_calls');
   db.exec('DELETE FROM summary_calls');
-  db.exec("DELETE FROM settings WHERE key = 'language'");
+  db.exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('language', 'ja')");
   chooseLlm();
 });
 afterEach(() => {

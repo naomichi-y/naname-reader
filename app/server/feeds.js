@@ -2,7 +2,7 @@ import Parser from 'rss-parser';
 import { parseHTML } from 'linkedom';
 import { db } from './db.js';
 import { safeFetch, HttpError } from './net.js';
-import { cleanHtml, toText } from './sanitize.js';
+import { cleanHtml, toText, toTitle } from './sanitize.js';
 import { fillMissingThumbnails } from './thumbnails.js';
 import { fillMissingIcons } from './favicons.js';
 import { t } from './i18n.js';
@@ -20,6 +20,10 @@ const parser = new Parser({
 const FEED_ACCEPT =
   'application/rss+xml, application/atom+xml, application/rdf+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.8';
 const MAX_ITEMS_PER_FETCH = 100;
+const RETRY_BASE_MS = 30 * 60 * 1000;
+const RETRY_MAX_MS = 24 * 60 * 60 * 1000;
+// The scheduled run comes a little before or after its interval, so a feed due within this time is fetched in the run
+const DUE_SLACK_MS = 60 * 1000;
 
 const parseFeed = (text) => parser.parseString(text).catch(() => null);
 
@@ -81,7 +85,7 @@ export function sampleItems(parsed, feedUrl, limit) {
   const base = parsed.link || feedUrl;
   const samples = [];
   for (const item of parsed.items || []) {
-    const title = toText(String(item.title || ''));
+    const title = toTitle(item.title);
     if (!title) continue;
     const url = httpLink(item.link, base);
     const content = cleanHtml(String(item['content:encoded'] || item.content || item.summary || ''), url || base);
@@ -129,7 +133,7 @@ function storeItems(feed, parsed) {
         feed.id,
         guid,
         url,
-        toText(String(item.title || '')) || t('fetch.feed.untitled'),
+        toTitle(item.title) || t('fetch.feed.untitled'),
         item.creator || item.author || null,
         toText(content).slice(0, 300),
         content,
@@ -152,16 +156,34 @@ const markFetched = db.prepare(`
   SET title = CASE WHEN title = '' THEN ? ELSE title END,
       site_url = COALESCE(site_url, ?),
       last_fetched_at = ?,
-      last_error = NULL
+      last_error = NULL,
+      etag = ?,
+      last_modified = ?,
+      fail_count = 0,
+      next_fetch_at = NULL
   WHERE id = ?
 `);
-const markFailed = db.prepare('UPDATE feeds SET last_fetched_at = ?, last_error = ? WHERE id = ?');
+const markUnchanged = db.prepare('UPDATE feeds SET last_fetched_at = ?, last_error = NULL, fail_count = 0, next_fetch_at = NULL WHERE id = ?');
+const markFailed = db.prepare('UPDATE feeds SET last_fetched_at = ?, last_error = ?, fail_count = ?, next_fetch_at = ? WHERE id = ?');
 
-export function saveParsed(feed, parsed) {
+export function saveParsed(feed, parsed, res = {}) {
   const added = storeItems(feed, parsed);
-  markFetched.run(toText(parsed.title || '') || feed.url, parsed.link || null, Date.now(), feed.id);
+  markFetched.run(toTitle(parsed.title) || feed.url, parsed.link || null, Date.now(), res.etag || null, res.lastModified || null, feed.id);
   return added;
 }
+
+const validators = (feed) => ({
+  ...(feed.etag ? { 'if-none-match': feed.etag } : {}),
+  ...(feed.last_modified ? { 'if-modified-since': feed.last_modified } : {}),
+});
+
+function retryDelay(failCount, retryAfter, now) {
+  const backoff = Math.min(RETRY_BASE_MS * 2 ** (failCount - 1), RETRY_MAX_MS);
+  const asked = /^\d+$/.test(retryAfter || '') ? Number(retryAfter) * 1000 : Date.parse(retryAfter || '') - now;
+  return Number.isFinite(asked) ? Math.min(Math.max(backoff, asked), RETRY_MAX_MS) : backoff;
+}
+
+const isDue = (feed, now) => !feed.next_fetch_at || feed.next_fetch_at - DUE_SLACK_MS <= now;
 
 const describeError = (err) => {
   if (err.name === 'TimeoutError') return t('fetch.timeout');
@@ -171,10 +193,14 @@ const describeError = (err) => {
 
 export async function refreshFeed(feed) {
   try {
-    const res = await safeFetch(feed.url, { accept: FEED_ACCEPT });
+    const res = await safeFetch(feed.url, { accept: FEED_ACCEPT, headers: validators(feed) });
+    if (res.notModified) {
+      markUnchanged.run(Date.now(), feed.id);
+      return 0;
+    }
     const parsed = await parseFeed(res.text);
     if (!parsed) throw new Error(t('fetch.feed.parse_error'));
-    return saveParsed(feed, parsed);
+    return saveParsed(feed, parsed, res);
   } catch (err) {
     // Some sites return 404 over http:// and serve only over https://, so retry with https
     if (feed.url.startsWith('http://')) {
@@ -184,7 +210,7 @@ export async function refreshFeed(feed) {
         const parsed = await parseFeed(res.text);
         if (parsed && !db.prepare('SELECT 1 FROM feeds WHERE url = ? AND id <> ?').get(httpsUrl, feed.id)) {
           db.prepare('UPDATE feeds SET url = ? WHERE id = ?').run(httpsUrl, feed.id);
-          return saveParsed({ ...feed, url: httpsUrl }, parsed);
+          return saveParsed({ ...feed, url: httpsUrl }, parsed, res);
         }
       } catch {}
     }
@@ -197,7 +223,9 @@ export async function refreshFeed(feed) {
         }
       } catch {}
     }
-    markFailed.run(Date.now(), String(describeError(err)).slice(0, 300), feed.id);
+    const now = Date.now();
+    const failCount = (feed.fail_count || 0) + 1;
+    markFailed.run(now, String(describeError(err)).slice(0, 300), failCount, now + retryDelay(failCount, err.retryAfter, now), feed.id);
     return 0;
   }
 }
@@ -209,7 +237,8 @@ export function refreshAll(feeds) {
   pending++;
   chain = chain
     .then(async () => {
-      const queue = [...(feeds ?? db.prepare('SELECT * FROM feeds').all())];
+      const now = Date.now();
+      const queue = (feeds ?? db.prepare('SELECT * FROM feeds').all()).filter((feed) => isDue(feed, now));
       const worker = async () => {
         for (let feed = queue.shift(); feed; feed = queue.shift()) await refreshFeed(feed);
       };

@@ -63,7 +63,7 @@ const blockedCause = (err) => {
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; NanameReader/0.1; feed reader)';
 
-export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1024, timeout = 15000, truncate = false } = {}) {
+export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1024, timeout = 15000, truncate = false, headers = {} } = {}) {
   let url;
   try {
     url = new URL(input);
@@ -78,11 +78,15 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
       redirect: 'manual',
       signal,
       dispatcher,
-      headers: { 'user-agent': USER_AGENT, accept },
+      headers: { ...headers, 'user-agent': USER_AGENT, accept },
     }).catch((err) => {
       throw blockedCause(err) ?? err;
     });
 
+    if (res.status === 304) {
+      await res.body?.cancel();
+      return { url: url.href, notModified: true };
+    }
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       await res.body?.cancel();
       url = new URL(res.headers.get('location'), url);
@@ -90,7 +94,7 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
     }
     if (!res.ok) {
       await res.body?.cancel();
-      throw new Error(`HTTP ${res.status}`);
+      throw Object.assign(new Error(`HTTP ${res.status}`), { retryAfter: res.headers.get('retry-after') });
     }
 
     const chunks = [];
@@ -105,6 +109,8 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
       url: url.href,
       text: decode(Buffer.concat(chunks), res.headers.get('content-type') || ''),
       contentType: res.headers.get('content-type') || '',
+      etag: res.headers.get('etag'),
+      lastModified: res.headers.get('last-modified'),
     };
   }
   throw new Error(t('fetch.too_many_redirects'));

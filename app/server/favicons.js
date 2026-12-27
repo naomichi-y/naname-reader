@@ -1,12 +1,13 @@
 import { db } from './db.js';
 import { safeFetch } from './net.js';
+import { tagsOf } from './html-tags.js';
 
 const attr = (tag, name) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined);
 
 export function findIcon(html, baseUrl) {
-  const links = [...html.matchAll(/<link\s[^>]*>/gi)]
-    .map(([tag]) => ({ rel: (attr(tag, 'rel') || '').toLowerCase().split(/\s+/), href: attr(tag, 'href') }))
+  const links = [...tagsOf(html, 'link')]
+    .map((tag) => ({ rel: (attr(tag, 'rel') || '').toLowerCase().split(/\s+/), href: attr(tag, 'href') }))
     .filter((l) => l.href);
   const link = links.find((l) => l.rel.includes('icon')) || links.find((l) => l.rel.includes('apple-touch-icon'));
   return new URL(link ? link.href.replace(/&amp;/g, '&') : '/favicon.ico', baseUrl).href;
