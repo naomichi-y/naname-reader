@@ -13,7 +13,8 @@ export default defineConfig({
   reporter: [['list']],
   outputDir: process.env.E2E_OUTPUT_DIR || './e2e-results',
   timeout: 30_000,
-  expect: { timeout: 5_000 },
+  // Two browsers share the CPU on a small machine, so a page can take longer than the default of 5 seconds
+  expect: { timeout: 10_000 },
   use: {
     ...devices['Desktop Chrome'],
     // A width where the sidebar is always shown (wider than 1100px). Narrow-screen tests change it within the test
