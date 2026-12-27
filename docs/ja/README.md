@@ -39,9 +39,9 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 |---|---|
 | `app/server/index.js` | 起動、画面の配信、定期実行の開始 |
 | `app/server/api-feeds.js` | API: フィード、カテゴリ、OPML |
-| `app/server/api-articles.js` | API: 記事、ホーム、検索、ブックマーク、翻訳 |
-| `app/server/api-ai.js` | API: 要約、チャット、おすすめ |
-| `app/server/api-settings.js` | API: 設定、利用量、保存済みのものの削除 |
+| `app/server/api-articles.js` | API: 記事、ホーム、検索、ブックマーク |
+| `app/server/api-ai.js` | API: 要約、チャット、翻訳、おすすめ、利用量、保存済みの訳・要約・チャットの削除 |
+| `app/server/api-settings.js` | API: 設定、モデルの一覧、接続テスト |
 | `app/server/db.js` | テーブルの定義と、列を足すときの移行処理 |
 | `app/server/feeds.js` | フィードの発見・取得・記事の保存 |
 | `app/server/fulltext.js` | 本文を取るために、元記事のページを取得する |

@@ -39,9 +39,9 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 |---|---|
 | `app/server/index.js` | Startup, serving the screen, starting the scheduled jobs |
 | `app/server/api-feeds.js` | API: feeds, categories, OPML |
-| `app/server/api-articles.js` | API: articles, Home, search, bookmarks, translation |
-| `app/server/api-ai.js` | API: summaries, chat, recommendations |
-| `app/server/api-settings.js` | API: settings, usage, deleting what is saved |
+| `app/server/api-articles.js` | API: articles, Home, search, bookmarks |
+| `app/server/api-ai.js` | API: summaries, chat, translation, recommendations, usage, deleting saved translations, summaries, and chats |
+| `app/server/api-settings.js` | API: settings, model lists, connection tests |
 | `app/server/db.js` | Definition of the tables, and the migration that adds columns |
 | `app/server/feeds.js` | Discovering and fetching feeds, saving articles |
 | `app/server/fulltext.js` | Fetches the page of the original article for its body text |
