@@ -156,7 +156,9 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview | "Sidebar" in this document |
 | `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, renaming, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
-| `fixtures.js` | Shared preparation (the test server, the data, a logged-in page) | — |
+| `server.spec.js` | That the test server starts on another port when the chosen one was taken in the meantime | — |
+| `fixtures.js` | Shared preparation (the data, a logged-in page) | — |
+| `server.js` | Starts the test server on a free port | — |
 
 | Item | Rule |
 |---|---|

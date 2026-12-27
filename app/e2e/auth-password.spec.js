@@ -1,55 +1,24 @@
 // Some handling depends on headers the browser adds, so drive the actual setup and login pages
 import { test as base, expect } from '@playwright/test';
-import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { startServer } from './server.js';
 
 const PASSWORD = 'correct horse battery';
 const NEW_PASSWORD = 'another long password';
-
-const freePort = () =>
-  new Promise((resolve) => {
-    const probe = createServer().listen(0, () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
 
 const test = base.extend({
   // Passkeys do not work on an IP address, so true opens the app on localhost
   onLocalhost: [false, { option: true }],
   app: async ({ onLocalhost }, use) => {
-    const port = await freePort();
     const dir = mkdtempSync(join(tmpdir(), 'naname-reader-e2e-'));
-    const server = spawn(process.execPath, ['server/index.js'], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: {
-        PATH: process.env.PATH,
-        PORT: String(port),
-        DB_PATH: join(dir, 'test.db'),
-        PRICE_LOOKUP: 'off',
-        AWS_REGION: 'ap-northeast-1',
-        AWS_ACCESS_KEY_ID: 'AKIATESTTESTTESTTEST',
-        AWS_SECRET_ACCESS_KEY: 'test-secret',
-        AWS_EC2_METADATA_DISABLED: 'true',
-      },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    let log = '';
+    let server;
     try {
-      await new Promise((resolve, reject) => {
-        server.stdout.on('data', (chunk) => {
-          log += chunk;
-          if (log.includes('listening')) resolve();
-        });
-        server.on('exit', (code) => reject(new Error(`The server did not start (${code}). Run npm run build first`)));
-      });
-      await use({ url: `http://${onLocalhost ? 'localhost' : '127.0.0.1'}:${port}`, setupCode: log.match(/\[setup\].*?(\d{4}-\d{4}-\d{4})/)?.[1] });
+      server = await startServer({ DB_PATH: join(dir, 'test.db') });
+      await use({ url: `http://${onLocalhost ? 'localhost' : '127.0.0.1'}:${server.port}`, setupCode: server.log.match(/\[setup\].*?(\d{4}-\d{4}-\d{4})/)?.[1] });
     } finally {
-      server.kill();
+      server?.stop();
       rmSync(dir, { recursive: true, force: true });
     }
   },

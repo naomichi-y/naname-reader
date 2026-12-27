@@ -1,4 +1,4 @@
-// e2e/fixtures.js starts a server for each test, so none is started here
+// e2e/server.js starts a server for each test, so none is started here
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
