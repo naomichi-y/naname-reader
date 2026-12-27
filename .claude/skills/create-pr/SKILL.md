@@ -108,6 +108,8 @@ Then:
 
 The tests come after the reviews, so that one run covers the fixes too. Run them on the commit that is to be pushed: the one recorded in step 1, or the one recorded after the fixes of step 2. Run them also when the reviews were skipped, and when a Must is left that was not fixed: the fixes of step 2 are on the branch by then, and must not stay there untested.
 
+First confirm that `git rev-parse HEAD` is that commit and that `git status --short` prints nothing, because the commands copy the files of the working tree. If either differs, stop and report it with the findings of the reviews.
+
 Run both suites with the commands in "Tests" in `README.md`, exactly as written there (they run in Docker, so Node.js on the host is not needed).
 
 1. Unit tests (`npm test`).
