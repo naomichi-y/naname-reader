@@ -55,6 +55,12 @@ export const sampleItems = (parsed, limit) =>
 
 const findArticle = db.prepare('SELECT id, image_url, image_checked_at FROM articles WHERE feed_id = ? AND guid = ?');
 const wasRemoved = db.prepare('SELECT 1 FROM removed_articles WHERE feed_id = ? AND guid = ?');
+// published_at tells apart articles that share a title
+const adoptArticle = db.prepare(`
+  UPDATE articles SET guid = :guid, url = :url
+  WHERE feed_id = :feedId AND guid = :titleGuid AND url IS NULL AND (:published IS NULL OR published_at = :published)
+`);
+const adoptRemoved = db.prepare('UPDATE removed_articles SET guid = :guid WHERE feed_id = :feedId AND guid = :titleGuid');
 const setImage = db.prepare('UPDATE articles SET image_url = ? WHERE id = ?');
 const insertArticle = db.prepare(`
   INSERT OR IGNORE INTO articles (feed_id, guid, url, title, author, snippet, content_html, image_url, published_at, created_at)
@@ -79,11 +85,15 @@ function storeItems(feed, parsed) {
 
   db.exec('BEGIN');
   try {
-    for (const { guid, url, title, author, snippet, content, image, published } of parsed.items) {
+    for (const { guid, titleGuid, url, title, author, snippet, content, image, published } of parsed.items) {
       if (!guid) continue;
-      const existing = findArticle.get(feed.id, guid);
+      let existing = findArticle.get(feed.id, guid);
       // Articles removed after their retention period (cleanup.js) are not imported again even if the feed still lists them
       if (!existing && wasRemoved.get(feed.id, guid)) continue;
+      if (!existing && titleGuid) {
+        if (adoptArticle.run({ feedId: feed.id, guid, titleGuid, url, published }).changes) existing = findArticle.get(feed.id, guid);
+        else if (adoptRemoved.run({ feedId: feed.id, guid, titleGuid }).changes) continue;
+      }
       if (existing) {
         if (image && !existing.image_url && !existing.image_checked_at) setImage.run(image, existing.id);
         continue;

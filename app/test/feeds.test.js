@@ -354,3 +354,25 @@ test('the first feed link that can be used is taken, and an & that is not escape
   stub = stubFetch((url) => (url === `${HOST}/` ? htmlResponse(page) : url === `${HOST}/feed?type=rss&section=news` ? xmlResponse(rss('News', [])) : null));
   assert.equal((await discoverFeed(`${HOST}/`)).parsed.title, 'News');
 });
+
+test('an article saved by its title, before its relative URL could be resolved, gets the URL instead of being added again', async () => {
+  const { id } = addFeed();
+  const published = Date.parse('2026-01-02T00:00:00Z');
+  const save = db.prepare('INSERT INTO articles (feed_id, guid, url, title, published_at, read_at, bookmarked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  save.run(id, 'First', null, 'First', published, 5, 6, 1);
+  save.run(id, 'Weekly', null, 'Weekly', published, 5, null, 1);
+  db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, ?)').run(id, 'Removed', 1);
+  const item = (title, path, date) => `<item><title>${title}</title><link>${path}</link><pubDate>${date}</pubDate></item>`;
+  const old = 'Fri, 02 Jan 2026 00:00:00 GMT';
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Relative</title><link>/</link>
+    ${item('First', '/first', old)}${item('Weekly', '/weekly-2', 'Fri, 09 Jan 2026 00:00:00 GMT')}${item('Weekly', '/weekly-1', old)}${item('Removed', '/removed', old)}
+    </channel></rss>`;
+  stub = stubFetch(() => xmlResponse(xml));
+  for (let i = 0; i < 2; i++) {
+    await refreshFeed(getFeed(id));
+    assert.deepEqual(
+      articlesOf(id).map((a) => [a.title, new URL(a.url).pathname, a.read_at, a.bookmarked_at]),
+      [['First', '/first', 5, 6], ['Weekly', '/weekly-1', 5, null], ['Weekly', '/weekly-2', null, null]],
+    );
+  }
+});

@@ -48,7 +48,7 @@ An OPML file can be loaded from the add dialog.
 | Manual fetch | "Refresh all" in the sidebar. Pressing it while fetching does not start another run on top |
 | Concurrency | 4 feeds at a time |
 | Articles imported per fetch | Up to the first 100 per feed |
-| Duplicate detection | Per feed, by the article's `guid` (if absent, `id`, URL, title, in that order) |
+| Duplicate detection | Per feed, by the article's `guid` (if absent, `id`, URL, title, in that order). An article saved by its title because its URL could not be resolved is not added again once the URL can be resolved: the saved article gets the URL and keeps its read state, bookmark, and so on |
 | Article URL | Only `http` and `https` are saved (`javascript:` and the like are not made into a link to the original article). Anything else is imported as an article without a URL. The same goes for the address of the site (`site_url`) |
 | Deleted articles | Articles deleted after the period for keeping articles has passed ("Cleaning up old data" in [operations.md](operations.md)) are not imported again, even if they are still in the feed |
 | Already imported articles | Articles that have an image, or for which the image search has been completed as far as the original article's page, are left untouched on the next refresh (the body is not reprocessed on every refresh) |

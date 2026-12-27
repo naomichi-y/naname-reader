@@ -62,12 +62,15 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   const items = [];
   for (const item of (parsed.items || []).slice(0, MAX_ITEMS_PER_FETCH)) {
     const url = httpLink(item.link, base);
-    const guid = firstText(item.guid, item.id, url, item.title).trim();
+    const ownId = firstText(item.guid, item.id);
+    const guid = firstText(ownId, url, item.title).trim();
     if (skipped.has(guid)) continue;
     const content = cleanHtml(firstText(item['content:encoded'], item.content, item.summary), url || base);
     const published = Date.parse(firstText(item.isoDate, item.pubDate));
     items.push({
       guid,
+      // What the article was saved under when its URL could not be resolved
+      titleGuid: !ownId && url ? firstText(item.title).trim() : '',
       url,
       title: toTitle(firstText(item.title)),
       author: authorOf(item),
