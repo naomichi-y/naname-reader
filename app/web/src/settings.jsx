@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { locale, t } from './i18n.js';
-import { Favicon } from './ui.jsx';
+import { Favicon, PageHeader, Tabs } from './ui.jsx';
 import { GeneralSettings } from './general-settings.jsx';
 import { AccountSettings } from './account.jsx';
 
@@ -30,30 +30,17 @@ export function SettingsView({
 
   return (
     <section className="page settings">
-      <header className="list-head">
-        <button className="menu" aria-label={t('nav.open_menu')} onClick={onMenu}>
-          ☰
-        </button>
-        <h1>{t('settings.title')}</h1>
-      </header>
+      <PageHeader title={t('settings.title')} onMenu={onMenu} />
 
-      <div className="tabs" role="tablist">
-        {[
+      <Tabs
+        tabs={[
           ['general', t('settings.general')],
           ['feeds', t('feeds.title')],
           ['account', t('account.title')],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={`tab ${tab === id ? 'active' : ''}`}
-            onClick={() => onTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+        ]}
+        tab={tab}
+        onTab={onTab}
+      />
 
       <div className="page-body" role="tabpanel">
         {tab === 'general' && <GeneralSettings onError={onError} />}

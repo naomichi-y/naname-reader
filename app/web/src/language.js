@@ -1,10 +1,9 @@
-import { useSyncExternalStore } from 'react';
 import { t } from './i18n.js';
+import { createStore, useStore } from './store.js';
 
-const languageListeners = new Set();
 export const NONE = 'none';
 // canTranslate and canSummarize stay false until the settings arrive, so the icons do not flash when nothing is chosen
-let languageSetting = { code: 'ja', name: t('language.ja'), canTranslate: false, canSummarize: false };
+const languageStore = createStore({ code: 'ja', name: t('language.ja'), canTranslate: false, canSummarize: false });
 export const applySettings = (s) =>
   languageStore.set({
     code: s.language,
@@ -12,15 +11,4 @@ export const applySettings = (s) =>
     canTranslate: s.translate_engine !== NONE,
     canSummarize: s.llm_model !== NONE,
   });
-const languageStore = {
-  subscribe: (listener) => {
-    languageListeners.add(listener);
-    return () => languageListeners.delete(listener);
-  },
-  get: () => languageSetting,
-  set: (value) => {
-    languageSetting = value;
-    languageListeners.forEach((listener) => listener());
-  },
-};
-export const useLanguage = () => useSyncExternalStore(languageStore.subscribe, languageStore.get);
+export const useLanguage = () => useStore(languageStore);

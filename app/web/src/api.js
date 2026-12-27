@@ -1,30 +1,29 @@
 import { t } from './i18n.js';
-async function request(path, { method = 'GET', json, body, headers } = {}) {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: json ? { 'content-type': 'application/json', ...headers } : headers,
-    body: json ? JSON.stringify(json) : body,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && !path.startsWith('/me')) {
-    window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
-    return new Promise(() => {});
-  }
-  if (!res.ok) throw new Error(data.error || t('common.error', { status: res.status }));
-  return data;
-}
 
-// The answer arrives as one JSON object per line: pieces of text, then the saved conversation or an error
-async function askChat(id, question, onText) {
-  const res = await fetch(`/api/articles/${id}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) });
+async function checked(res) {
   if (res.status === 401) {
     window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
     return new Promise(() => {});
   }
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || t('common.error', { status: res.status }));
-  }
+  if (res.ok) return res;
+  const data = await res.json().catch(() => ({}));
+  throw new Error(data.error || t('common.error', { status: res.status }));
+}
+
+async function request(path, { method = 'GET', json, body, headers } = {}) {
+  const res = await checked(
+    await fetch(`/api${path}`, {
+      method,
+      headers: json ? { 'content-type': 'application/json', ...headers } : headers,
+      body: json ? JSON.stringify(json) : body,
+    }),
+  );
+  return res.json().catch(() => ({}));
+}
+
+// The answer arrives as one JSON object per line: pieces of text, then the saved conversation or an error
+async function askChat(id, question, onText) {
+  const res = await checked(await fetch(`/api/articles/${id}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) }));
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
   let messages = null;

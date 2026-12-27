@@ -1,25 +1,14 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
+import { createStore, useStore } from './store.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { TranslateIcon } from './icons.jsx';
+import { IconButton, Working } from './ui.jsx';
 
 // Merely opening an article does not translate it (a translation is made only when requested with the icon). Not saved in the browser
 localStorage.removeItem('showTranslation'); // Remove the value previously saved in the browser
-const shownListeners = new Set();
-let shownTarget = null;
-export const shownStore = {
-  subscribe: (listener) => {
-    shownListeners.add(listener);
-    return () => shownListeners.delete(listener);
-  },
-  get: () => shownTarget,
-  set: (target) => {
-    if (shownTarget === target) return;
-    shownTarget = target;
-    shownListeners.forEach((listener) => listener());
-  },
-};
-export const useOriginalOnly = (target) => useSyncExternalStore(shownStore.subscribe, shownStore.get) !== target || !target;
+export const shownStore = createStore(null);
+export const useOriginalOnly = (target) => useStore(shownStore) !== target || !target;
 export const useResetShown = (target) => useEffect(() => () => shownStore.set(null), [target]);
 
 const SPLIT_DEFAULT = 0.5;
@@ -27,25 +16,13 @@ const SPLIT_MIN = 0.2;
 const SPLIT_MAX = 0.8;
 const SPLIT_STEP = 0.05;
 const clampSplit = (value) => (Number.isFinite(value) ? Math.min(Math.max(value, SPLIT_MIN), SPLIT_MAX) : SPLIT_DEFAULT);
-const splitListeners = new Set();
-let splitRatio = clampSplit(Number.parseFloat(localStorage.getItem('splitRatio') ?? ''));
-const splitStore = {
-  subscribe: (listener) => {
-    splitListeners.add(listener);
-    return () => splitListeners.delete(listener);
-  },
-  get: () => splitRatio,
-  // This is called many times while dragging, so save only when the operation ends (save)
-  set: (value) => {
-    splitRatio = clampSplit(value);
-    splitListeners.forEach((listener) => listener());
-  },
-  save: () => localStorage.setItem('splitRatio', String(splitRatio)),
-};
-export const useSplitRatio = () => useSyncExternalStore(splitStore.subscribe, splitStore.get);
+const splitStore = createStore(clampSplit(Number.parseFloat(localStorage.getItem('splitRatio') ?? '')));
+// The ratio changes many times while dragging, so it is saved only when the operation ends
+const saveSplit = () => localStorage.setItem('splitRatio', String(splitStore.get()));
+export const useSplitRatio = () => useStore(splitStore);
 export const splitStyles = (ratio) => [{ flexGrow: ratio * 100 }, { flexGrow: (1 - ratio) * 100 }];
 
-export function PaneDivider() {
+function PaneDivider() {
   const ratio = useSplitRatio();
   const ref = useRef(null);
   const move = (e) => {
@@ -54,11 +31,11 @@ export function PaneDivider() {
     const top = el.previousElementSibling.getBoundingClientRect().top;
     const bottom = el.nextElementSibling.getBoundingClientRect().bottom;
     const room = bottom - top - el.offsetHeight;
-    if (room > 0) splitStore.set((e.clientY - el.offsetHeight / 2 - top) / room);
+    if (room > 0) splitStore.set(clampSplit((e.clientY - el.offsetHeight / 2 - top) / room));
   };
   const set = (value) => {
-    splitStore.set(value);
-    splitStore.save();
+    splitStore.set(clampSplit(value));
+    saveSplit();
   };
   return (
     <div
@@ -79,8 +56,8 @@ export function PaneDivider() {
         ref.current.setPointerCapture(e.pointerId);
       }}
       onPointerMove={move}
-      onPointerUp={() => splitStore.save()}
-      onPointerCancel={() => splitStore.save()}
+      onPointerUp={saveSplit}
+      onPointerCancel={saveSplit}
       onDoubleClick={() => set(SPLIT_DEFAULT)}
       onKeyDown={(e) => {
         if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -96,20 +73,14 @@ export function OriginalOnlyToggle({ value, target }) {
   const label = value ? t('translation.show_translation', { language: language.name }) : t('translation.show_original_only');
   if (!language.canTranslate) return null;
   return (
-    <button
-      className="open-reader"
-      title={label}
-      aria-label={label}
-      aria-pressed={value}
-      onClick={() => shownStore.set(value ? target : null)}
-    >
+    <IconButton label={label} pressed={value} onClick={() => shownStore.set(value ? target : null)}>
       <TranslateIcon />
-    </button>
+    </IconButton>
   );
 }
 
 // Shown before the translation and again where it stops
-export function CutNotice({ show, children }) {
+function CutNotice({ show, children }) {
   const notice = show && <p className="hint">{t('translation.cut_notice')}</p>;
   return (
     <>
@@ -120,7 +91,7 @@ export function CutNotice({ show, children }) {
   );
 }
 
-export function TranslationPaneClose() {
+function TranslationPaneClose() {
   const language = useLanguage();
   const label = t('translation.close_pane', { language: language.name });
   return (
@@ -194,4 +165,27 @@ export function useSyncedScroll(refA, refB, key) {
       cleanups.forEach((fn) => fn());
     };
   }, [refA, refB, key]);
+}
+
+export function TranslationPane({ paneRef, size, title, html, cut, error, loading }) {
+  const language = useLanguage();
+  return (
+    <>
+      <PaneDivider />
+      <div className="pane translation" lang={language.code} ref={paneRef} style={size}>
+        <TranslationPaneClose />
+        <article>
+          <p className="pane-label">{t('translation.pane_label', { language: language.name })}</p>
+          {title && <h1>{title}</h1>}
+          {html && (
+            <CutNotice show={Boolean(cut)}>
+              <div className="content" dangerouslySetInnerHTML={{ __html: html }} />
+            </CutNotice>
+          )}
+          {error && <p className="dialog-error">{error}</p>}
+          {loading && !error && <Working>{t('translation.loading')}</Working>}
+        </article>
+      </div>
+    </>
+  );
 }

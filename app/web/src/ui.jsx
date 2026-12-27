@@ -1,7 +1,13 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { t } from './i18n.js';
+import { Spinner } from './icons.jsx';
 
-// Close only when pressed outside the frame and released outside the frame (so dragging a text selection in an input out past the edge does not close it)
-export function useBackdropClose(ref) {
+// The props of a <dialog> that opens when it is mounted. It closes only when pressed outside the frame and released outside the frame (so dragging a text selection in an input out past the edge does not close it)
+export function useModal() {
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current.showModal();
+  }, []);
   const pressedOutside = useRef(false);
   const isOutside = (e) => {
     if (e.target !== ref.current) return false;
@@ -9,6 +15,7 @@ export function useBackdropClose(ref) {
     return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
   };
   return {
+    ref,
     onMouseDown: (e) => {
       pressedOutside.current = isOutside(e);
     },
@@ -89,3 +96,79 @@ export function Favicon({ feed }) {
 export function Count({ value }) {
   return value ? <span className="count">{value}</span> : null;
 }
+
+export function PageHeader({ title, onMenu, children }) {
+  return (
+    <header className="list-head">
+      <button className="menu" aria-label={t('nav.open_menu')} onClick={onMenu}>
+        ☰
+      </button>
+      <h1>{title}</h1>
+      {children}
+    </header>
+  );
+}
+
+export function Tabs({ tabs, tab, onTab }) {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map(([id, label]) => (
+        <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => onTab(id)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function IconButton({ label, className = '', pressed, onClick, children }) {
+  return (
+    <button className={`open-reader ${className}`} title={label} aria-label={label} aria-pressed={pressed} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+// The input is emptied after each choice, so that the same file can be chosen again
+export function FileButton({ className, disabled, accept, inputLabel, onFile, children }) {
+  const input = useRef(null);
+  const choose = (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file) onFile(file);
+  };
+  return (
+    <>
+      <button type="button" className={className} disabled={disabled} onClick={() => input.current.click()}>
+        {children}
+      </button>
+      <input ref={input} type="file" accept={accept} aria-label={inputLabel} hidden onChange={choose} />
+    </>
+  );
+}
+
+export function OpmlButton({ className, disabled, onFile }) {
+  return (
+    <FileButton className={className} disabled={disabled} accept=".opml,.xml,text/xml" onFile={onFile}>
+      {t('feeds.add.import_opml')}
+    </FileButton>
+  );
+}
+
+export function Field({ label, onChange, ...input }) {
+  return (
+    <label>
+      <span>{label}</span>
+      <input required onChange={(e) => onChange(e.target.value)} {...input} />
+    </label>
+  );
+}
+
+export const Loading = () => <p className="empty">{t('common.loading')}</p>;
+
+export const Working = ({ children }) => (
+  <p className="hint">
+    <Spinner />
+    {children}
+  </p>
+);

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { UNCATEGORIZED } from './format.js';
-import { useBackdropClose } from './ui.jsx';
+import { OpmlButton, useModal } from './ui.jsx';
 
 function CategorySelect({ categories, value, onChange }) {
   return (
@@ -23,17 +23,12 @@ function CategorySelect({ categories, value, onChange }) {
 
 export function EditDialog({ target, categories, onClose, onSaved }) {
   const isFeed = target.type === 'feed';
-  const ref = useRef(null);
+  const modal = useModal();
   const [title, setTitle] = useState(isFeed ? target.feed.title : '');
   const [categoryId, setCategoryId] = useState(isFeed ? target.feed.category_id : null);
   const [name, setName] = useState(target.category?.name || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
-  const backdropClose = useBackdropClose(ref);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -53,7 +48,7 @@ export function EditDialog({ target, categories, onClose, onSaved }) {
   const heading = isFeed ? t('feeds.edit.title') : target.type === 'new-category' ? t('feeds.category.add') : t('feeds.category.rename_title');
 
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} {...backdropClose}>
+    <dialog className="dialog" onClose={onClose} {...modal}>
       <form onSubmit={submit}>
         <h2>{heading}</h2>
         {isFeed ? (
@@ -88,17 +83,11 @@ export function EditDialog({ target, categories, onClose, onSaved }) {
 }
 
 export function AddFeedDialog({ categories, defaultCategoryId, defaultUrl, onClose, onAdded, onImported }) {
-  const ref = useRef(null);
-  const fileRef = useRef(null);
+  const modal = useModal();
   const [url, setUrl] = useState(defaultUrl);
   const [categoryId, setCategoryId] = useState(defaultCategoryId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
-  const backdropClose = useBackdropClose(ref);
 
   const run = async (task) => {
     setBusy(true);
@@ -120,14 +109,10 @@ export function AddFeedDialog({ categories, defaultCategoryId, defaultUrl, onClo
     });
   };
 
-  const importFile = (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (file) run(async () => onImported(await api.importOpml(await file.text())));
-  };
+  const importFile = (file) => run(async () => onImported(await api.importOpml(await file.text())));
 
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} {...backdropClose}>
+    <dialog className="dialog" onClose={onClose} {...modal}>
       <form onSubmit={submit}>
         <h2>{t('feeds.add.title')}</h2>
         <label>
@@ -147,10 +132,7 @@ export function AddFeedDialog({ categories, defaultCategoryId, defaultUrl, onClo
         </label>
         {error && <p className="dialog-error">{error}</p>}
         <div className="dialog-actions">
-          <button type="button" className="link import" disabled={busy} onClick={() => fileRef.current.click()}>
-            {t('feeds.add.import_opml')}
-          </button>
-          <input ref={fileRef} type="file" accept=".opml,.xml,text/xml" hidden onChange={importFile} />
+          <OpmlButton className="link import" disabled={busy} onFile={importFile} />
           <button type="button" className="link" onClick={onClose}>
             {t('common.cancel')}
           </button>

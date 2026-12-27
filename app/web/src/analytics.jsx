@@ -3,34 +3,22 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 import { NONE } from './language.js';
 import { count, dateTime, monthLabel, timeAgo, UNCATEGORIZED, usd } from './format.js';
+import { Loading, PageHeader, Tabs } from './ui.jsx';
 
 export function AnalyticsView({ tab, onTab, onMenu, onError }) {
   return (
     <section className="page analytics">
-      <header className="list-head">
-        <button className="menu" aria-label={t('nav.open_menu')} onClick={onMenu}>
-          ☰
-        </button>
-        <h1>{t('analytics.title')}</h1>
-      </header>
+      <PageHeader title={t('analytics.title')} onMenu={onMenu} />
 
-      <div className="tabs" role="tablist">
-        {[
+      <Tabs
+        tabs={[
           ['feeds', t('analytics.feeds.title')],
           ['translate', t('analytics.translation.title')],
           ['summary', t('analytics.summary.title')],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={`tab ${tab === id ? 'active' : ''}`}
-            onClick={() => onTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+        ]}
+        tab={tab}
+        onTab={onTab}
+      />
 
       <div className="page-body" role="tabpanel">
         {tab === 'feeds' ? (
@@ -45,14 +33,37 @@ export function AnalyticsView({ tab, onTab, onMenu, onError }) {
   );
 }
 
-function FeedStatus({ onError }) {
+function useLoaded(load, onError) {
   const [data, setData] = useState(null);
-
   useEffect(() => {
-    api.feedStatus().then(setData).catch(onError);
-  }, [onError]);
+    load().then(setData).catch(onError);
+  }, [load, onError]);
+  return data;
+}
 
-  if (!data) return <p className="empty">{t('common.loading')}</p>;
+function Stat({ label, value, error = false }) {
+  return (
+    <div className="stat">
+      <span>{label}</span>
+      <strong className={error ? 'stat-error' : ''}>{value}</strong>
+    </div>
+  );
+}
+
+function CallLabel({ call }) {
+  return (
+    <>
+      {call.label}
+      {call.error && <span className="failed">{t('analytics.failed')}</span>}
+      {call.error && <small className="failed-reason">{call.error}</small>}
+    </>
+  );
+}
+
+function FeedStatus({ onError }) {
+  const data = useLoaded(api.feedStatus, onError);
+
+  if (!data) return <Loading />;
   const feeds = data.feeds;
   const failed = feeds.filter((f) => f.last_error);
   const lastFetched = Math.max(0, ...feeds.map((f) => f.last_fetched_at || 0));
@@ -60,18 +71,9 @@ function FeedStatus({ onError }) {
   return (
     <>
       <div className="stats">
-        <div className="stat">
-          <span>{t('analytics.feeds.title')}</span>
-          <strong>{t('common.count', { n: count(feeds.length) })}</strong>
-        </div>
-        <div className="stat">
-          <span>{t('analytics.feeds.failures')}</span>
-          <strong className={failed.length ? 'stat-error' : ''}>{t('common.count', { n: count(failed.length) })}</strong>
-        </div>
-        <div className="stat">
-          <span>{t('analytics.feeds.last_fetch')}</span>
-          <strong>{lastFetched ? timeAgo(lastFetched) : t('analytics.feeds.not_fetched')}</strong>
-        </div>
+        <Stat label={t('analytics.feeds.title')} value={t('common.count', { n: count(feeds.length) })} />
+        <Stat label={t('analytics.feeds.failures')} error={failed.length > 0} value={t('common.count', { n: count(failed.length) })} />
+        <Stat label={t('analytics.feeds.last_fetch')} value={lastFetched ? timeAgo(lastFetched) : t('analytics.feeds.not_fetched')} />
       </div>
       <p className="hint">
         {t('analytics.feeds.hint', { n: data.interval_minutes, now: data.refreshing ? t('analytics.feeds.fetching_now') : '' })}
@@ -123,15 +125,36 @@ function FeedStatus({ onError }) {
 
 const SOURCE_LABELS = { article: t('analytics.translation.source_article'), x: t('analytics.translation.source_x'), test: t('analytics.translation.source_test') };
 
+function TranslateBreakdown({ title, rows }) {
+  return (
+    <table className="usage">
+      <thead>
+        <tr>
+          <th>{title}</th>
+          <th className="num">{t('analytics.translation.count_column')}</th>
+          <th className="num">{t('analytics.translation.characters')}</th>
+          <th className="num">{t('analytics.est_cost')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.source ?? row.engine}>
+            <td>{row.name}</td>
+            <td className="num">{t('common.times', { n: count(row.translations) })}</td>
+            <td className="num">{t('analytics.translation.chars', { n: count(row.chars) })}</td>
+            <td className="num">{usd(row.cost)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function TranslateUsage({ onError }) {
-  const [data, setData] = useState(null);
+  const data = useLoaded(api.translateUsage, onError);
   const [selected, setSelected] = useState(null);
 
-  useEffect(() => {
-    api.translateUsage().then(setData).catch(onError);
-  }, [onError]);
-
-  if (!data) return <p className="empty">{t('common.loading')}</p>;
+  if (!data) return <Loading />;
   const months = data.months;
   const current = months.find((m) => m.month === selected) || months[0];
   const max = Math.max(1, ...months.map((m) => m.chars));
@@ -140,18 +163,9 @@ function TranslateUsage({ onError }) {
     <>
       {current && (
         <div className="stats">
-          <div className="stat">
-            <span>{t('analytics.translation.month_total', { month: monthLabel(current.month) })}</span>
-            <strong>{t('analytics.translation.chars', { n: count(current.chars) })}</strong>
-          </div>
-          <div className="stat">
-            <span>{t('analytics.est_cost')}</span>
-            <strong>{usd(current.cost)}</strong>
-          </div>
-          <div className="stat">
-            <span>{t('analytics.translation.count')}</span>
-            <strong>{t('common.times', { n: count(current.translations) })}</strong>
-          </div>
+          <Stat label={t('analytics.translation.month_total', { month: monthLabel(current.month) })} value={t('analytics.translation.chars', { n: count(current.chars) })} />
+          <Stat label={t('analytics.est_cost')} value={usd(current.cost)} />
+          <Stat label={t('analytics.translation.count')} value={t('common.times', { n: count(current.translations) })} />
         </div>
       )}
       <p className="hint">
@@ -208,48 +222,10 @@ function TranslateUsage({ onError }) {
       {current && (
         <>
           <h2>{t('analytics.translation.by_type', { month: monthLabel(current.month) })}</h2>
-          <table className="usage">
-            <thead>
-              <tr>
-                <th>{t('analytics.translation.type')}</th>
-                <th className="num">{t('analytics.translation.count_column')}</th>
-                <th className="num">{t('analytics.translation.characters')}</th>
-                <th className="num">{t('analytics.est_cost')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {current.sources.map((s) => (
-                <tr key={s.source}>
-                  <td>{SOURCE_LABELS[s.source] || s.source}</td>
-                  <td className="num">{t('common.times', { n: count(s.translations) })}</td>
-                  <td className="num">{t('analytics.translation.chars', { n: count(s.chars) })}</td>
-                  <td className="num">{usd(s.cost)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TranslateBreakdown title={t('analytics.translation.type')} rows={current.sources.map((s) => ({ ...s, name: SOURCE_LABELS[s.source] || s.source }))} />
 
           <h2>{t('analytics.translation.by_engine', { month: monthLabel(current.month) })}</h2>
-          <table className="usage">
-            <thead>
-              <tr>
-                <th>{t('settings.engine.title')}</th>
-                <th className="num">{t('analytics.translation.count_column')}</th>
-                <th className="num">{t('analytics.translation.characters')}</th>
-                <th className="num">{t('analytics.est_cost')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {current.engines.map((e) => (
-                <tr key={e.engine}>
-                  <td>{e.name}</td>
-                  <td className="num">{t('common.times', { n: count(e.translations) })}</td>
-                  <td className="num">{t('analytics.translation.chars', { n: count(e.chars) })}</td>
-                  <td className="num">{usd(e.cost)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TranslateBreakdown title={t('settings.engine.title')} rows={current.engines} />
         </>
       )}
 
@@ -275,9 +251,7 @@ function TranslateUsage({ onError }) {
                   <small className="usage-sub">{c.engine_name}</small>
                 </td>
                 <td>
-                  {c.label}
-                  {c.error && <span className="failed">{t('analytics.failed')}</span>}
-                  {c.error && <small className="failed-reason">{c.error}</small>}
+                  <CallLabel call={c} />
                 </td>
                 <td className="num">{t('analytics.translation.chars', { n: count(c.chars) })}</td>
                 <td className="num">{usd(c.cost)}</td>
@@ -298,27 +272,17 @@ const callKinds = {
 };
 
 function SummaryUsage({ onError }) {
-  const [data, setData] = useState(null);
+  const data = useLoaded(api.summaryUsage, onError);
 
-  useEffect(() => {
-    api.summaryUsage().then(setData).catch(onError);
-  }, [onError]);
-
-  if (!data) return <p className="empty">{t('common.loading')}</p>;
+  if (!data) return <Loading />;
   const current = data.months[0];
 
   return (
     <>
       {current && (
         <div className="stats">
-          <div className="stat">
-            <span>{t('analytics.summary.month_total', { month: monthLabel(current.month) })}</span>
-            <strong>{t('common.times', { n: count(current.summaries) })}</strong>
-          </div>
-          <div className="stat">
-            <span>{t('analytics.est_cost')}</span>
-            <strong>{usd(current.cost)}</strong>
-          </div>
+          <Stat label={t('analytics.summary.month_total', { month: monthLabel(current.month) })} value={t('common.times', { n: count(current.summaries) })} />
+          <Stat label={t('analytics.est_cost')} value={usd(current.cost)} />
         </div>
       )}
 
@@ -378,9 +342,7 @@ function SummaryUsage({ onError }) {
                 <td className="nowrap">{dateTime(c.at)}</td>
                 <td className="nowrap">{(callKinds[c.kind] ?? callKinds.summary)()}</td>
                 <td className="wrap">
-                  {c.label}
-                  {c.error && <span className="failed">{t('analytics.failed')}</span>}
-                  {c.error && <small className="failed-reason">{c.error}</small>}
+                  <CallLabel call={c} />
                 </td>
                 <td className="num">{count(c.input_tokens)}</td>
                 <td className="num">{count(c.output_tokens)}</td>

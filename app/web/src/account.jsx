@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { dateTime } from './format.js';
-import { AccountPhoto, useAccountForm } from './ui.jsx';
+import { AccountPhoto, Field, FileButton, useAccountForm } from './ui.jsx';
 
 const ICON_SIZE_PX = 256;
 
@@ -25,14 +25,9 @@ async function squareIcon(file) {
 }
 
 function IconForm({ me, onIcon }) {
-  const fileRef = useRef(null);
   const { busy, run, result } = useAccountForm();
 
-  const choose = (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (file) run(async () => onIcon((await api.uploadIcon(await squareIcon(file))).icon), t('account.icon.saved'));
-  };
+  const choose = (file) => run(async () => onIcon((await api.uploadIcon(await squareIcon(file))).icon), t('account.icon.saved'));
 
   return (
     <>
@@ -41,15 +36,14 @@ function IconForm({ me, onIcon }) {
       </div>
       <div className="icon-form">
         <AccountPhoto me={me} large />
-        <button type="button" className="primary" disabled={busy} onClick={() => fileRef.current.click()}>
+        <FileButton className="primary" disabled={busy} accept="image/png,image/jpeg,image/webp" inputLabel={t('account.icon.file')} onFile={choose}>
           {t('account.icon.choose')}
-        </button>
+        </FileButton>
         {me.icon && (
           <button type="button" className="link danger" disabled={busy} onClick={() => run(async () => onIcon((await api.removeIcon()).icon), t('account.icon.removed'))}>
             {t('account.icon.remove')}
           </button>
         )}
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" aria-label={t('account.icon.file')} hidden onChange={choose} />
       </div>
       {result}
       <p className="hint settings-note">{t('account.icon.hint')}</p>
@@ -58,11 +52,10 @@ function IconForm({ me, onIcon }) {
 }
 
 export function AccountSettings({ me, onIcon }) {
-  const login = me.login;
   return (
     <>
       <IconForm me={me} onIcon={onIcon} />
-      <LoginForm login={login} />
+      <LoginForm login={me.login} />
       <PasswordForm />
       <PasskeySettings />
     </>
@@ -165,14 +158,8 @@ function PasskeySettings() {
       )}
       {supported && !full && (
         <form className="account-form" onSubmit={submit}>
-          <label>
-            <span>{t('account.passkeys.name')}</span>
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} placeholder={t('account.passkeys.name_placeholder')} required />
-          </label>
-          <label>
-            <span>{t('account.current_password')}</span>
-            <input type="password" aria-label={t('account.passkeys.current_password')} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
-          </label>
+          <Field label={t('account.passkeys.name')} type="text" value={name} onChange={setName} maxLength={50} placeholder={t('account.passkeys.name_placeholder')} />
+          <Field label={t('account.current_password')} type="password" aria-label={t('account.passkeys.current_password')} value={current} onChange={setCurrent} autoComplete="current-password" />
           <button type="submit" className="primary" disabled={busy}>
             {t('account.passkeys.add')}
           </button>
@@ -206,14 +193,8 @@ function LoginForm({ login }) {
         <h2>{t('account.id.title')}</h2>
       </div>
       <form className="account-form" onSubmit={submit}>
-        <label>
-          <span>{t('account.id.new')}</span>
-          <input type="text" value={next} onChange={(e) => setNext(e.target.value)} maxLength={64} autoComplete="username" required />
-        </label>
-        <label>
-          <span>{t('account.current_password')}</span>
-          <input type="password" aria-label={t('account.id.current_password')} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
-        </label>
+        <Field label={t('account.id.new')} type="text" value={next} onChange={setNext} maxLength={64} autoComplete="username" />
+        <Field label={t('account.current_password')} type="password" aria-label={t('account.id.current_password')} value={current} onChange={setCurrent} autoComplete="current-password" />
         <button type="submit" className="primary" disabled={busy || next.trim() === login}>
           {t('account.change')}
         </button>
@@ -247,18 +228,9 @@ function PasswordForm() {
         <h2>{t('account.password.title')}</h2>
       </div>
       <form className="account-form" onSubmit={submit}>
-        <label>
-          <span>{t('account.current_password')}</span>
-          <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
-        </label>
-        <label>
-          <span>{t('account.password.new')}</span>
-          <input type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={10} required />
-        </label>
-        <label>
-          <span>{t('account.password.confirm')}</span>
-          <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
-        </label>
+        <Field label={t('account.current_password')} type="password" value={current} onChange={setCurrent} autoComplete="current-password" />
+        <Field label={t('account.password.new')} type="password" value={next} onChange={setNext} autoComplete="new-password" minLength={10} />
+        <Field label={t('account.password.confirm')} type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
         <button type="submit" className="primary" disabled={busy}>
           {t('account.change')}
         </button>

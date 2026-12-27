@@ -1,67 +1,49 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createStore, useStore } from './store.js';
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { BrandMark, ChatIcon, Spinner } from './icons.jsx';
-import { AccountPhoto } from './ui.jsx';
+import { AccountPhoto, IconButton } from './ui.jsx';
 
 const CHAT_MAX_QUESTION_CHARS = 2000;
-const chatListeners = new Set();
-let chatOpen = false;
 let focusChat = false;
-const chatStore = {
-  subscribe(listener) {
-    chatListeners.add(listener);
-    return () => chatListeners.delete(listener);
-  },
-  get: () => chatOpen,
-  set(value) {
-    chatOpen = value;
-    focusChat = value;
-    chatListeners.forEach((listener) => listener());
-  },
+const openStore = createStore(false);
+const setChatOpen = (open) => {
+  focusChat = open;
+  openStore.set(open);
 };
-const useChatOpen = () => useSyncExternalStore(chatStore.subscribe, chatStore.get);
 
 const CHAT_FOLLOW_PX = 40;
 const CHAT_MOVE_STEP_PX = 24;
 const CHAT_FIXED_QUERY = '(max-width: 720px)';
-const chatOffsetListeners = new Set();
-let chatOffset = { x: 0, y: 0 };
-const chatOffsetStore = {
-  subscribe(listener) {
-    chatOffsetListeners.add(listener);
-    return () => chatOffsetListeners.delete(listener);
-  },
-  get: () => chatOffset,
-  set(value) {
-    if (value.x === chatOffset.x && value.y === chatOffset.y) return;
-    chatOffset = value;
-    chatOffsetListeners.forEach((listener) => listener());
-  },
+const offsetStore = createStore({ x: 0, y: 0 });
+const setOffset = (x, y) => {
+  const offset = offsetStore.get();
+  if (x !== offset.x || y !== offset.y) offsetStore.set({ x, y });
 };
 
 // The panel is moved by an offset from its place at the bottom right, kept inside the screen (inside the dialog when it is in one)
 function useChatMove(panel) {
-  const offset = useSyncExternalStore(chatOffsetStore.subscribe, chatOffsetStore.get);
+  const offset = useStore(offsetStore);
   const drag = useRef(null);
   const fixed = () => window.matchMedia(CHAT_FIXED_QUERY).matches;
   const baseRect = () => {
     const rect = panel.current.getBoundingClientRect();
-    const { x, y } = chatOffsetStore.get();
+    const { x, y } = offsetStore.get();
     return { left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y };
   };
   const moveTo = (base, x, y) => {
     const bounds = panel.current.closest('dialog')?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
-    chatOffsetStore.set({
-      x: Math.round(Math.max(Math.min(x, bounds.right - base.right), bounds.left - base.left)),
-      y: Math.round(Math.max(Math.min(y, bounds.bottom - base.bottom), bounds.top - base.top)),
-    });
+    setOffset(
+      Math.round(Math.max(Math.min(x, bounds.right - base.right), bounds.left - base.left)),
+      Math.round(Math.max(Math.min(y, bounds.bottom - base.bottom), bounds.top - base.top)),
+    );
   };
 
   useLayoutEffect(() => {
     const fit = () => {
-      const { x, y } = chatOffsetStore.get();
+      const { x, y } = offsetStore.get();
       if (!fixed() && panel.current.offsetWidth) moveTo(baseRect(), x, y);
     };
     // The dialog is shown only after this effect, and the panel has no size until then
@@ -84,7 +66,7 @@ function useChatMove(panel) {
       'aria-label': t('chat.move'),
       onPointerDown: (e) => {
         if (e.button !== 0 || !onHandle(e)) return;
-        drag.current = { base: baseRect(), from: chatOffsetStore.get(), x: e.clientX, y: e.clientY };
+        drag.current = { base: baseRect(), from: offsetStore.get(), x: e.clientX, y: e.clientY };
         e.currentTarget.setPointerCapture(e.pointerId);
       },
       onPointerMove: (e) => {
@@ -98,13 +80,13 @@ function useChatMove(panel) {
         drag.current = null;
       },
       onDoubleClick: (e) => {
-        if (onHandle(e)) chatOffsetStore.set({ x: 0, y: 0 });
+        if (onHandle(e)) setOffset(0, 0);
       },
       onKeyDown: (e) => {
         const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
         if (!step || e.target !== e.currentTarget || fixed()) return;
         e.preventDefault();
-        const { x, y } = chatOffsetStore.get();
+        const { x, y } = offsetStore.get();
         moveTo(baseRect(), x + step[0] * CHAT_MOVE_STEP_PX, y + step[1] * CHAT_MOVE_STEP_PX);
       },
     },
@@ -113,19 +95,19 @@ function useChatMove(panel) {
 
 export function ChatButton() {
   const language = useLanguage();
-  const open = useChatOpen();
+  const open = useStore(openStore);
   if (!language.canSummarize) return null;
   const label = open ? t('chat.close') : t('chat.open');
   return (
-    <button className={`open-reader ${open ? 'active' : ''}`} title={label} aria-label={label} aria-pressed={open} onClick={() => chatStore.set(!open)}>
+    <IconButton label={label} className={open ? 'active' : ''} pressed={open} onClick={() => setChatOpen(!open)}>
       <ChatIcon />
-    </button>
+    </IconButton>
   );
 }
 
 export function ChatPanel({ article, me }) {
   const language = useLanguage();
-  const open = useChatOpen();
+  const open = useStore(openStore);
   if (!open || !language.canSummarize) return null;
   return <ChatBox key={article.id} article={article} me={me} />;
 }
@@ -142,38 +124,30 @@ function ChatMessage({ role, me, status = false, children }) {
 
 // Kept outside the panel, because it is mounted anew in the preview, in the dialog and for each article while an answer is being written
 const EMPTY_CHAT = { messages: null, pending: null, error: null, draft: '', answers: 0 };
-const chats = new Map();
-const chatsListeners = new Set();
-const chatsStore = {
-  subscribe(listener) {
-    chatsListeners.add(listener);
-    return () => chatsListeners.delete(listener);
-  },
-  get: (id) => chats.get(id) ?? EMPTY_CHAT,
-  update(id, change) {
-    const current = chatsStore.get(id);
-    chats.set(id, { ...current, ...(typeof change === 'function' ? change(current) : change) });
-    chatsListeners.forEach((listener) => listener());
-  },
+const chatsStore = createStore(new Map());
+const chatOf = (id) => chatsStore.get().get(id) ?? EMPTY_CHAT;
+const updateChat = (id, change) => {
+  const current = chatOf(id);
+  chatsStore.set(new Map(chatsStore.get()).set(id, { ...current, ...(typeof change === 'function' ? change(current) : change) }));
 };
 
 async function sendChat(id) {
-  const { draft, pending, messages } = chatsStore.get(id);
+  const { draft, pending, messages } = chatOf(id);
   const question = draft.trim();
   if (!question || pending || !messages) return;
-  chatsStore.update(id, { error: null, draft: '', pending: { question, text: '' } });
+  updateChat(id, { error: null, draft: '', pending: { question, text: '' } });
   try {
     const saved = await api.askChat(id, question, (delta) =>
-      chatsStore.update(id, (chat) => ({ pending: { ...chat.pending, text: chat.pending.text + delta } })),
+      updateChat(id, (chat) => ({ pending: { ...chat.pending, text: chat.pending.text + delta } })),
     );
-    chatsStore.update(id, (chat) => ({ messages: saved, pending: null, answers: chat.answers + 1 }));
+    updateChat(id, (chat) => ({ messages: saved, pending: null, answers: chat.answers + 1 }));
   } catch (err) {
-    chatsStore.update(id, (chat) => ({ error: err.message, pending: null, draft: chat.draft || question }));
+    updateChat(id, (chat) => ({ error: err.message, pending: null, draft: chat.draft || question }));
   }
 }
 
 function ChatBox({ article, me }) {
-  const { messages, pending, error, draft } = useSyncExternalStore(chatsStore.subscribe, () => chatsStore.get(article.id));
+  const { messages, pending, error, draft } = useStore(chatsStore, () => chatOf(article.id));
   const [loadError, setLoadError] = useState(null);
   const log = useRef(null);
   const input = useRef(null);
@@ -182,16 +156,16 @@ function ChatBox({ article, me }) {
 
   useEffect(() => {
     let cancelled = false;
-    const { answers } = chatsStore.get(article.id);
+    const { answers } = chatOf(article.id);
     api
       .chat(article.id)
       .then((data) => {
         // An answer that arrived meanwhile is newer than this response
-        if (chatsStore.get(article.id).answers === answers) chatsStore.update(article.id, { messages: data.messages });
+        if (chatOf(article.id).answers === answers) updateChat(article.id, { messages: data.messages });
       })
       .catch((err) => {
         if (cancelled) return;
-        chatsStore.update(article.id, (chat) => ({ messages: chat.messages ?? [] }));
+        updateChat(article.id, (chat) => ({ messages: chat.messages ?? [] }));
         setLoadError(err.message);
       });
     return () => {
@@ -226,7 +200,7 @@ function ChatBox({ article, me }) {
     <aside className="chat" ref={panel} style={move.style} aria-label={t('chat.title')}>
       <header className="chat-head" {...move.handle}>
         <strong>{t('chat.title')}</strong>
-        <button className="reader-close" aria-label={t('chat.close')} onClick={() => chatStore.set(false)}>
+        <button className="reader-close" aria-label={t('chat.close')} onClick={() => setChatOpen(false)}>
           ×
         </button>
       </header>
@@ -258,7 +232,7 @@ function ChatBox({ article, me }) {
           aria-label={t('chat.question')}
           placeholder={t('chat.placeholder')}
           value={draft}
-          onChange={(e) => chatsStore.update(article.id, { draft: e.target.value })}
+          onChange={(e) => updateChat(article.id, { draft: e.target.value })}
           onKeyDown={(e) => {
             // Enter also confirms a conversion in an input method, and that must not send. Safari marks it with keyCode 229 only
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;

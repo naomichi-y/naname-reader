@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
-import { CheckIcon, CopyIcon, Spinner, SummaryIcon } from './icons.jsx';
+import { BookmarkIcon, CheckIcon, CopyIcon, ExternalIcon, SummaryIcon } from './icons.jsx';
+import { IconButton, Working } from './ui.jsx';
 
 export function useSummary(initial, load) {
   const [state, setState] = useState({ open: false, loading: false, error: null, text: initial || null });
@@ -24,9 +25,9 @@ export function SummaryButton({ open, onClick }) {
   const label = open ? t('summary.close') : t('summary.summarize_in', { language: language.name });
   if (!language.canSummarize) return null;
   return (
-    <button className={`open-reader ${open ? 'active' : ''}`} title={label} aria-label={label} aria-pressed={open} onClick={onClick}>
+    <IconButton label={label} className={open ? 'active' : ''} pressed={open} onClick={onClick}>
       <SummaryIcon />
-    </button>
+    </IconButton>
   );
 }
 
@@ -37,7 +38,7 @@ export function SummarySection({ state }) {
     <section className="summary" lang={language.code} aria-live="polite">
       <p className="summary-label">{t('summary.label')}</p>
       {state.text && <p className="summary-text">{state.text}</p>}
-      {state.loading && <p className="hint"><Spinner />{t('summary.loading')}</p>}
+      {state.loading && <Working>{t('summary.loading')}</Working>}
       {state.error && <p className="dialog-error">{state.error}</p>}
     </section>
   );
@@ -59,8 +60,25 @@ export function CopyUrlButton({ url }) {
       () => setState('failed'),
     );
   return (
-    <button className={`open-reader ${state === 'copied' ? 'active' : ''}`} title={label} aria-label={label} onClick={copy}>
+    <IconButton label={label} className={state === 'copied' ? 'active' : ''} onClick={copy}>
       {state === 'copied' ? <CheckIcon /> : <CopyIcon />}
-    </button>
+    </IconButton>
+  );
+}
+
+export function OpenOriginalLink({ url, className = '' }) {
+  return (
+    <a className={`open-reader ${className}`} href={url} target="_blank" rel="noopener noreferrer" title={t('articles.open_original')} aria-label={t('articles.open_original')}>
+      <ExternalIcon />
+    </a>
+  );
+}
+
+export function BookmarkButton({ article, onBookmark }) {
+  const bookmarked = Boolean(article.bookmarked_at);
+  return (
+    <IconButton label={bookmarked ? t('bookmarks.remove') : t('bookmarks.add')} className={bookmarked ? 'bookmarked' : ''} pressed={bookmarked} onClick={() => onBookmark(article, !bookmarked)}>
+      <BookmarkIcon />
+    </IconButton>
   );
 }

@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { dateTime, timeAgo } from './format.js';
 import { Spinner } from './icons.jsx';
-import { Favicon } from './ui.jsx';
+import { Favicon, Loading, PageHeader } from './ui.jsx';
 
 const RECOMMENDATION_POLL_MS = 3000;
 
@@ -50,6 +50,19 @@ export function useRecommendations(load, search, reloadKey, onError) {
   return { data, busy: finding || running, find };
 }
 
+export function RecommendActions({ busy, disabled, onFind, label, status, madeAt }) {
+  return (
+    <div className="recommend-actions">
+      <button className="primary" disabled={busy || disabled} onClick={onFind}>
+        {busy && <Spinner />}
+        {label}
+      </button>
+      <span className="hint">{status}</span>
+      {madeAt && <span className="hint home-lead-time">{madeAt}</span>}
+    </div>
+  );
+}
+
 function SampleThumbnail({ url }) {
   const [failed, setFailed] = useState(false);
   if (url && !failed) return <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
@@ -72,30 +85,23 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
 
   return (
     <section className="page recommendations">
-      <header className="list-head">
-        <button className="menu" aria-label={t('nav.open_menu')} onClick={onMenu}>
-          ☰
-        </button>
-        <h1>{t('recommendations.title')}</h1>
-      </header>
+      <PageHeader title={t('recommendations.title')} onMenu={onMenu} />
       <div className="page-body">
         <p className="hint settings-note">{t('recommendations.hint')}</p>
         {!data ? (
-          <p className="empty">{t('common.loading')}</p>
+          <Loading />
         ) : !language.canSummarize ? (
           <p className="dialog-error settings-note">{t('recommendations.no_model')}</p>
         ) : (
           <>
-            <div className="recommend-actions">
-              <button className="primary" disabled={busy || !enough} onClick={find}>
-                {busy && <Spinner />}
-                {busy ? t('recommendations.finding') : data.at ? t('recommendations.find_again') : t('recommendations.find')}
-              </button>
-              <span className="hint">
-                {enough ? t('recommendations.opened', { n: data.opened }) : t('recommendations.too_few', { n: data.opened, min: data.min_opened })}
-              </span>
-              {data.at && <span className="hint home-lead-time">{t('recommendations.made_at', { time: dateTime(data.at) })}</span>}
-            </div>
+            <RecommendActions
+              busy={busy}
+              disabled={!enough}
+              onFind={find}
+              label={busy ? t('recommendations.finding') : data.at ? t('recommendations.find_again') : t('recommendations.find')}
+              status={enough ? t('recommendations.opened', { n: data.opened }) : t('recommendations.too_few', { n: data.opened, min: data.min_opened })}
+              madeAt={data.at && t('recommendations.made_at', { time: dateTime(data.at) })}
+            />
             {data.at && !data.feeds.length && <p className="empty">{t('recommendations.none', { n: data.candidates })}</p>}
             {data.feeds.length > 0 && (
               <div className="settings-group">

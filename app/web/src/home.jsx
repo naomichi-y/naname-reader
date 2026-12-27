@@ -3,8 +3,8 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { dateTime, timeAgo } from './format.js';
-import { Spinner } from './icons.jsx';
-import { useRecommendations } from './recommendations.jsx';
+import { OpmlButton, PageHeader } from './ui.jsx';
+import { RecommendActions, useRecommendations } from './recommendations.jsx';
 
 const HOME_PAGE_SIZE = 24;
 
@@ -35,16 +35,17 @@ function TileView({ title, note, tools, lead, data, empty, resetKey, onOpenArtic
 
   return (
     <section className="page home">
-      <header className="list-head">
-        <button className="menu" aria-label={t('nav.open_menu')} onClick={onMenu}>
-          ☰
-        </button>
-        <h1>
-          {title}
-          {note && <small>{note}</small>}
-        </h1>
+      <PageHeader
+        title={
+          <>
+            {title}
+            {note && <small>{note}</small>}
+          </>
+        }
+        onMenu={onMenu}
+      >
         {tools}
-      </header>
+      </PageHeader>
 
       <div className="home-body" ref={bodyRef}>
         {!data && <p className="empty">{t('common.loading')}</p>}
@@ -100,12 +101,9 @@ export function HomeView({ view, onView, feedCount, onAddFeed, onImported, ...pr
 }
 
 function HomeStart({ onAddFeed, onImported, onError }) {
-  const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
-  const importFile = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file || busy) return;
+  const importFile = async (file) => {
+    if (busy) return;
     setBusy(true);
     try {
       await onImported(await api.importOpml(await file.text()));
@@ -122,10 +120,7 @@ function HomeStart({ onAddFeed, onImported, onError }) {
         <button className="primary" onClick={onAddFeed}>
           {t('feeds.add.button')}
         </button>
-        <button className="link" disabled={busy} onClick={() => fileRef.current.click()}>
-          {t('feeds.add.import_opml')}
-        </button>
-        <input ref={fileRef} type="file" accept=".opml,.xml,text/xml" hidden onChange={importFile} />
+        <OpmlButton className="link" disabled={busy} onFile={importFile} />
       </div>
     </div>
   );
@@ -179,14 +174,14 @@ function RecommendedArticles({ refreshing, onError, ...view }) {
   const lead = data && (
     <div className="home-lead">
       {!data.at && <p className="hint settings-note">{t('home.recommended.hint')}</p>}
-      <div className="recommend-actions">
-        <button className="primary" disabled={busy || !enough || !data.available} onClick={find}>
-          {busy && <Spinner />}
-          {busy ? t('home.recommended.finding') : data.at ? t('home.recommended.find_again') : t('home.recommended.find')}
-        </button>
-        <span className="hint">{status}</span>
-        {data.at && <span className="hint home-lead-time">{t('home.recommended.made_at', { time: dateTime(data.at) })}</span>}
-      </div>
+      <RecommendActions
+        busy={busy}
+        disabled={!enough || !data.available}
+        onFind={find}
+        label={busy ? t('home.recommended.finding') : data.at ? t('home.recommended.find_again') : t('home.recommended.find')}
+        status={status}
+        madeAt={data.at && t('home.recommended.made_at', { time: dateTime(data.at) })}
+      />
     </div>
   );
   return <TileView {...view} title={t('nav.home')} data={data} lead={lead} empty={data?.at ? t('home.recommended.empty') : null} resetKey={data?.at} />;
