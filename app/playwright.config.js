@@ -5,6 +5,8 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '*.spec.js',
   fullyParallel: true,
+  // The default is half of the CPU cores, which is only one on a machine with two
+  workers: 2,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   reporter: [['list']],
