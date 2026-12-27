@@ -228,6 +228,18 @@ test('retries with https:// when http:// fails and rewrites the URL on success',
   assert.equal(saved.last_error, null);
 });
 
+test('a site that asks to wait (429, 503, Retry-After) is not requested again at once, with https:// or through the site page', async () => {
+  for (const [status, headers] of [[429, {}], [503, {}], [403, { 'retry-after': '18000' }]]) {
+    stub = stubFetch(() => new Response('slow down', { status, headers }));
+    const feed = addFeed({ url: `http://203.0.113.10/wait-${status}.xml`, site_url: 'http://203.0.113.10/' });
+    await refreshFeed(feed);
+    assert.equal(stub.calls.length, 1, String(status));
+    assert.equal(getFeed(feed.id).url, feed.url);
+    assert.equal(getFeed(feed.id).last_error, `HTTP ${status}`);
+    stub.restore();
+  }
+});
+
 test('a feed that has never been fetched is rediscovered from the site page', async () => {
   stub = stubFetch((url) =>
     url === 'https://203.0.113.10/'

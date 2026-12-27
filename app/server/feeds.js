@@ -192,6 +192,8 @@ const describeError = (err) => {
   return err.message;
 };
 
+const asksToWait = (err) => Boolean(err.retryAfter) || err.httpStatus === 429 || err.httpStatus === 503;
+
 export async function refreshFeed(feed) {
   try {
     const res = await safeFetch(feed.url, { accept: FEED_ACCEPT, headers: validators(feed) });
@@ -204,7 +206,7 @@ export async function refreshFeed(feed) {
     return saveParsed(feed, parsed, res);
   } catch (err) {
     // Some sites return 404 over http:// and serve only over https://, so retry with https
-    if (feed.url.startsWith('http://')) {
+    if (feed.url.startsWith('http://') && !asksToWait(err)) {
       const httpsUrl = `https://${feed.url.slice('http://'.length)}`;
       try {
         const res = await safeFetch(httpsUrl, { accept: FEED_ACCEPT });
@@ -215,7 +217,7 @@ export async function refreshFeed(feed) {
         }
       } catch {}
     }
-    if (!feed.last_fetched_at && feed.site_url) {
+    if (!feed.last_fetched_at && feed.site_url && !asksToWait(err)) {
       try {
         const found = await discoverFeed(feed.site_url);
         if (!db.prepare('SELECT 1 FROM feeds WHERE url = ? AND id <> ?').get(found.url, feed.id)) {
