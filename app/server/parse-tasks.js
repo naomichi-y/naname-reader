@@ -43,6 +43,9 @@ function pickImage(item, content, base) {
   return null;
 }
 
+// The parser passes on an element that has attributes as an object, which cannot be made a string
+const firstText = (...values) => values.map((value) => (typeof value === 'string' ? value : value?._)).find((value) => typeof value === 'string' && value) ?? '';
+
 const authorOf = (item) => {
   const author = item.creator || item.author;
   return typeof author === 'string' ? author.slice(0, AUTHOR_MAX_CHARS) : null;
@@ -59,14 +62,14 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   const items = [];
   for (const item of (parsed.items || []).slice(0, MAX_ITEMS_PER_FETCH)) {
     const url = httpLink(item.link, base);
-    const guid = String(item.guid || item.id || url || item.title || '').trim();
+    const guid = firstText(item.guid, item.id, url, item.title).trim();
     if (skipped.has(guid)) continue;
-    const content = cleanHtml(String(item['content:encoded'] || item.content || item.summary || ''), url || base);
-    const published = Date.parse(item.isoDate || item.pubDate || '');
+    const content = cleanHtml(firstText(item['content:encoded'], item.content, item.summary), url || base);
+    const published = Date.parse(firstText(item.isoDate, item.pubDate));
     items.push({
       guid,
       url,
-      title: toTitle(item.title),
+      title: toTitle(firstText(item.title)),
       author: authorOf(item),
       snippet: toText(content).slice(0, SNIPPET_CHARS),
       content,
@@ -74,7 +77,7 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
       published: Number.isFinite(published) ? published : null,
     });
   }
-  return { title: toTitle(parsed.title), link, items };
+  return { title: toTitle(firstText(parsed.title)), link, items };
 }
 
 export function fullText(html, url) {

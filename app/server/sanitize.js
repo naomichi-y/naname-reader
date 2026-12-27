@@ -15,7 +15,8 @@ const resolve = (value, base) => {
 const isHttp = (url) => /^https?:/i.test(url || '');
 
 export const httpLink = (value, base) => {
-  const link = resolve(String(value ?? '').trim(), base);
+  if (typeof value !== 'string') return null;
+  const link = resolve(value.trim(), base);
   return isHttp(link) ? link : null;
 };
 

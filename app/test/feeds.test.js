@@ -336,3 +336,14 @@ test('a feed link inside a comment or a script is not used, and the character re
   stub = stubFetch((url) => (url === `${HOST}/` ? htmlResponse(page) : url === `${HOST}/feed?a=1&b=2&c=3` ? xmlResponse(rss('Live', [])) : null));
   assert.equal((await discoverFeed(`${HOST}/`)).parsed.title, 'Live');
 });
+
+test('an item whose link, guid or title has attributes but no text does not stop the feed', async () => {
+  const feed = addFeed();
+  stub = stubFetch(() => xmlResponse(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>${HOST}/</link>
+    <item><title>A</title><guid>a</guid><link href="${HOST}/a" rel="alternate"/></item>
+    <item><title>B</title><guid isPermaLink="false"></guid><link>${HOST}/b</link></item>
+    <item><title type="html"></title><guid isPermaLink="false">c</guid><link>${HOST}/c</link></item></channel></rss>`));
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).last_error, null);
+  assert.deepEqual(articlesOf(feed.id).map((a) => [a.guid, a.url]), [['a', null], [`${HOST}/b`, `${HOST}/b`], ['c', `${HOST}/c`]]);
+});
