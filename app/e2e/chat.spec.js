@@ -203,6 +203,25 @@ test('a panel moved to the corner of the screen is inside the full-text dialog w
   await expect.poll(async () => (await chat.boundingBox()).y).toBeGreaterThanOrEqual(outer.y);
 });
 
+test('the log follows the answer while its end is in view, and stays where it is after scrolling up', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  await streamByHand(page);
+  await ask(page, 'Explain at length');
+  const log = panel(page).locator('.chat-log');
+  const toEnd = () => log.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight));
+  await write(page, { text: 'A long line.\n'.repeat(80) });
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+  expect(await toEnd()).toBeLessThan(5);
+
+  await log.hover();
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(() => log.evaluate((el) => el.scrollTop)).toBe(0);
+  await write(page, { text: 'The end.' });
+  await expect(panel(page).getByText('The end.')).toHaveCount(1);
+  expect(await log.evaluate((el) => el.scrollTop)).toBe(0);
+});
+
 test('Enter that confirms a conversion of an input method does not send, also in the way Safari reports it (keyCode 229 without isComposing)', async ({ page, app }) => {
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
   await chatIcon(page.locator('.preview')).click();

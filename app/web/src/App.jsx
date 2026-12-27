@@ -1470,6 +1470,7 @@ const chatStore = {
 };
 const useChatOpen = () => useSyncExternalStore(chatStore.subscribe, chatStore.get);
 
+const CHAT_FOLLOW_PX = 40;
 const CHAT_MOVE_STEP_PX = 24;
 const CHAT_FIXED_QUERY = '(max-width: 720px)';
 const chatOffsetListeners = new Set();
@@ -1651,11 +1652,19 @@ function ChatBox({ article, me }) {
     focusChat = false;
   }, []);
 
+  // The log follows the answer only while its end is in view, so that the start can be read meanwhile
+  const follow = useRef(true);
+  const onScroll = (e) => {
+    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+    follow.current = scrollHeight - scrollTop - clientHeight < CHAT_FOLLOW_PX;
+  };
+
   useEffect(() => {
-    log.current.scrollTop = log.current.scrollHeight;
+    if (follow.current) log.current.scrollTop = log.current.scrollHeight;
   }, [messages, pending, error, loadError]);
 
   const send = () => {
+    follow.current = true;
     setLoadError(null);
     sendChat(article.id);
   };
@@ -1668,7 +1677,7 @@ function ChatBox({ article, me }) {
           ×
         </button>
       </header>
-      <div className="chat-log" ref={log} aria-live="polite">
+      <div className="chat-log" ref={log} onScroll={onScroll} aria-live="polite">
         <ChatMessage role="assistant">{t('chat.greeting', { title: article.title })}</ChatMessage>
         {!messages && <p className="chat-status"><Spinner />{t('common.loading')}</p>}
         {messages?.map((m) => (
