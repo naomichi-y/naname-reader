@@ -3,7 +3,7 @@ import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { Hono } from 'hono';
-import { discoverFeed, refreshFeed, refreshAll, isRefreshing, settledGuids } from '../server/feeds.js';
+import { addFeed as registerFeed, discoverFeed, refreshFeed, refreshAll, isRefreshing, settledGuids } from '../server/feeds.js';
 import { installFeedApi } from '../server/api-feeds.js';
 import { HttpError } from '../server/net.js';
 import { stubFetch, HOST, rss, atom, xmlResponse, htmlResponse } from './helpers/fetch.js';
@@ -476,4 +476,14 @@ test('articles of a feed deleted while it was being fetched are not added to a f
 
   assert.deepEqual(db.prepare('SELECT url FROM feeds').all().map((feed) => feed.url), [`${HOST}/new.xml`]);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM articles').get().n, 0);
+});
+
+test('a feed is not registered when its ID cannot be recorded', () => {
+  db.exec("CREATE TRIGGER refuse BEFORE INSERT ON settings WHEN NEW.key = 'last_feed_id' BEGIN SELECT RAISE(ABORT, 'refused'); END");
+  try {
+    assert.throws(() => registerFeed({ url: `${HOST}/feed.xml`, categoryId: null }), /refused/);
+  } finally {
+    db.exec('DROP TRIGGER refuse');
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM feeds').get().n, 0);
 });
