@@ -113,10 +113,10 @@ test('only the suggestions whose feed can actually be fetched are kept, each wit
   assert.deepEqual(recommendations().feeds.map((f) => f.subscribed), [false, true], 'a feed added afterwards is marked as subscribed');
 });
 
-test(`a recommended feed comes with its first ${SAMPLE_ARTICLES} articles: the title, the link (http and https only) and a thumbnail from the feed, from the first image of the body, or else from the OGP image of the article page; they are not saved as articles`, async () => {
+test(`a recommended feed comes with its first ${SAMPLE_ARTICLES} articles: the title, the date when the feed gives one, the link (http and https only) and a thumbnail from the feed, from the first image of the body, or else from the OGP image of the article page; they are not saved as articles`, async () => {
   readMany(MIN_ARTICLES);
   const items = [
-    { title: 'With image', link: `${HOST}/a/1`, html: '<p>Text <img src="/img/1.png"></p>' },
+    { title: 'With image', link: `${HOST}/a/1`, html: '<p>Text <img src="/img/1.png"></p>', date: '2026-12-01T00:00:00Z' },
     { title: 'No image', link: `${HOST}/a/2`, html: '<p>Text only</p>' },
     { title: 'Image on the page', link: `${HOST}/a/3`, html: '' },
     { title: 'Bad link', link: 'javascript:alert(1)', html: '' },
@@ -127,9 +127,9 @@ test(`a recommended feed comes with its first ${SAMPLE_ARTICLES} articles: the t
   await refreshRecommendations();
 
   assert.deepEqual(recommendations().feeds[0].articles, [
-    { title: 'With image', url: `${HOST}/a/1`, image_url: `${HOST}/img/1.png` },
-    { title: 'No image', url: `${HOST}/a/2`, image_url: null },
-    { title: 'Image on the page', url: `${HOST}/a/3`, image_url: `${HOST}/og/3.webp` },
+    { title: 'With image', url: `${HOST}/a/1`, image_url: `${HOST}/img/1.png`, published_at: Date.parse('2026-12-01T00:00:00Z') },
+    { title: 'No image', url: `${HOST}/a/2`, image_url: null, published_at: null },
+    { title: 'Image on the page', url: `${HOST}/a/3`, image_url: `${HOST}/og/3.webp`, published_at: null },
   ]);
   assert.ok(!net.calls.some((call) => call.url === `${HOST}/a/1`), 'the page of an article that has an image in the feed is not fetched');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM articles').get().n, before);

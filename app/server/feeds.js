@@ -89,7 +89,8 @@ export function sampleItems(parsed, feedUrl, limit) {
     if (!title) continue;
     const url = httpLink(item.link, base);
     const content = cleanHtml(String(item['content:encoded'] || item.content || item.summary || ''), url || base);
-    samples.push({ title, url, image_url: pickImage(item, content, url || base) });
+    const published = Date.parse(item.isoDate || item.pubDate || '');
+    samples.push({ title, url, image_url: pickImage(item, content, url || base), published_at: Number.isNaN(published) ? null : published });
     if (samples.length === limit) break;
   }
   return samples;

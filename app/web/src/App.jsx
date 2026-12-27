@@ -1876,6 +1876,7 @@ function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
                           <>
                             <SampleThumbnail url={sample.image_url} />
                             <span className="recommend-sample-title">{sample.title}</span>
+                            {sample.published_at && <span className="recommend-sample-date">{timeAgo(sample.published_at)}</span>}
                           </>
                         );
                         return (

@@ -6,7 +6,7 @@ const RESULT = {
   candidates: 3,
   feeds: [
     { url: 'http://127.0.0.1/suggested.xml', title: 'Suggested Blog', site_url: 'http://127.0.0.1/suggested/', icon_url: 'http://127.0.0.1/suggested/icon.png', reason: 'You often open articles about Kubernetes.', articles: [
-      { title: 'Sample with a thumbnail', url: 'http://127.0.0.1/suggested/1', image_url: 'http://127.0.0.1/suggested/1.png' },
+      { title: 'Sample with a thumbnail', url: 'http://127.0.0.1/suggested/1', image_url: 'http://127.0.0.1/suggested/1.png', published_at: Date.UTC(2026, 0, 15, 12) },
       { title: 'Sample without one', url: 'http://127.0.0.1/suggested/2', image_url: null },
     ] },
     { url: 'http://127.0.0.1/alpha.xml', title: 'Alpha News', site_url: null, reason: 'Already yours.' },
@@ -34,6 +34,8 @@ test('"Recommended" in the sidebar opens the saved result with the reason of eac
   await expect(samples).toHaveCount(2);
   await expect(samples.nth(0).getByRole('link', { name: 'Sample with a thumbnail' })).toHaveAttribute('href', 'http://127.0.0.1/suggested/1');
   await expect(samples.nth(0).getByRole('link')).toHaveAttribute('target', '_blank');
+  await expect(samples.nth(0).locator('.recommend-sample-date')).toHaveText('1/15/2026');
+  await expect(samples.nth(1).locator('.recommend-sample-date')).toHaveCount(0);
   await expect(samples.nth(0)).toContainText('Image could not be loaded');
   await expect(samples.nth(1)).toContainText('No image');
   await expect(page.locator('.recommend-samples')).toHaveCount(1);
