@@ -2,7 +2,7 @@
 
 The specification of each feature is in `docs/en/` (English) and `docs/ja/` (Japanese, the same content). Adding a feature or changing a specification follows the procedure of the `new-feature` skill.
 
-A pull request into `develop` is created, and commits are added to an open one, only with the `create-pr` skill, which runs the reviews and the tests first (a branch that changes no code goes through the tests only). The skill starts only when the user types `/create-pr`. When asked in other words for a pull request, or for a push to a branch that has an open pull request into `develop` ("commit and push"), do not push or run `gh pr create` yourself: commit if asked, and ask the user to type `/create-pr`. Any other push (no open pull request, or one into another branch such as `main`) is made when asked, as before. The base branch is `develop`, not `main`.
+A pull request into `develop` is created, and commits are added to an open one, only with the `create-pr` skill, which runs the reviews and the tests first (a branch that changes no code skips the reviews, and one that changes only `docs/` and Markdown files outside `app/` skips the tests too). The skill starts only when the user types `/create-pr`. When asked in other words for a pull request, or for a push to a branch that has an open pull request into `develop` ("commit and push"), do not push or run `gh pr create` yourself: commit if asked, and ask the user to type `/create-pr`. Any other push (no open pull request, or one into another branch such as `main`) is made when asked, as before. The base branch is `develop`, not `main`.
 
 - Whether a branch has an open pull request is checked with `gh pr list --head <branch> --base develop --state open --json number,isCrossRepository`. Ignore entries whose `isCrossRepository` is true: they come from a fork that uses the same branch name. If that cannot be run (not signed in, no network), do not push, and say so.
 - A command the user types that pushes by its own design, such as `/ship` or `/steward`, is an exception: follow that command, without `/create-pr`.
@@ -11,6 +11,10 @@ A pull request into `develop` is created, and commits are added to an open one, 
 ## Keep both languages of the docs in step
 
 Whenever you add, change, or remove anything under `docs/en/`, make the same change under `docs/ja/` in the same piece of work, and the other way round. The two must have the same files, sections, tables, and values. Never leave one language updated and the other stale.
+
+## Do not repeat what a document already says
+
+Before adding text to `README.md` or `docs/`, read the whole file and check whether it already says the same thing, also in other words or in another section. If it does, correct or extend that sentence instead of adding a new one. Add a paragraph or a section only for what is not written anywhere in the file.
 
 ## After a change, always apply it to the running app
 

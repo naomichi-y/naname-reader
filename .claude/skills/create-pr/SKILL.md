@@ -1,12 +1,12 @@
 ---
 name: create-pr
-description: Create a pull request for the current branch of Naname Reader, or add commits to its open pull request, after /code-review and /security-review have been run (skipped when no code changes) and the local unit and E2E tests pass, reporting the findings as a Must / Suggestion / IMO table before anything is pushed.
+description: Create a pull request for the current branch of Naname Reader, or add commits to its open pull request, after /code-review and /security-review have been run (skipped when no code changes) and the local unit and E2E tests pass (skipped when only docs/ and Markdown files outside app/ change), reporting the findings as a Must / Suggestion / IMO table before anything is pushed.
 disable-model-invocation: true
 ---
 
 # How to create a pull request
 
-This skill pushes a branch only after it has passed the tests on this machine and the findings of both reviews have been reported (a review that could not be run is handled as written below, and a branch that changes no code needs no review: step 2). Pushes made outside this skill follow `CLAUDE.md`. This holds for a new pull request and for commits added to a pull request that is already open. Go through the steps in order. When a step says to stop, do not go on to the later steps: report and wait for the user.
+This skill pushes a branch only after it has passed the tests on this machine and the findings of both reviews have been reported (a review that could not be run is handled as written below, a branch that changes no code needs no review: step 2, and a branch that changes only documents needs no tests: step 3). Pushes made outside this skill follow `CLAUDE.md`. This holds for a new pull request and for commits added to a pull request that is already open. Go through the steps in order. When a step says to stop, do not go on to the later steps: report and wait for the user.
 
 When a test fails, report it and let the user decide: do not fix it on your own. Review findings that can be fixed without a decision of the user are fixed before the report ("Fix what can be fixed" in step 2); the others are reported as they are.
 
@@ -60,7 +60,7 @@ The range limits the changes to review, not the code to read: a review follows a
 
 **When the range changes no code, the reviews are not needed: skip them.** Decide from `git diff --no-renames <range> --name-only`: no code changes when every file in it is a Markdown file (`*.md`, including `CLAUDE.md` and the skills) or is under `docs/`. Any other file counts as code, including tests, styles, UI text (`locales/`), `compose.yaml`, `app/Dockerfile`, `.env.example` and everything under `.github/` that is not Markdown; one such file is enough to need both reviews over the whole range. When unsure, run them.
 
-Reviews skipped for this reason are not "not run": give no warning and do not ask whether to go ahead without them. The tests of step 3 are run all the same. In step 4, report the test results and one line saying that the reviews were skipped because no code changes (or because nothing is left to review).
+Reviews skipped for this reason are not "not run": give no warning and do not ask whether to go ahead without them. Whether the tests are needed is decided separately, in step 3. In step 4, report the test results (or that the tests were skipped) and one line saying that the reviews were skipped because no code changes (or because nothing is left to review).
 
 Otherwise, run both as follows.
 
@@ -106,7 +106,11 @@ Then:
 
 ## 3. Run all the tests
 
-The tests come after the reviews, so that one run covers the fixes too. Run them on the commit that is to be pushed: the one recorded in step 1, or the one recorded after the fixes of step 2. Run them also when the reviews were skipped, and when a Must is left that was not fixed: the fixes of step 2 are on the branch by then, and must not stay there untested.
+**When the branch changes only documents, the tests are not needed: skip them and go on to step 4.** Decide from `git diff --no-renames origin/develop...HEAD --name-only`, always over the whole branch, also when `<range>` is shorter: only documents change when every file in it is under `docs/`, or is a Markdown file (`*.md`) outside `app/`. The commands below copy only files of `app/`, so such a change cannot alter the result. A Markdown file under `app/` can be copied, so it needs the tests. When unsure, run them. Tests skipped for this reason are not a check that could not be run: do not stop and give no warning.
+
+Otherwise, run them as follows.
+
+The tests come after the reviews, so that one run covers the fixes too. Run them on the commit that is to be pushed: the one recorded in step 1, or the one recorded after the fixes of step 2. Skipping the reviews is not by itself a reason to skip them. Run them also when a Must is left that was not fixed: the fixes of step 2 are on the branch by then, and must not stay there untested.
 
 First confirm that `git rev-parse HEAD` is that commit and that `git status --short` prints nothing, because the commands copy the files of the working tree. If either differs, stop and report it with the findings of the reviews.
 
@@ -140,7 +144,7 @@ Report in one table, Must first, in the language the user is writing in:
 - The ID is a link to the place of the finding (the path from the root of the repository, with `#L` and the line). There is no separate column for the location.
 - Source is `code-review` or `security-review`.
 - If the same problem comes from both, write it once and name both sources.
-- Above the table, write the test results (unit, E2E), which reviews ran to the end and over which range, and the number of findings per class, fixed and not fixed. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
+- Above the table, write the test results (unit, E2E; or that they were skipped because only documents change), which reviews ran to the end and over which range, and the number of findings per class, fixed and not fixed. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
 - If there is no finding, say so in one line and leave out the table.
 
 Then:
@@ -167,6 +171,7 @@ Then:
    - If a review was not run, write a warning as the first line of "Testing", so that the reviewer knows to look more closely: `> **Warning:** security-review was not run before this pull request (the skill is not available in this environment).` with the name and the reason that apply. Also name it under "Not tested".
    - If findings were fixed in this run (step 2), name in "Testing" the commits added after the reviews and say that the reviews did not cover them (the next run reviews them, if there is one). A fix that touches security is named by its commit only.
    - If the reviews were skipped because no code changes or because nothing is left to review (step 2), write that in one line in "Testing", without a warning.
+   - If the tests were skipped because only documents change (step 3), write "Skipped (only documents change)" for the unit tests and the E2E tests, without a warning.
    - If the user chose to go ahead with Suggestion or IMO findings left as they are, list them under "Other changes" as known points, so that the reviewer sees them. Write each one as its ID and a sentence that says what the finding is: the reviewer has not seen the table, so an ID alone says nothing. Leave out every finding that touches security (anything from `security-review`, and anything about authentication, access, secrets, injection or data sent outside): the repository is public, and a weakness is not described there before it is fixed. Report those to the user only, and write in the body just that some review points are left for a follow-up.
 4. Write the title and the body in English, as with commit messages. The title is one line that says what the change makes possible.
 5. Pass the body from a file in the scratchpad directory.
@@ -176,6 +181,6 @@ Then:
 
 ## 6. Report
 
-Report the URL of the pull request, whether it was created or updated, the test results, and the findings that were left as they are (if any). Do not merge.
+Report the URL of the pull request, whether it was created or updated, the test results (or that the tests were skipped because only documents change), and the findings that were left as they are (if any). Do not merge.
 
 If `code-review` ran to the end, also say in one line that it was run with `medium` and `--max-findings all`: it keeps the level and the number typed last, so the next `/code-review` typed without them may use these values. For each review that was not run, say that instead, with the reason. If the reviews were skipped because no code changes or because nothing is left to review, say so in one line.
