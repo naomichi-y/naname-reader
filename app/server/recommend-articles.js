@@ -1,7 +1,7 @@
 import { db } from './db.js';
 import { HttpError } from './net.js';
 import { ask, line, parseArray, recentlyOpened, MIN_ARTICLES, MAX_TITLE_CHARS } from './recommend.js';
-import { getLlmModel, getHomeHiddenCategories, UNCATEGORIZED, NONE } from './settings.js';
+import { getLlmModel, getHomeHiddenCategories, readJsonSetting, writeSetting, UNCATEGORIZED, NONE } from './settings.js';
 import { t } from './i18n.js';
 
 export const CANDIDATE_DAYS = 7;
@@ -57,7 +57,7 @@ async function run() {
 
   const ids = await ask({ model, kind: 'recommend_articles', system, content, parse: (text) => parsePicks(text, articles) });
   const saved = { at: Date.now(), based_on: opened.length, candidates: articles.length, ids };
-  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(SAVED_KEY, JSON.stringify(saved));
+  writeSetting(SAVED_KEY, JSON.stringify(saved));
 }
 
 let running = null;
@@ -71,10 +71,7 @@ export function refreshArticleRecommendations() {
 }
 
 export function articleRecommendations(columns) {
-  let saved = null;
-  try {
-    saved = JSON.parse(db.prepare('SELECT value FROM settings WHERE key = ?').get(SAVED_KEY)?.value ?? 'null');
-  } catch {}
+  const saved = readJsonSetting(SAVED_KEY);
   // SQLite reuses the ID of a deleted article, so an article taken in after the choice is not one that was chosen
   const articles = db
     .prepare(`

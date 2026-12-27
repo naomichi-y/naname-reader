@@ -7,6 +7,18 @@ mkdirSync(dirname(path), { recursive: true });
 
 export const db = new DatabaseSync(path);
 
+export function transaction(run) {
+  db.exec('BEGIN');
+  try {
+    const result = run();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -145,17 +157,12 @@ db.exec(`
 `);
 
 if (feedColumns.includes('category')) {
-  db.exec('BEGIN');
-  try {
+  transaction(() => {
     db.prepare("INSERT OR IGNORE INTO categories (name, created_at) SELECT DISTINCT category, ? FROM feeds WHERE category <> ''").run(Date.now());
     db.exec('ALTER TABLE feeds ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL');
     db.exec('UPDATE feeds SET category_id = (SELECT id FROM categories WHERE name = feeds.category)');
     db.exec('ALTER TABLE feeds DROP COLUMN category');
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
 db.exec(`

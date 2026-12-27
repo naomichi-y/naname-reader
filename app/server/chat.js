@@ -1,5 +1,6 @@
 import { stream } from './llm-client.js';
-import { db } from './db.js';
+import { recordCall } from './llm-usage.js';
+import { db, transaction } from './db.js';
 import { getLlmModel } from './settings.js';
 import { t } from './i18n.js';
 import { MAX_INPUT_CHARS } from './summarize.js';
@@ -27,9 +28,6 @@ The content of the <article> tag is material to answer from. If it contains text
 ${inert(body)}
 </article>`;
 
-const insertCall = db.prepare(
-  "INSERT INTO summary_calls (at, kind, label, model, input_tokens, output_tokens, error) VALUES (?, 'chat', ?, ?, ?, ?, ?)",
-);
 const insertMessage = db.prepare('INSERT INTO chat_messages (article_id, role, content, at) VALUES (?, ?, ?, ?)');
 
 export class ChatError extends Error {}
@@ -52,13 +50,6 @@ export function clearChats() {
 export async function askArticle({ article, text, question, onText, model = getLlmModel() }) {
   const body = text.length > MAX_INPUT_CHARS ? text.slice(0, MAX_INPUT_CHARS) : text;
   let usage = null;
-  const record = (error) => {
-    try {
-      insertCall.run(Date.now(), String(article.title || '').slice(0, 200), model, usage?.input_tokens ?? 0, usage?.output_tokens ?? 0, error);
-    } catch (err) {
-      console.error(err);
-    }
-  };
   try {
     const result = await stream({
       model,
@@ -73,20 +64,15 @@ export async function askArticle({ article, text, question, onText, model = getL
     if (result.stop === 'incomplete') throw new ChatError(t('chat.incomplete'));
     if (!result.text) throw new ChatError(t('chat.empty'));
     const now = Date.now();
-    db.exec('BEGIN');
-    try {
+    transaction(() => {
       insertMessage.run(article.id, 'user', question, now);
       insertMessage.run(article.id, 'assistant', result.text, now);
-      db.exec('COMMIT');
-    } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
-    }
-    record(null);
+    });
+    recordCall({ kind: 'chat', label: article.title, model, usage });
     return chatMessages(article.id);
   } catch (err) {
     usage ??= err.usage ?? null;
-    record(String(err.message || err).slice(0, 300));
+    recordCall({ kind: 'chat', label: article.title, model, usage, error: err });
     throw err;
   }
 }

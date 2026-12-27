@@ -1,4 +1,4 @@
-import { db } from './db.js';
+import { db, transaction } from './db.js';
 import { safeFetch, HttpError } from './net.js';
 import { parse } from './parse.js';
 import { tagsOf, attrOf, withoutHidden } from './html-tags.js';
@@ -91,8 +91,7 @@ function storeItems(feed, parsed) {
   const now = Date.now();
   let added = 0;
 
-  db.exec('BEGIN');
-  try {
+  transaction(() => {
     for (const { guid, titleGuid, url, title, author, snippet, content, image, published } of parsed.items) {
       if (!guid) continue;
       let existing = findArticle.get(feed.id, guid);
@@ -110,11 +109,7 @@ function storeItems(feed, parsed) {
       insertArticle.run(feed.id, guid, url, title || t('fetch.feed.untitled'), author, snippet, content, image, publishedAt, now);
       added++;
     }
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
   return added;
 }
 
