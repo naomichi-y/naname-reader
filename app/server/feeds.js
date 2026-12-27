@@ -92,15 +92,24 @@ function storeItems(feed, parsed) {
   let added = 0;
 
   transaction(() => {
-    for (const { guid, titleGuid, url, title, author, snippet, content, image, published } of parsed.items) {
+    for (const { guid, formerGuids, url, title, author, snippet, content, image, published } of parsed.items) {
       if (!guid) continue;
       let existing = findArticle.get(feed.id, guid);
       // Articles removed after their retention period (cleanup.js) are not imported again even if the feed still lists them
       if (!existing && wasRemoved.get(feed.id, guid)) continue;
-      if (!existing && titleGuid) {
-        if (adoptArticle.run({ feedId: feed.id, guid, titleGuid, url, published }).changes) existing = findArticle.get(feed.id, guid);
-        else if (adoptRemoved.run({ feedId: feed.id, guid, titleGuid }).changes) continue;
+      let removed = false;
+      for (const titleGuid of formerGuids) {
+        if (existing || removed) break;
+        if (!url) {
+          existing = findArticle.get(feed.id, titleGuid);
+          removed = !existing && Boolean(wasRemoved.get(feed.id, titleGuid));
+        } else if (adoptArticle.run({ feedId: feed.id, guid, titleGuid, url, published }).changes) {
+          existing = findArticle.get(feed.id, guid);
+        } else {
+          removed = adoptRemoved.run({ feedId: feed.id, guid, titleGuid }).changes > 0;
+        }
       }
+      if (removed) continue;
       if (existing) {
         if (image && !existing.image_url && !existing.image_checked_at) setImage.run(image, existing.id);
         continue;

@@ -431,3 +431,19 @@ test('relative links of a feed that redirects are resolved against the address i
   assert.equal(getFeed(feed.id).site_url, 'http://203.0.113.20/');
   assert.deepEqual(articlesOf(feed.id).map((a) => a.url), ['http://203.0.113.20/a']);
 });
+
+test('an article saved or removed under a title longer than 2,048 characters is not added again', async () => {
+  const { id } = addFeed();
+  const saved = 's'.repeat(5000);
+  const removed = 'r'.repeat(5000);
+  db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, read_at, created_at) VALUES (?, ?, ?, 1, 5, 1)').run(id, saved, 'S');
+  db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, 1)').run(id, removed);
+  const feedOf = (link) => `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>${HOST}/</link>${[saved, removed].map((title) => `<item><title>${title}</title>${link(title[0])}</item>`).join('')}</channel></rss>`;
+  stub = stubFetch(() => xmlResponse(feedOf(() => '')));
+  for (let i = 0; i < 2; i++) await refreshFeed(getFeed(id));
+  assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]), [[saved, 5]]);
+  stub.restore();
+  stub = stubFetch(() => xmlResponse(feedOf((name) => `<link>/${name}</link>`)));
+  for (let i = 0; i < 2; i++) await refreshFeed(getFeed(id));
+  assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]), [[`${HOST}/s`, 5]]);
+});

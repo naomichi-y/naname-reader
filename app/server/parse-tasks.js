@@ -65,7 +65,8 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
     const ownId = firstText(item.guid, item.id);
     if (ownId.length > GUID_MAX_CHARS) return { guidTooLong: true };
     // A long title is no sign of a broken feed (posts without a title of their own), so it is only cut
-    const titleAsGuid = firstText(item.title).trim().slice(0, GUID_MAX_CHARS);
+    const fullTitle = firstText(item.title).trim();
+    const titleAsGuid = fullTitle.slice(0, GUID_MAX_CHARS).trim();
     const guid = firstText(ownId, url, titleAsGuid).trim();
     // Nothing can be saved without a guid, and an empty item ("") would read methods of String as its fields
     if (!guid || skipped.has(guid)) continue;
@@ -73,8 +74,8 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
     const published = Date.parse(firstText(item.isoDate, item.pubDate));
     items.push({
       guid,
-      // What the article was saved under when its URL could not be resolved
-      titleGuid: !ownId && url ? titleAsGuid : '',
+      // What the article can have been saved under before: its title when its URL could not be resolved, and the whole title when titles were not cut
+      formerGuids: ownId ? [] : [...new Set([titleAsGuid, fullTitle])].filter((former) => former && former !== guid),
       url,
       title: toTitle(firstText(item.title)),
       author: authorOf(item),
