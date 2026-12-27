@@ -245,3 +245,13 @@ test('hiding the Atom feed of a site leaves its RSS feed on the list as "Added" 
   hideFeed(twins[1].url);
   assert.deepEqual(recommendations().feeds.map((f) => [f.url, f.subscribed]), [[twins[0].url, true]]);
 });
+
+test('a feed counts as hidden also when its site is written with another scheme or a trailing slash, but not when the path or the name differs, or when neither site is known', () => {
+  const feed = (path, site_url, title = 'Blog A') => ({ url: `${HOST}${path}`, title, site_url, icon_url: null, reason: 'r', articles: [] });
+  const site = `${HOST.replace(/^https?/, 'http')}/blog`;
+  const feeds = [feed('/rss.xml', site), feed('/atom.xml', `${site.replace('http:', 'https:')}/`), feed('/other.xml', `${site}/other`), feed('/news.xml', site, 'News'), feed('/x.xml', null, 'No site'), feed('/y.xml', null, 'No site')];
+  db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 6, feeds }));
+  hideFeed(feeds[0].url);
+  hideFeed(feeds[4].url);
+  assert.deepEqual(recommendations().feeds.map((f) => f.url), ['/other.xml', '/news.xml', '/y.xml'].map((path) => `${HOST}${path}`));
+});

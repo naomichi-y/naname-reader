@@ -135,14 +135,15 @@ async function confirmAll(candidates) {
 }
 
 // The same site often has an RSS and an Atom feed, which differ only in the URL
-const isHidden = (feed) => Boolean(db.prepare('SELECT 1 FROM hidden_feeds WHERE url = ? OR (site_url = ? AND title = ?)').get(feed.url, feed.site_url, feed.title));
+const siteOf = (feed) => feed.site_url?.replace(/^https?:\/\/|\/$/g, '');
+const isHidden = (feed, hidden) => hidden.some((h) => h.url === feed.url || (h.title === feed.title && siteOf(h) && siteOf(h) === siteOf(feed)));
 const hiddenFeeds = () => db.prepare('SELECT url, title, site_url, icon_url FROM hidden_feeds ORDER BY hidden_at DESC, url').all();
 
 export function hideFeed(url) {
   const feed = readJsonSetting(SAVED_KEY)?.feeds.find((f) => f.url === url);
   if (!feed) throw new HttpError(404, t('recommend.feed_not_found'));
   // One row per site, or taking one out would leave the feed hidden by the other
-  if (isHidden(feed)) return;
+  if (isHidden(feed, hiddenFeeds())) return;
   db.prepare('INSERT INTO hidden_feeds (url, title, site_url, icon_url, hidden_at) VALUES (?, ?, ?, ?, ?)').run(feed.url, feed.title, feed.site_url, feed.icon_url ?? null, Date.now());
 }
 
@@ -189,7 +190,7 @@ export function recommendations() {
   const hidden = hiddenFeeds();
   const feeds = found
     .map((feed) => ({ ...feed, subscribed: Boolean(isSubscribed.get(feed.url)) }))
-    .filter((feed) => (feed.subscribed ? !hidden.some((h) => h.url === feed.url) : !isHidden(feed)));
+    .filter((feed) => (feed.subscribed ? !hidden.some((h) => h.url === feed.url) : !isHidden(feed, hidden)));
   return {
     at: saved?.at ?? null,
     based_on: saved?.based_on ?? 0,
