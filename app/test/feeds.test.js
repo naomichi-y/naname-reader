@@ -388,6 +388,16 @@ test('an article saved by its title with a date in the future gets its URL too, 
   assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]), [[`${HOST}/ahead`, 5]]);
 });
 
+test('a new article is not taken for an old one of the same title that was saved without a date', async () => {
+  const { id } = addFeed();
+  const takenIn = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, read_at, created_at) VALUES (?, ?, ?, ?, 5, ?)').run(id, 'Weekly', 'Weekly', takenIn, takenIn);
+  const date = new Date(Date.now() - 60 * 60 * 1000).toUTCString();
+  stub = stubFetch(() => xmlResponse(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>/</link><item><title>Weekly</title><link>/weekly-2</link><pubDate>${date}</pubDate></item></channel></rss>`));
+  await refreshFeed(getFeed(id));
+  assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]).sort(), [['Weekly', 5], [`${HOST}/weekly-2`, null]]);
+});
+
 test('a feed with a guid longer than 2,048 characters is a failed fetch that saves nothing, and is taken in again once it is corrected', async () => {
   const feed = addFeed({ last_fetched_at: 1 });
   const items = (length) => [{ title: 'A', guid: 'a' }, { title: 'B', guid: 'b'.repeat(length) }];
