@@ -161,6 +161,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 
 - When you change the operation or the text of the UI, fix the corresponding E2E tests as well.
 - For pull requests, GitHub Actions (`.github/workflows/test.yml`) runs both the unit tests and the E2E tests.
+- The actions the workflow uses are pinned to commits in the lockfile `.github/workflows/actions.lock`. Do not edit it by hand. When you add, remove, or upgrade a `uses:` line, run `gh actions-lock` at the repository root (install it once with `gh extension install github/gh-actions-lock`) and commit the workflow and the lockfile together. `gh actions-lock --verify` checks that the lockfile is up to date, and the `Verify actions.lock` job runs the same check on every pull request. Dependabot (`.github/dependabot.yml`) opens a pull request once a week when an action has a new version, and updates the lockfile in it.
 - "Engineering" in the data has 40 feeds, long enough not to fit on one screen (`ENGINEERING_FEEDS`). This is to check reordering when the drop target is off screen.
 
 - A server is started for each test, and fixed data is put into a database in a temporary directory. The live app and its data are not touched.

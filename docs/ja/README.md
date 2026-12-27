@@ -161,6 +161,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 
 - 画面の操作や文言を変えたら、対応する E2E テストも直してください。
 - プルリクエストでは、GitHub Actions（`.github/workflows/test.yml`）が単体テストと E2E テストの両方を走らせます。
+- ワークフローが使うアクションは、ロックファイル `.github/workflows/actions.lock` でコミットに固定しています。手で編集しません。`uses:` の行を追加、削除、またはバージョンアップしたときは、リポジトリのルートで `gh actions-lock` を実行し（最初に一度 `gh extension install github/gh-actions-lock` で入れます）、ワークフローとロックファイルを一緒にコミットします。`gh actions-lock --verify` で、ロックファイルが最新かどうかを確かめられます。プルリクエストごとに、`Verify actions.lock` ジョブが同じ確認をします。アクションに新しいバージョンが出ると、Dependabot（`.github/dependabot.yml`）が週に 1 回プルリクエストを作り、その中でロックファイルも更新します。
 - 入れるデータの「Engineering」は、フィードを 40 件にして 1 画面に収まらない長さにしています（`ENGINEERING_FEEDS`）。落とす先が画面の外にある並べ替えを確かめるためです。
 
 - テストごとにサーバーを起動し、一時ディレクトリのデータベースに決まったデータを入れます。稼働中のアプリとデータには触れません。

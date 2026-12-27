@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Upgrades the actions in .github/workflows/ and updates actions.lock in the same pull request
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
