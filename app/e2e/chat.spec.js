@@ -186,6 +186,23 @@ test('the shortcuts keep working while the panel is open: moving to another arti
   await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
 });
 
+test('a panel moved to the corner of the screen is inside the full-text dialog when that opens', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  const from = await panel(page).locator('.chat-head').boundingBox();
+  await page.mouse.move(from.x + 60, from.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(0, 0, { steps: 5 });
+  await page.mouse.up();
+  await page.locator('.preview').getByRole('button', { name: 'Open the full article in a dialog' }).click();
+  const dialog = page.locator('dialog.reader');
+  const chat = dialog.getByRole('complementary', { name: 'Chat' });
+  await expect(chat).toBeVisible();
+  const outer = await dialog.boundingBox();
+  await expect.poll(async () => (await chat.boundingBox()).x).toBeGreaterThanOrEqual(outer.x);
+  await expect.poll(async () => (await chat.boundingBox()).y).toBeGreaterThanOrEqual(outer.y);
+});
+
 test('Enter that confirms a conversion of an input method does not send, also in the way Safari reports it (keyCode 229 without isComposing)', async ({ page, app }) => {
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
   await chatIcon(page.locator('.preview')).click();

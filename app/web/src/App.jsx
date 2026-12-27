@@ -1508,11 +1508,16 @@ function useChatMove(panel) {
   useLayoutEffect(() => {
     const fit = () => {
       const { x, y } = chatOffsetStore.get();
-      if (!fixed()) moveTo(baseRect(), x, y);
+      if (!fixed() && panel.current.offsetWidth) moveTo(baseRect(), x, y);
     };
-    fit();
+    // The dialog is shown only after this effect, and the panel has no size until then
+    const observer = new ResizeObserver(() => !drag.current && fit());
+    observer.observe(panel.current);
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fit);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
