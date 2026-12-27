@@ -172,7 +172,7 @@ Articles and usage records keep growing, so those past their period are deleted 
 |---|---|
 | Articles | Those for which the "Keep articles for" period in the settings has passed since they were taken in (`created_at`), whether read or unread. Reading an article or marking it as unread again does not extend the period. There is no limit on the number of articles. The translation, the summary, and the chat are deleted with them. The period is chosen from 30, 60, 90, 180, or 365 days, or "Never delete" (`ARTICLE_RETENTION_CHOICES`), and is initially 90 days |
 | Articles that are not deleted | Bookmarked articles. Even if an article was published long ago, it is kept for that period after it was taken in |
-| An install from before unread articles were deleted | Until 2026-12-27 unread articles were never deleted. From then on the period already chosen applies to them too ("Never delete" stays as it is) |
+| An install from before 2026-12-27 | Until then, unread articles were never deleted, and a read article counted from when it was read. From then on the period already chosen applies to every article from when it was taken in, so the first cleanup after the update can also delete articles read recently ("Never delete" stays as it is) |
 | Usage records of translation, summarization, recommended feeds, and AI picks | Those before the beginning (Japan time) of the month 13 months ago (`USAGE_RETENTION_MONTHS`). They are not cut in the middle of a month, so that the monthly totals do not become partial |
 
 - A deleted article is not taken in again even if it is still in the feed (it is remembered in `removed_articles`). This is because taking it in again would bring it back as unread. When a feed is deleted, what was remembered for it is deleted too.
