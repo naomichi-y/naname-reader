@@ -94,7 +94,7 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
     }
     if (!res.ok) {
       await res.body?.cancel();
-      throw Object.assign(new Error(`HTTP ${res.status}`), { retryAfter: res.headers.get('retry-after') });
+      throw Object.assign(new Error(`HTTP ${res.status}`), { httpStatus: res.status, retryAfter: res.headers.get('retry-after') });
     }
 
     const chunks = [];
