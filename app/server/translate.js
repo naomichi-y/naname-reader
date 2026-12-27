@@ -3,7 +3,7 @@ import { HttpError } from './net.js';
 import { parse } from './parse.js';
 import { db } from './db.js';
 import { prices, llmPrice, tokenCost } from './pricing.js';
-import { TRANSLATE_ENGINES, getTranslateEngine, getLlmModel, engineName, llmProviderName, savedIn, NONE } from './settings.js';
+import { getTranslateEngine, getLlmModel, engineName, llmProviderName, savedIn, NONE } from './settings.js';
 import { t } from './i18n.js';
 import { TranslateError } from './translate-error.js';
 import { llm } from './translate-llm.js';

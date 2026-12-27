@@ -341,7 +341,7 @@ function installPasskeys(app) {
 
   // The password is required so that someone who merely gets to use a logged-in screen cannot add another way in
   app.post('/api/account/passkeys/options', async (c) => {
-    const { body, user, refused } = await withCurrentPassword(c);
+    const { user, refused } = await withCurrentPassword(c);
     if (refused) return refused;
     const existing = listPasskeys();
     if (existing.length >= MAX_PASSKEYS) return c.json({ error: t('api.account.passkey_limit', { n: MAX_PASSKEYS }) }, 400);
