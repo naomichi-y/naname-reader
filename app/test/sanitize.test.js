@@ -113,3 +113,15 @@ test('a srcset candidate with a descriptor that cannot be read is dropped, and n
   assert.match(html, /srcset="https:\/\/a\.example\/2\.png 2x, https:\/\/a\.example\/3\.png 300w"/);
   assert.equal(log.mock.callCount(), 0);
 });
+
+test('an iframe that is self-closed or never closed is removed without the text after it', () => {
+  assert.equal(cleanHtml('<p>a</p><iframe src="https://x.example/z"/><p>rest</p>'), '<p>a</p><p>rest</p>');
+  assert.equal(cleanHtml('<p>a</p><iframe src="https://x.example/z"><p>rest</p>'), '<p>a</p><p>rest</p>');
+  assert.equal(cleanHtml('<iframe/><p>a</p><iframe srcdoc="<p>in</p>">no</iframe><p>b</p>'), '<p>a</p><p>b</p>');
+  assert.equal(cleanHtml('<!-- <iframe> --><p>a</p><iframe></iframe><p>b</p>'), '<p>a</p><p>b</p>');
+  assert.equal(cleanHtml('<ifr<iframe></iframe>ame src="https://x.example/">x</iframe><scr<!-- -->ipt>alert(1)</script><p>b</p>'), '<p>b</p>');
+});
+
+test('iframes and comments that are never closed are read in linear time', () => {
+  for (const part of ['<iframe>', '<iframe a="', '<!--', '<script>', '<iframe/>']) within(5000, () => cleanHtml(part.repeat(100_000)));
+});

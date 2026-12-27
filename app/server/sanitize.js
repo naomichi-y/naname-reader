@@ -1,5 +1,6 @@
 import sanitizeHtml from 'sanitize-html';
 import { MAX_URL_CHARS, TITLE_MAX_CHARS } from './limits.js';
+import { withoutHidden } from './html-tags.js';
 
 const resolve = (value, base) => {
   if (!value || value.length > MAX_URL_CHARS) return undefined;
@@ -50,7 +51,7 @@ function resolveSrcset(value, base) {
 const DROP = { tagName: 'dropped', attribs: {} };
 
 export function cleanHtml(html, baseUrl) {
-  return sanitizeHtml(html || '', {
+  return sanitizeHtml(withoutHidden(String(html || '')), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'picture', 'source', 'del', 'ins'],
     allowedAttributes: {
       a: ['href', 'target', 'rel'],

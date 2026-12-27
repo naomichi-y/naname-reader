@@ -15,3 +15,53 @@ export function* tagsOf(html, name) {
 
 export const attrOf = (tag, name) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined);
+
+// The end of the tag that starts at the index. A > inside a quoted attribute value does not end it
+function tagEnd(html, start) {
+  let quote = '';
+  let previous = '';
+  for (let i = start; i < html.length; i++) {
+    const char = html[i];
+    if (quote) {
+      if (char === quote) quote = '';
+    } else if (char === '>') return i + 1;
+    else if ((char === '"' || char === "'") && previous === '=') quote = char;
+    if (/\S/.test(char)) previous = char;
+  }
+  return -1;
+}
+
+// Takes out comments, scripts, styles and iframes in one pass. An iframe that is self-closed or never closed loses only its tag: a parser would drop everything after it
+export function withoutHidden(html) {
+  const opens = /<!--|<(script|style|iframe)(?=[\s/>])/gi;
+  const closes = {};
+  const closeAfter = (name, from) => {
+    if (closes[name] === undefined || (closes[name] >= 0 && closes[name] < from)) {
+      const pattern = new RegExp(`</${name}(?=[\\s/>])`, 'gi');
+      pattern.lastIndex = from;
+      closes[name] = pattern.exec(html)?.index ?? -1;
+    }
+    return closes[name];
+  };
+  let out = '';
+  let from = 0;
+  for (let match = opens.exec(html); match; match = opens.exec(html)) {
+    const name = match[1]?.toLowerCase();
+    let end;
+    if (!name) {
+      end = html.indexOf('-->', match.index + 2) + 3;
+      if (end < 3) break;
+    } else {
+      end = tagEnd(html, match.index);
+      if (end < 0) break;
+      const selfClosed = name === 'iframe' && html[end - 2] === '/';
+      const close = selfClosed ? -1 : closeAfter(name, end);
+      if (close >= 0) end = html.indexOf('>', close) + 1 || html.length;
+      else if (name !== 'iframe') break;
+    }
+    out += html.slice(from, match.index);
+    from = end;
+    opens.lastIndex = end;
+  }
+  return out + html.slice(from);
+}

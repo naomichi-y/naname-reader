@@ -215,7 +215,7 @@ The body of a feed, the extracted full text, and the translated HTML are sanitiz
 - Only the allowed tags and attributes are kept. Scripts and event attributes are not kept.
 - Links are converted to absolute URLs and made to open in a new tab (`rel="noopener noreferrer"`).
 - Images are converted to absolute URLs and made to load lazily. An image left with no URL is removed.
-- The content of an `iframe` is removed together with it.
+- The content of an `iframe` is removed together with it. When it is self-closed or never closed, only the tag is removed.
 - Each URL in the `srcset` of a `<source>` in a `<picture>` is converted to an absolute URL too (`data-srcset` is used when present). A URL that is not `http` or `https` is dropped, as is one whose size (`2x`, `300w`) cannot be read, and a `<source>` left with no URL is removed. HTML saved before 2026-12-27 is not corrected.
 
 ### Response headers
