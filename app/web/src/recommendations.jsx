@@ -52,7 +52,8 @@ export function useRecommendations(load, search, reloadKey, onError) {
       // The list changed during the search (a feed was added or hidden), so this answer may be from before that
       while (shown.current && key !== latestKey.current) {
         key = latestKey.current;
-        d = await load();
+        // A search is billed: keep its answer when the reload fails
+        d = await load().catch(() => d);
       }
       if (shown.current) setData(d);
     } catch (err) {

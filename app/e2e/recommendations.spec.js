@@ -293,3 +293,23 @@ test('hiding a feed with the mouse does not move the focus, which would scroll t
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.getByRole('button', { name: 'Hide "Blog 2"' })).not.toBeFocused();
 });
+
+test('the result of a search is shown even when the reload after it fails', async ({ page, app }) => {
+  save(app.db, { ...RESULT, feeds: RESULT.feeds.slice(0, 1) });
+  open(app.db, 5);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let offline = false;
+  await page.route('**/api/recommendations', async (route) => {
+    if (route.request().method() !== 'POST') return offline ? route.abort() : route.fallback();
+    await held;
+    offline = true;
+    await route.fulfill({ json: { ...RESULT, hidden: [], all_hidden: false, opened: 5, min_opened: 5, running: false, feeds: [{ ...RESULT.feeds[0], url: 'http://127.0.0.1/newer.xml', title: 'Newer Blog', subscribed: false }] } });
+  });
+  await page.goto('/recommendations');
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await page.getByRole('button', { name: 'Hide "Suggested Blog"' }).click();
+  await expect(page.getByText('Hidden feeds (1)')).toBeVisible();
+  release();
+  await expect(page.getByRole('button', { name: 'Hide "Newer Blog"' })).toBeVisible();
+});
