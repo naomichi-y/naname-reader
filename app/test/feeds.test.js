@@ -2,7 +2,9 @@ import './helpers/env.js';
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
-import { discoverFeed, refreshFeed, refreshAll, settledGuids } from '../server/feeds.js';
+import { Hono } from 'hono';
+import { discoverFeed, refreshFeed, refreshAll, isRefreshing, settledGuids } from '../server/feeds.js';
+import { installFeedApi } from '../server/api-feeds.js';
 import { HttpError } from '../server/net.js';
 import { stubFetch, HOST, rss, atom, xmlResponse, htmlResponse } from './helpers/fetch.js';
 
@@ -456,4 +458,22 @@ test('an article saved or removed under a title longer than 2,048 characters is 
   stub = stubFetch(() => xmlResponse(feedOf((name) => `<link>/${name}</link>`)));
   for (let i = 0; i < 2; i++) await refreshFeed(getFeed(id));
   assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]), [[`${HOST}/s`, 5]]);
+});
+
+test('articles of a feed deleted while it was being fetched are not added to a feed registered meanwhile', async () => {
+  const api = new Hono();
+  installFeedApi(api);
+  const register = (name) => api.request('/opml', { method: 'POST', body: `<opml version="2.0"><body><outline type="rss" text="${name}" xmlUrl="${HOST}/${name}.xml"/></body></opml>` });
+  stub = stubFetch(async (url) => {
+    if (url === `${HOST}/new.xml`) return xmlResponse(rss('New', []));
+    if (url !== `${HOST}/old.xml`) return null;
+    db.exec('DELETE FROM feeds');
+    await register('new');
+    return xmlResponse(rss('Old', [{ title: 'Of the deleted feed', link: `${HOST}/1`, guid: '1' }]));
+  });
+  await register('old');
+  while (isRefreshing()) await new Promise((resolve) => setTimeout(resolve, 5));
+
+  assert.deepEqual(db.prepare('SELECT url FROM feeds').all().map((feed) => feed.url), [`${HOST}/new.xml`]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM articles').get().n, 0);
 });

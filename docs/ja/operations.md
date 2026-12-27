@@ -176,7 +176,7 @@ docker compose logs --tail 20 app  # 起動を確認する
 | 翻訳、要約、おすすめフィード、AI のおすすめの使用量の記録 | 13 か月前（`USAGE_RETENTION_MONTHS`）の月の初め（日本時間）より前のもの。月ごとの集計が途中で欠けないよう、月の途中では切らない |
 
 - 消した記事は、フィードにまだ載っていても取り込み直しません（`removed_articles` に覚えておく）。取り込み直すと、未読として戻ってくるためです。フィードを削除すると、覚えていた分も消えます。
-- 消した記事の ID は、ほかの記事に使いません（最後に使った ID を `settings` の `last_article_id` に覚えておく）。使い回すと、消した記事のために作っている途中の要約や全文が、新しい記事に保存されることがあるためです。
+- 消した記事やフィードの ID は、ほかの記事やフィードに使いません（最後に使った ID を `settings` の `last_article_id` と `last_feed_id` に覚えておく）。使い回すと、消した記事のために作っている途中の要約や全文が新しい記事に保存されたり、消したフィードの取得中の記事が新しいフィードに入ったりすることがあるためです。
 - 消したものがあった回は、件数をログに出します（`cleanup:` の行）。
 - 記事の期間は、設定の「全般」で変えます（`settings` の `article_retention_days`。API は `PUT /api/settings` の `article_retention_days`）。短くした分は、次の整理で消えます。使用量の記録の期間は、`cleanup.js` の定数です。
 
@@ -235,7 +235,7 @@ SQLite のテーブルは次のとおりです。定義は `app/server/db.js` �
 | `categories` | カテゴリ |
 | `feeds` | フィード（URL、名前、カテゴリ、アイコン、最後の取得日時とエラー、最後に成功したときの `ETag` と `Last-Modified`、続けて失敗した回数、自動取得を待つ期限） |
 | `articles` | 記事（本文、全文、訳文、要約、元の言語と訳・要約の言語、サムネイル、訳が途中までかどうか、既読・ブックマークの日時、既読になった方法） |
-| `settings` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、おすすめフィードに使う記事の数、記事を残す期間）と、API から取ったモデルの一覧（`bedrock_models`、`anthropic_models`）、おすすめフィードの最後の検索の結果（`feed_recommendations`）、ホームの AI のおすすめの最後の結果（`article_recommendations`）、最後に使った記事の ID（`last_article_id`）、自動で作った Cookie の署名の値（`session_secret`） |
+| `settings` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、おすすめフィードに使う記事の数、記事を残す期間）と、API から取ったモデルの一覧（`bedrock_models`、`anthropic_models`）、おすすめフィードの最後の検索の結果（`feed_recommendations`）、ホームの AI のおすすめの最後の結果（`article_recommendations`）、最後に使った記事とフィードの ID（`last_article_id`、`last_feed_id`）、自動で作った Cookie の署名の値（`session_secret`） |
 | `removed_articles` | 期間を過ぎて消した記事のフィードと `guid`（取り込み直さないために覚えておく） |
 | `users` | アカウント（1 行だけ）。ID、パスワードのハッシュ、`token_version`、プロフィールアイコン（画像、種類、保存した時刻） |
 | `passkeys` | 登録したパスキー。端末が決めた鍵の ID、公開鍵、署名の回数、名前、登録した時刻、最後に使った時刻 |

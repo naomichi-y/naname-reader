@@ -1,6 +1,6 @@
 import { db, transaction } from './db.js';
 import { HttpError } from './net.js';
-import { discoverFeed, saveParsed, refreshFeed, refreshAll, isRefreshing } from './feeds.js';
+import { addFeed, discoverFeed, saveParsed, refreshFeed, refreshAll, isRefreshing } from './feeds.js';
 import { parseOpml, buildOpml } from './opml.js';
 import { httpLink } from './sanitize.js';
 import { getHomeHiddenCategories, setHomeHiddenCategories } from './settings.js';
@@ -131,11 +131,9 @@ export function installFeedApi(api) {
       throw new HttpError(409, t('api.feed.exists'));
     }
     // Another registration arriving at the same time can finish first after the check above
-    const { changes, lastInsertRowid } = db
-      .prepare('INSERT OR IGNORE INTO feeds (url, category_id, created_at) VALUES (?, ?, ?)')
-      .run(url, categoryId, Date.now());
-    if (!changes) throw new HttpError(409, t('api.feed.exists'));
-    const feed = getFeed(lastInsertRowid);
+    const id = addFeed({ url, categoryId });
+    if (!id) throw new HttpError(409, t('api.feed.exists'));
+    const feed = getFeed(id);
     const added = saveParsed(feed, parsed);
     // The favicon is looked up right away. Thumbnails are many, so they are filled in in the background
     await fillMissingIcons().catch(() => {});
@@ -155,9 +153,6 @@ export function installFeedApi(api) {
 
   api.post('/opml', async (c) => {
     const entries = await parseOpml(await c.req.text());
-    const insert = db.prepare(
-      'INSERT OR IGNORE INTO feeds (url, title, site_url, category_id, created_at) VALUES (?, ?, ?, ?, ?)',
-    );
     const categoryIdFor = (value) => {
       const name = cleanName(value);
       if (!name) return null;
@@ -169,8 +164,8 @@ export function installFeedApi(api) {
     const added = [];
     for (const e of entries) {
       if (registered.has(e.url)) continue;
-      const { changes, lastInsertRowid } = insert.run(e.url, e.title, e.siteUrl, categoryIdFor(e.category), Date.now());
-      if (changes) added.push(getFeed(lastInsertRowid));
+      const id = addFeed({ url: e.url, title: e.title, siteUrl: e.siteUrl, categoryId: categoryIdFor(e.category) });
+      if (id) added.push(getFeed(id));
     }
     // Fetching takes time, so continue in the background without waiting
     if (added.length) refreshAll(added);

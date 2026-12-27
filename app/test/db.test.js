@@ -87,7 +87,7 @@ test('a site address that is not http or https is cleared at startup together wi
   assert.deepEqual(rows, [[null, null, null], ['https://b.example/', 'e', 'm']]);
 });
 
-test('an install from before the last article ID was recorded starts from its highest ID, and the record is not lowered when that article is deleted', () => {
+test('an install from before the last article ID was recorded starts from its highest ID, and the record is not lowered when that article is deleted; the same goes for feeds', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
   startWith(file);
   const run = (sql) => {
@@ -95,12 +95,12 @@ test('an install from before the last article ID was recorded starts from its hi
     db.exec(sql);
     db.close();
   };
-  run("DELETE FROM settings WHERE key = 'last_article_id'; INSERT INTO feeds (id, url, created_at) VALUES (1, 'http://127.0.0.1/a.xml', 0); INSERT INTO articles (id, feed_id, guid, published_at, created_at) VALUES (41, 1, 'a', 0, 0)");
+  run("DELETE FROM settings WHERE key IN ('last_article_id', 'last_feed_id'); INSERT INTO feeds (id, url, created_at) VALUES (7, 'http://127.0.0.1/a.xml', 0); INSERT INTO articles (id, feed_id, guid, published_at, created_at) VALUES (41, 7, 'a', 0, 0)");
   startWith(file);
-  run('DELETE FROM articles');
+  run('PRAGMA foreign_keys = ON; DELETE FROM feeds');
   startWith(file);
 
   const db = new DatabaseSync(file, { readOnly: true });
-  assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'last_article_id'").get().value, '41');
+  assert.deepEqual(db.prepare("SELECT value FROM settings WHERE key IN ('last_article_id', 'last_feed_id') ORDER BY key").all().map((row) => row.value), ['41', '7']);
   db.close();
 });

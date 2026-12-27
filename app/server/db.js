@@ -117,7 +117,10 @@ if (!db.prepare('PRAGMA table_info(passkeys)').all().some((column) => column.nam
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 db.exec("UPDATE OR IGNORE settings SET key = 'llm_model' WHERE key = 'summary_model'");
-db.exec("INSERT OR IGNORE INTO settings (key, value) SELECT 'last_article_id', COALESCE(MAX(id), 0) FROM articles");
+db.exec(`
+  INSERT OR IGNORE INTO settings (key, value) SELECT 'last_article_id', COALESCE(MAX(id), 0) FROM articles;
+  INSERT OR IGNORE INTO settings (key, value) SELECT 'last_feed_id', COALESCE(MAX(id), 0) FROM feeds;
+`);
 
 // "none" became the initial value later. An install that already has feeds keeps the model and engine it was using without having chosen them
 const inUse = Boolean(db.prepare('SELECT 1 FROM feeds LIMIT 1').get());

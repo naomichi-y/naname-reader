@@ -17,6 +17,17 @@ const RETRY_MAX_MS = 24 * 60 * 60 * 1000;
 // The scheduled run comes a little before or after its interval, so a feed due within this time is fetched in the run
 const DUE_SLACK_MS = 60 * 1000;
 
+const highestFeedId = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM feeds');
+const insertFeedRow = db.prepare('INSERT OR IGNORE INTO feeds (id, url, title, site_url, category_id, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+
+// Returns null when the URL is already registered. SQLite would give the ID of a deleted feed to the next one, and a fetch still running for the deleted one would save its articles there
+export function addFeed({ url, title = '', siteUrl = null, categoryId }) {
+  const id = Math.max(highestFeedId.get().id, Number(readSetting('last_feed_id') ?? 0)) + 1;
+  if (!insertFeedRow.run(id, url, title, siteUrl, categoryId, Date.now()).changes) return null;
+  writeSetting('last_feed_id', id);
+  return id;
+}
+
 async function parseFeed(text, options) {
   const parsed = await parse('feed', [text, options]);
   if (parsed?.guidTooLong) throw new HttpError(422, t('fetch.feed.guid_too_long'));
