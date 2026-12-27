@@ -52,7 +52,7 @@ test('the search button is disabled until enough articles have been opened, and 
   await expect(page.getByText('You have opened 0 articles so far. At least 5 are needed.')).toBeVisible();
 });
 
-test('with no LLM model chosen, "Recommended" is not in the sidebar and the screen asks to choose a model', async ({ page, app }) => {
+test('with no LLM model chosen, "Recommended feeds" is not in the sidebar and the screen asks to choose a model', async ({ page, app }) => {
   chooseLlm(app.db, 'none', 'none');
   await page.goto('/recommendations');
   await expect(page.getByText('No LLM model is chosen. Choose one under "LLM model" in the settings')).toBeVisible();
