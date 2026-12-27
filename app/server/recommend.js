@@ -4,6 +4,7 @@ import { discoverFeed, sampleItems } from './feeds.js';
 import { iconFor } from './favicons.js';
 import { ogImageOf } from './thumbnails.js';
 import { HttpError } from './net.js';
+import { MAX_URL_CHARS } from './limits.js';
 import { getLlmModel, getLanguage, languageName, getRecommendArticles, NONE } from './settings.js';
 import { t } from './i18n.js';
 
@@ -115,7 +116,7 @@ async function confirm(candidate) {
       icon_url: await iconFor({ url, site_url: siteUrl }),
       reason: candidate.reason,
       articles: await Promise.all(
-        sampleItems(parsed, url, SAMPLE_ARTICLES).map(async (a) => ({
+        sampleItems(parsed, SAMPLE_ARTICLES).map(async (a) => ({
           ...a,
           title: a.title.slice(0, MAX_TITLE_CHARS),
           image_url: a.image_url ?? (a.url ? await ogImageOf(a.url) : null),
@@ -150,10 +151,10 @@ async function run() {
   const feeds = db.prepare('SELECT title, url, site_url FROM feeds ORDER BY id DESC LIMIT ?').all(MAX_SUBSCRIBED);
   const content = [
     '<read_articles>',
-    ...articles.map((a) => `- ${line(a.title).slice(0, MAX_TITLE_CHARS)} (${line(a.feed)})`),
+    ...articles.map((a) => `- ${line(a.title).slice(0, MAX_TITLE_CHARS)} (${line(a.feed).slice(0, MAX_TITLE_CHARS)})`),
     '</read_articles>',
     '<subscribed_feeds>',
-    ...feeds.map((f) => `- ${line(f.title)} ${f.site_url || f.url}`),
+    ...feeds.map((f) => `- ${line(f.title).slice(0, MAX_TITLE_CHARS)} ${line(f.site_url || f.url).slice(0, MAX_URL_CHARS)}`),
     '</subscribed_feeds>',
   ].join('\n');
 

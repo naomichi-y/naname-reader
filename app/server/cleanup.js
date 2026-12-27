@@ -14,13 +14,14 @@ export function usageCutoff(now = Date.now()) {
 }
 
 function removeOldArticles(now, days) {
-  const readBefore = now - days * DAY_MS;
-  const old = 'read_at IS NOT NULL AND read_at < ? AND bookmarked_at IS NULL';
+  const before = now - days * DAY_MS;
+  // An unread article counts from when it was taken in, or from when it was marked as unread again
+  const old = 'COALESCE(read_at, unread_at, created_at) < ? AND bookmarked_at IS NULL';
   db.exec('BEGIN');
   try {
     // Remember the removed articles so the next fetch does not bring them back as unread (feeds.js)
-    db.prepare(`INSERT OR IGNORE INTO removed_articles (feed_id, guid, removed_at) SELECT feed_id, guid, ? FROM articles WHERE ${old}`).run(now, readBefore);
-    const { changes } = db.prepare(`DELETE FROM articles WHERE ${old}`).run(readBefore);
+    db.prepare(`INSERT OR IGNORE INTO removed_articles (feed_id, guid, removed_at) SELECT feed_id, guid, ? FROM articles WHERE ${old}`).run(now, before);
+    const { changes } = db.prepare(`DELETE FROM articles WHERE ${old}`).run(before);
     db.exec('COMMIT');
     return changes;
   } catch (err) {

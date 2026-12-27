@@ -1,0 +1,3 @@
+export const MAX_URL_CHARS = 2048;
+export const TITLE_MAX_CHARS = 1000;
+export const AUTHOR_MAX_CHARS = 200;

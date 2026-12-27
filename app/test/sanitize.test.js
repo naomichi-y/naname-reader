@@ -85,3 +85,56 @@ test('a srcset with a very long run of commas is read in a short time', () => {
   assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
   assert.match(html, /http:\/\/203\.0\.113\.1\/x\.png 2x/);
 });
+
+const within = (ms, run) => {
+  const start = performance.now();
+  const result = run();
+  const took = performance.now() - start;
+  assert.ok(took < ms, `took ${took} ms`);
+  return result;
+};
+
+test('a URL over 2,048 characters is dropped, and so is a base that long', () => {
+  const long = 'x'.repeat(3000);
+  assert.equal(cleanHtml(`<a href="https://a.example/${long}">t</a>`), '<a>t</a>');
+  assert.equal(cleanHtml(`<img src="https://a.example/${long}">`), '');
+  assert.equal(cleanHtml('<a href="x">t</a>', `https://a.example/${long}/`), '<a>t</a>');
+});
+
+test('many images without a source or many iframes are dropped in linear time', () => {
+  const body = 'a'.repeat(1_000_000);
+  assert.equal(within(5000, () => cleanHtml(`${body}${'<img>'.repeat(100_000)}`)), body);
+  assert.equal(within(5000, () => cleanHtml(`${'<b>'.repeat(900)}${'<iframe>x</iframe>'.repeat(50_000)}`)).includes('x'), false);
+});
+
+test('a srcset candidate with a descriptor that cannot be read is dropped, and nothing is written to the log', (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  const html = cleanHtml('<picture><source srcset="https://a.example/1.png foo, https://a.example/2.png 2x, https://a.example/3.png 300w"></picture>');
+  assert.match(html, /srcset="https:\/\/a\.example\/2\.png 2x, https:\/\/a\.example\/3\.png 300w"/);
+  assert.equal(log.mock.callCount(), 0);
+});
+
+test('an iframe that is self-closed or never closed is removed without the text after it', () => {
+  assert.equal(cleanHtml('<p>a</p><iframe src="https://x.example/z"/><p>rest</p>'), '<p>a</p><p>rest</p>');
+  assert.equal(cleanHtml('<p>a</p><iframe src="https://x.example/z"><p>rest</p>'), '<p>a</p><p>rest</p>');
+  assert.equal(cleanHtml('<iframe/><p>a</p><iframe srcdoc="<p>in</p>">no</iframe><p>b</p>'), '<p>a</p><p>b</p>');
+  assert.equal(cleanHtml('<!-- <iframe> --><p>a</p><iframe></iframe><p>b</p>'), '<p>a</p><p>b</p>');
+  assert.doesNotMatch(cleanHtml('<ifr<iframe></iframe>ame src="https://x.example/">x</iframe><scr<!-- -->ipt>alert(1)</script><p>b</p>'), /<(?!\/?p>)/);
+});
+
+test('iframes and comments that are never closed are read in linear time', () => {
+  for (const part of ['<iframe>', '<iframe a="', '<!--', '<script>', '<iframe/>']) within(5000, () => cleanHtml(part.repeat(100_000)));
+});
+
+test('an image whose URL is not http or https is removed', () => {
+  assert.equal(cleanHtml('<p>a</p><img src="data:image/gif;base64,R0lGOD" alt="x"><img src="cid:1" alt="y"><p>b</p>', BASE), '<p>a</p><p>b</p>');
+});
+
+test('what looks like a comment or a tag inside an attribute value does not remove text', () => {
+  const html = cleanHtml('<p>one</p><img alt="How <!-- works <iframe>" src="/a.png"><p>two</p><!-- ad --><p>three</p><iframe></iframe><p>four</p>', BASE);
+  assert.match(html, /^<p>one<\/p><img [^>]*src="https:\/\/example\.com\/a\.png"[^]*<p>two<\/p><p>three<\/p><p>four<\/p>$/);
+});
+
+test('an iframe that is never closed does not take the text up to the end of a later one', () => {
+  assert.equal(cleanHtml('<iframe src="https://x.example/1"><p>body</p><iframe src="https://x.example/2"></iframe><p>end</p>'), '<p>body</p><p>end</p>');
+});

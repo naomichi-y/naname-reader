@@ -83,7 +83,7 @@ export function setHomeHiddenCategories(ids) {
   db.prepare("INSERT INTO settings (key, value) VALUES ('home_hidden_categories', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify([...new Set(ids)]));
 }
 
-// Number of days to keep read articles. 0 means never remove
+// Number of days to keep articles. 0 means never remove
 export const ARTICLE_RETENTION_CHOICES = [30, 60, 90, 180, 365, 0];
 export const DEFAULT_ARTICLE_RETENTION_DAYS = 90;
 

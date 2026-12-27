@@ -111,6 +111,9 @@ for (const [key, former] of [['llm_model', 'global.anthropic.claude-sonnet-5-6']
   db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, inUse ? former : 'none');
 }
 
+for (const name of ['unread_at', 'translated_cut', 'translated_full_cut']) {
+  if (!columns.includes(name)) db.exec(`ALTER TABLE articles ADD COLUMN ${name} INTEGER`);
+}
 if (!columns.includes('bookmarked_at')) db.exec('ALTER TABLE articles ADD COLUMN bookmarked_at INTEGER');
 
 // article: read one at a time, list: "mark all as read". For rows read before this column existed, "mark all as read" is told apart by its rows sharing one read_at
@@ -135,6 +138,11 @@ if (!feedColumns.includes('etag')) {
     ALTER TABLE feeds ADD COLUMN next_fetch_at INTEGER;
   `);
 }
+// Filled in again at the next fetch, which must not be answered with 304
+db.exec(`
+  UPDATE feeds SET site_url = NULL, etag = NULL, last_modified = NULL
+  WHERE site_url IS NOT NULL AND site_url NOT LIKE 'http://%' AND site_url NOT LIKE 'https://%'
+`);
 
 if (feedColumns.includes('category')) {
   db.exec('BEGIN');

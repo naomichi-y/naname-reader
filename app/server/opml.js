@@ -1,36 +1,10 @@
-import { XMLParser } from 'fast-xml-parser';
 import { HttpError } from './net.js';
+import { parse } from './parse.js';
 import { t } from './i18n.js';
 
-export function parseOpml(xml) {
-  const parser = new XMLParser({
-    ignoreAttributes: false,
-    attributeNamePrefix: '',
-    htmlEntities: true,
-    isArray: (name) => name === 'outline',
-  });
-  let doc;
-  try {
-    doc = parser.parse(xml);
-  } catch {
-    throw new HttpError(400, t('fetch.opml.parse_error'));
-  }
-  const feeds = [];
-  const walk = (outlines, category) => {
-    for (const o of outlines || []) {
-      if (o.xmlUrl) {
-        feeds.push({
-          url: String(o.xmlUrl),
-          title: String(o.title || o.text || ''),
-          siteUrl: o.htmlUrl ? String(o.htmlUrl) : null,
-          category,
-        });
-      } else {
-        walk(o.outline, String(o.title || o.text || category));
-      }
-    }
-  };
-  walk(doc?.opml?.body?.outline, '');
+export async function parseOpml(xml) {
+  const feeds = await parse('opml', [xml]);
+  if (!feeds) throw new HttpError(400, t('fetch.opml.parse_error'));
   if (!feeds.length) throw new HttpError(400, t('fetch.opml.empty'));
   return feeds;
 }

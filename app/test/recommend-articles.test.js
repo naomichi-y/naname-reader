@@ -141,3 +141,12 @@ test('a choice requested while one is in progress waits for it, so the LLM is ca
   await Promise.all([first, refreshArticleRecommendations()]);
   assert.equal(net.calls.length, 1);
 });
+
+test('a long feed title is cut before it is sent', async () => {
+  db.prepare('UPDATE feeds SET title = ?').run('f'.repeat(1000));
+  readMany(MIN_ARTICLES);
+  article('New');
+  net = stubFetch(() => answer('[1]'));
+  await refreshArticleRecommendations();
+  assert.match(sent(), /1\. New \(f{200}\)/);
+});

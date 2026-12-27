@@ -307,3 +307,50 @@ test('an RSS enclosure whose type is not a media type is still used as the thumb
   await refreshFeed(feed);
   assert.deepEqual(articlesOf(feed.id).map((a) => [a.title, a.image_url]), [['a', `${HOST}/og/a.png?_a=1`], ['b', null]]);
 });
+
+test('a site address that is not http or https is not saved, and a long author is cut', async () => {
+  const xml = rss('F', [{ title: 'A', guid: 'a', html: '<p>x</p>' }])
+    .replace(`<link>${HOST}/</link>`, '<link>javascript:alert(1)</link>')
+    .replace('<guid>a</guid>', `<guid>a</guid><author>${'n'.repeat(5000)}</author>`);
+  stub = stubFetch(() => xmlResponse(xml));
+  const feed = addFeed();
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).site_url, null);
+  assert.equal(articlesOf(feed.id)[0].author.length, 200);
+});
+
+// The first leaves an error behind in a parser that is used again, and the second then never gets an answer
+test('broken documents in a row do not stop the fetching of other feeds', { timeout: 8000 }, async () => {
+  const broken = ['<a></b></a>', '<a><_>x</_></a>', '<a><_>x</_></a>'];
+  stub = stubFetch(() => xmlResponse(broken.shift() ?? rss('Fine', [])));
+  await refreshFeed(addFeed({ last_fetched_at: 1 }));
+  await refreshFeed(addFeed({ url: `${HOST}/other.xml`, last_fetched_at: 1 }));
+  const fine = addFeed({ url: `${HOST}/fine.xml` });
+  await refreshFeed(fine);
+  assert.equal(getFeed(fine.id).title, 'Fine');
+});
+
+test('a feed link inside a comment or a script is not used, and the character references in the link are decoded', async () => {
+  const link = (href) => `<link rel="alternate" type="application/rss+xml" href="${href}">`;
+  const page = `<html><head><!-- ${link('/old.xml')} --><script>var a = '${link('/script.xml')}'</script>${link('/feed?a=1&#38;b=2&amp;c=3')}</head></html>`;
+  stub = stubFetch((url) => (url === `${HOST}/` ? htmlResponse(page) : url === `${HOST}/feed?a=1&b=2&c=3` ? xmlResponse(rss('Live', [])) : null));
+  assert.equal((await discoverFeed(`${HOST}/`)).parsed.title, 'Live');
+});
+
+test('an item whose link, guid or title has attributes but no text does not stop the feed', async () => {
+  const feed = addFeed();
+  stub = stubFetch(() => xmlResponse(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>${HOST}/</link>
+    <item><title>A</title><guid>a</guid><link href="${HOST}/a" rel="alternate"/></item>
+    <item><title>B</title><guid isPermaLink="false"></guid><link>${HOST}/b</link></item>
+    <item><title type="html"></title><guid isPermaLink="false">c</guid><link>${HOST}/c</link></item></channel></rss>`));
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).last_error, null);
+  assert.deepEqual(articlesOf(feed.id).map((a) => [a.guid, a.url]), [['a', null], [`${HOST}/b`, `${HOST}/b`], ['c', `${HOST}/c`]]);
+});
+
+test('the first feed link that can be used is taken, and an & that is not escaped in it is kept as written', async () => {
+  const link = (href) => `<link rel="alternate" type="application/rss+xml" href="${href}">`;
+  const page = `<html><head>${link('feed:https://a.example/rss')}${link('/feed?type=rss&section=news')}</head></html>`;
+  stub = stubFetch((url) => (url === `${HOST}/` ? htmlResponse(page) : url === `${HOST}/feed?type=rss&section=news` ? xmlResponse(rss('News', [])) : null));
+  assert.equal((await discoverFeed(`${HOST}/`)).parsed.title, 'News');
+});

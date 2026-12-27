@@ -112,3 +112,9 @@ test('charset is looked up in Content-Type, then the XML declaration, then the m
   stub = stubFetch(() => new Response(html, { headers: { 'content-type': 'text/html' } }));
   assert.match((await safeFetch(`${HOST}/c`)).text, /\u30c6\u30b9\u30c8/);
 });
+
+test('IPv6 ranges that carry an IPv4 address inside are refused', async () => {
+  for (const host of ['64:ff9b:1::a9fe:a9fe', '2002:a9fe:a9fe::1', '2001:0:a9fe:a9fe::1']) {
+    await assert.rejects(safeFetch(`http://[${host}]/`), (err) => err instanceof HttpError && err.status === 400, host);
+  }
+});

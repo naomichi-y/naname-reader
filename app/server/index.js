@@ -8,6 +8,7 @@ import { db } from './db.js';
 import { HttpError } from './net.js';
 import { discoverFeed, saveParsed, refreshFeed, refreshAll, isRefreshing } from './feeds.js';
 import { parseOpml, buildOpml } from './opml.js';
+import { httpLink } from './sanitize.js';
 import { extractFullText } from './fulltext.js';
 import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
 import { testLlm, testTranslate } from './connection-test.js';
@@ -56,7 +57,9 @@ app.use('*', async (c, next) => {
   );
   c.header('Referrer-Policy', 'no-referrer');
   // Files under /assets/ have a content hash in their names, so they can be cached for a long time
-  if (c.req.path.startsWith('/assets/')) c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  // A redirect to the login page or the app's HTML can also be the answer there, and must not be kept
+  const isAsset = c.req.path.startsWith('/assets/') && c.res.ok && !c.res.headers.get('content-type')?.startsWith('text/html');
+  if (isAsset) c.header('Cache-Control', 'public, max-age=31536000, immutable');
   else c.header('Cache-Control', 'no-cache');
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('X-Robots-Tag', 'noindex');
@@ -229,7 +232,7 @@ api.get('/opml', (c) => {
 });
 
 api.post('/opml', async (c) => {
-  const entries = parseOpml(await c.req.text());
+  const entries = await parseOpml(await c.req.text());
   const insert = db.prepare(
     'INSERT OR IGNORE INTO feeds (url, title, site_url, category_id, created_at) VALUES (?, ?, ?, ?, ?)',
   );
@@ -239,8 +242,11 @@ api.post('/opml', async (c) => {
     db.prepare('INSERT OR IGNORE INTO categories (name, created_at) VALUES (?, ?)').run(name, Date.now());
     return db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id;
   };
+  // Feeds imported earlier were saved with the URL as written in the file
+  const registered = new Set(db.prepare('SELECT url FROM feeds').all().map(({ url }) => httpLink(url) ?? url));
   const added = [];
   for (const e of entries) {
+    if (registered.has(e.url)) continue;
     const { changes, lastInsertRowid } = insert.run(e.url, e.title, e.siteUrl, categoryIdFor(e.category), Date.now());
     if (changes) added.push(getFeed(lastInsertRowid));
   }
@@ -375,7 +381,7 @@ const getArticle = (id) => {
   const article = db
     .prepare(`
       SELECT a.id, a.feed_id, a.title, a.url, a.author, a.content_html, a.full_html,
-             a.translated_title, a.translated_html, a.translated_full_html, a.summary,
+             a.translated_title, a.translated_html, a.translated_full_html, a.translated_cut, a.translated_full_cut, a.summary,
              a.source_lang, a.translation_lang, a.summary_lang,
              a.published_at, a.read_at, a.bookmarked_at, f.title AS feed_title, f.site_url AS feed_site_url
       FROM articles a JOIN feeds f ON f.id = a.feed_id
@@ -402,7 +408,7 @@ api.post('/articles/:id/read', async (c) => {
   const article = getArticle(c.req.param('id'));
   const body = await c.req.json().catch(() => ({}));
   const readAt = body.read === false ? null : Date.now();
-  db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?').run(readAt, readAt ? 'article' : null, article.id);
+  db.prepare('UPDATE articles SET read_at = ?, read_by = ?, unread_at = ? WHERE id = ?').run(readAt, readAt ? 'article' : null, readAt ? null : Date.now(), article.id);
   return c.json({ read_at: readAt });
 });
 
@@ -558,8 +564,8 @@ async function translateArticle(article, full, language) {
     ? [article.full_html, 'translated_full_html']
     : [article.content_html, 'translated_html'];
   if (source && !article[column]) {
-    const html = await translateHtml(source, article.url || article.feed_site_url, meta, language);
-    saveTranslatedBody(article.id, full, html, language);
+    const body = await translateHtml(source, article.url || article.feed_site_url, meta, language);
+    saveTranslatedBody(article.id, full, body, language);
   }
 }
 

@@ -87,6 +87,13 @@ test('registers on the setup page on first run and logs in with ID and password 
   await expect(page).toHaveURL(/\/auth\/login$/);
 
   await page.goto('/');
+  await page.route('**/auth/logout', (route) => route.abort());
+  await accountButton(page).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
+  await expect(page.getByText('Could not log out.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Logged out' })).toHaveCount(0);
+  await page.unroute('**/auth/logout');
+
   await accountButton(page).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page.getByRole('heading', { name: 'Logged out' })).toBeVisible();

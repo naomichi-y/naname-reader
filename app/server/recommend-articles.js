@@ -45,7 +45,7 @@ async function run() {
   if (opened.length < MIN_ARTICLES) throw new HttpError(400, t('recommend.too_few', { n: MIN_ARTICLES }));
   const articles = candidates();
   if (!articles.length) throw new HttpError(400, t('recommend.no_new_articles'));
-  const title = (a) => `${line(a.title).slice(0, MAX_TITLE_CHARS)} (${line(a.feed)})`;
+  const title = (a) => `${line(a.title).slice(0, MAX_TITLE_CHARS)} (${line(a.feed).slice(0, MAX_TITLE_CHARS)})`;
   const content = [
     '<read_articles>',
     ...opened.map((a) => `- ${title(a)}`),

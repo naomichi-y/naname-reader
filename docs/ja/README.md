@@ -40,16 +40,19 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `app/server/index.js` | API の定義、定期実行の開始 |
 | `app/server/db.js` | テーブルの定義と、列を足すときの移行処理 |
 | `app/server/feeds.js` | フィードの発見・取得・記事の保存 |
-| `app/server/fulltext.js` | 元記事のページから本文を抜き出す |
+| `app/server/fulltext.js` | 本文を取るために、元記事のページを取得する |
+| `app/server/parse.js`、`parse-worker.js`、`parse-tasks.js` | フィード、ページ、OPML のファイルを、時間とメモリの上限を付けてワーカースレッドで解析する（[operations.md](operations.md)） |
+| `app/server/split-html.js` | 翻訳のための本文の分割（ワーカーで動く） |
+| `app/server/limits.js` | URL、タイトル、著者の長さの上限 |
 | `app/server/thumbnails.js` / `favicons.js` | サムネイルとフィードのアイコンの補完 |
-| `app/server/html-tags.js` | 取ってきたページから、1 種類のタグを 1 回の走査で探す（上の 2 つが使う） |
+| `app/server/html-tags.js` | 取ってきたページから、1 種類のタグを 1 回の走査で探す（上の 2 つと、サイトのフィードを探す処理が使う） |
 | `app/server/cleanup.js` | 古い記事と使用量の記録の整理 |
 | `app/server/opml.js` | OPML の読み取りと書き出し |
-| `app/server/translate.js` | 翻訳エンジンの選択、本文の分割、使用量の記録と集計 |
+| `app/server/translate.js` | 翻訳エンジンの選択、使用量の記録と集計 |
 | `app/server/translate-llm.js`、`translate-google.js`、`translate-deepl.js` | 翻訳エンジンごとの呼び出し |
 | `app/server/llm-client.js` | LLM（Amazon Bedrock、Anthropic の API、OpenAI の API）のクライアント。要約、LLM での翻訳、チャット（回答をストリームで受け取る）で共有。Bedrock は、モデルに合わせて Messages API の形か Converse API で呼ぶ。モデルの一覧も、ここで Bedrock と Anthropic の API から取る |
 | `app/server/connection-test.js` | 設定の「テスト」（LLM のモデルと翻訳エンジンを、実際に 1 回呼んで確かめる） |
-| `app/server/settings.js` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、おすすめフィードに使う記事の数、既読の記事を残す期間） |
+| `app/server/settings.js` | 画面で変えられる設定（表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、ホームの期間、ホームから外したカテゴリ、おすすめフィードに使う記事の数、記事を残す期間） |
 | `app/server/i18n.js`、`app/server/locales/` | サーバーが返す文。メッセージ ID ごとに、言語ごとの表（`en.js`、`ja.js`）で持つ |
 | `app/server/pricing.js` | 概算額の単価（AWS の料金表から取る。Google Cloud Translation と DeepL は固定の値） |
 | `app/server/summarize.js` | LLM での要約と使用量の記録 |
@@ -124,6 +127,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `i18n.test.js` | 言語の表にない ID、使われていない ID、表どうしの食い違い、表示言語の設定 | [display-language.md](display-language.md) |
 | `auth-password.test.js` | ログイン（未ログインの扱い、セットアップのコード、登録、Cookie の検証、戻り先、総当たりへの対策、ID とパスワードの変更、プロフィールアイコン、アカウントの消去、設定不足） | [operations.md](operations.md) |
 | `passkey.test.js` | パスキー（登録と検証、ログイン、応答の使い回しの拒否、本人確認の必須、上限、名前の変更、削除）。端末の代わりに、テストの中で鍵を作って署名する | [operations.md](operations.md) |
+| `parse.test.js` | 時間がかかりすぎる文書を、サーバーを止めずにあきらめること、そのあとの文書を読めること | [operations.md](operations.md) |
 | `net.test.js` | 外部 URL の取得（内部ネットワークの拒否、リダイレクト、上限） | [operations.md](operations.md) |
 | `sanitize.test.js` | 取り込んだ HTML の無害化 | [operations.md](operations.md) |
 
@@ -143,7 +147,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `sidebar-sort.spec.js` | サイドバーの並べ替え（カテゴリ、フィード、カテゴリへの移動、ドラッグ中の自動スクロール、キーボードでの並べ替え） | この文書の「サイドバー」 |
 | `reading.spec.js` | ホーム、カテゴリ・フィードの一覧、記事を開く、既読、ブックマーク、検索、URL | [articles.md](articles.md)、[home-search.md](home-search.md) |
 | `settings.spec.js` | 設定ページでのカテゴリとフィードの追加・変更・削除、OPML のエクスポートのダウンロード。プロフィールアイコンの登録と削除、保存済みの訳と要約の削除 | [feeds.md](feeds.md)、[operations.md](operations.md)、[translation.md](translation.md) |
-| `split.spec.js` | 上下 2 ペインの分け方の変更、「訳も表示」を別の記事に引き継がないこと、訳のペインの閉じるボタン | [translation.md](translation.md) |
+| `split.spec.js` | 上下 2 ペインの分け方の変更、「訳も表示」を別の記事に引き継がないこと、訳のペインの閉じるボタン、途中までの訳に出す案内 | [translation.md](translation.md) |
 | `llm-choice.spec.js` | 何も選んでいないあいだは要約と翻訳のアイコンを出さないこと、設定でモデルとエンジンを選ぶと出ること。使えなくなったモデルの表示、全般タブの選択肢の並び | [summary.md](summary.md)、[translation.md](translation.md) |
 | `chat.spec.js` | 記事のチャット。プレビューと全文のダイアログのアイコンとパネル、保存済みの会話、次の記事でも開いたままであること、ドラッグでのパネルの移動、質問の送信と回答または失敗の表示、LLM のモデルを選んでいないあいだはアイコンを出さないこと、設定での保存済みのチャットの削除、狭い画面。回答の作成中にパネルを閉じて開き直したとき、接続が切れたとき、フォーカスとショートカット、上へのスクロール、日本語入力の確定の Enter | [chat.md](chat.md) |
 | `recommendations.spec.js` | おすすめフィードの画面。保存してある結果、「追加」、押せない検索ボタン、LLM のモデルを選んでいないときの画面、狭い画面 | [recommendations.md](recommendations.md) |

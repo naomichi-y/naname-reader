@@ -25,13 +25,13 @@ The first time, you register an ID and a password on the setup screen (`/auth/se
 | Password | 10 characters or more (`PASSWORD_MIN_CHARS`), up to 200 characters. There are no conditions on the kinds of characters |
 | Storage | Stored in the `users` table as a scrypt hash (N=32768, r=8, p=1, 16-byte salt). The parameters and the salt are kept with it |
 | Login | The form at `/auth/login`. If the ID or the password is wrong, it returns 401 and does not tell which one is wrong. The password is verified even when the ID is wrong (so that the ID cannot be learned from the time taken) |
-| Protection against brute force | After 5 consecutive failures (`FREE_ATTEMPTS`) from the same client, the client is made to wait 30 seconds, doubled on every failure (15 minutes at most). Shared by the setup code, login, and changing the ID and the password. Cleared on success. The record is only in memory and is lost on restart |
+| Protection against brute force | After 5 consecutive failures (`FREE_ATTEMPTS`) from the same client, the client is made to wait 30 seconds, doubled on every failure (15 minutes at most). Shared by the setup code, login, and changing the ID and the password. Cleared on success. The record is only in memory and is lost on restart. The client is the last address in `X-Forwarded-For`: when you serve the app through a proxy, set the proxy to add the address of the connecting client at the end of that header, or the limit does not work per client |
 | How failures are counted | One attempt is counted before the password is verified, and the record is cleared if it matches (verification takes time, so if it were counted afterward, all the requests sent at the same time would proceed to verification). Input errors after a correct password (such as a new password that is too short) are not counted |
 | Limit of the record | Up to 10,000 clients (`MAX_TRACKED_CLIENTS`). When exceeded, the ones not being made to wait are discarded, oldest first (deleting everything would also lift the restriction on the clients being made to wait) |
 | Initial value of `token_version` | The time of registration. If it started from 1, deleting the account and registering again with the same ID would let the previous cookie pass again |
 | Origin of API requests | Every request that is not `GET`, `HEAD`, or `OPTIONS` (the whole `/api/`, and anything else outside `/auth/`) gets the same check as form submissions, in the row below, and a 403 when it fails. A login cookie alone is not enough: `SameSite=Lax` still sends the cookie from a sibling subdomain or from another port of `localhost`, and a `text/plain` POST from there needs no preflight. Added on 2026-12-27 |
 | Origin of form submissions | 403 unless the `Sec-Fetch-Site` that the browser adds is `same-origin`. `Origin` is not relied on (this app sets `Referrer-Policy` to `no-referrer`, so the browser sends `Origin` as `null` even for a form on the same site). Only when `Sec-Fetch-Site` is absent is `Origin` used for the check, if it is present |
-| Changing the ID and the password | From the "Account" tab of the settings (`/settings/account`). Changing the ID (`POST /api/account/login`) and changing the password (`POST /api/account/password`) are separate forms, and the input fields are stacked vertically under the item name. Both require the current password. A change raises `token_version`, and all issued cookies become invalid (the screen that made the change is given a new cookie) |
+| Changing the ID and the password | From the "Account" tab of the settings (`/settings/account`). Changing the ID (`POST /api/account/login`) and changing the password (`POST /api/account/password`) are separate forms, and the input fields are stacked vertically under the item name. Both require the current password. A change raises `token_version`, and all issued cookies become invalid (the screen that made the change is given a new cookie). The session is checked again after the request body has arrived and just before the change, so a request held open while the password was changed or the account was reset is refused with a 401 (registering or renaming a passkey and changing the icon do the same) |
 | When you forget it | Run `docker compose exec app node server/reset-account.js` on the server to delete the account, and open `/auth/setup`. A new code appears in the log, and you can register again. Feeds and articles are not deleted. The registered passkeys are deleted |
 
 - Once registration is done, the setup screen is closed (opening it moves you to login).
@@ -75,9 +75,9 @@ This is one more way in that you can add to the account. You can log in with jus
 | Keys from before the origin was remembered | A key registered before the `origin` column existed remembers the origin of the first successful login |
 | Challenge | The random value to be signed is held in a short-lived signed cookie (`naname_webauthn`, 5 minutes). One that has been used once is remembered until it expires, and the same response does not pass even if it is sent again |
 | How failures are counted | Failures of login with a passkey are also counted in the same record as the password (5 in a row make the client wait). The same goes for a wrong password at registration |
-| Deletion | From the list in the "Account" tab. Even after deleting, you can get in with the ID and the password |
+| Deletion | From the list in the "Account" tab. Even after deleting, you can get in with the ID and the password. Deleting raises `token_version`, so every other device is logged out, whichever way it logged in (the device that deleted the passkey stays logged in) |
 | Renaming | "Rename" in the list changes the name in place (up to 50 characters, cannot be empty). The password is not asked for. Only the name changes; the key keeps working |
-| When you lose it | Log in with the ID and the password, and delete the passkey of the lost device |
+| When you lose it | Log in with the ID and the password, and delete the passkey of the lost device. This also ends the login that the lost device still had |
 | Validity period of the login | The same cookie as login with a password (30 days). Changing the ID or the password also ends the login of the devices that got in with a passkey (the passkeys themselves remain) |
 | Browser-side processing | The button on the login screen is driven by `/auth/passkey.js` (it is a separate file because the CSP blocks scripts inside the page). Only the standard APIs of the browser are used |
 | Verification of the signature | Left to `@simplewebauthn/server` (if the verification steps were written by hand, a mistake would let authentication be bypassed) |
@@ -91,7 +91,7 @@ The API is as follows.
 | `POST /api/account/passkeys/options` | Step 1 of registration. Checks the current password (`current`) and returns the registration options |
 | `POST /api/account/passkeys` | Step 2 of registration. Checks the response of the device (`response`) and saves it with `name` |
 | `PATCH /api/account/passkeys/:id` | Changes the name to `name`. 400 if it is empty |
-| `DELETE /api/account/passkeys/:id` | Deletion |
+| `DELETE /api/account/passkeys/:id` | Deletion. Logs every other device out and gives this one a new cookie |
 | `POST /auth/passkey/options` | Step 1 of login (can be called without logging in). 400 if there is no passkey at all |
 | `POST /auth/passkey` | Step 2 of login. Checks the signature, logs the user in, and returns the return destination (`next`. Only within this site) |
 
@@ -170,8 +170,9 @@ Articles and usage records keep growing, so those past their period are deleted 
 
 | Target | Condition for deletion |
 |---|---|
-| Articles | Those for which the "Keep read articles for" period in the settings has passed since they were marked as read. The translation, the summary, and the chat are deleted with them. The period is chosen from 30, 60, 90, 180, or 365 days, or "Never delete" (`ARTICLE_RETENTION_CHOICES`), and is initially 90 days |
-| Articles that are not deleted | Unread articles and bookmarked articles. Even if an article was published long ago, it is kept for that period after you read it |
+| Articles | Those for which the "Keep articles for" period in the settings has passed. A read article counts from when it was marked as read, an unread one from when it was taken in (from when it was marked as unread again, if it was; `unread_at`). There is no limit on the number of articles. The translation, the summary, and the chat are deleted with them. The period is chosen from 30, 60, 90, 180, or 365 days, or "Never delete" (`ARTICLE_RETENTION_CHOICES`), and is initially 90 days |
+| Articles that are not deleted | Bookmarked articles. Even if an article was published long ago, it is kept for that period after it was taken in or read |
+| An install from before unread articles were deleted | Until 2026-12-27 unread articles were never deleted. From then on the period already chosen applies to them too ("Never delete" stays as it is) |
 | Usage records of translation, summarization, recommended feeds, and AI picks | Those before the beginning (Japan time) of the month 13 months ago (`USAGE_RETENTION_MONTHS`). They are not cut in the middle of a month, so that the monthly totals do not become partial |
 
 - A deleted article is not taken in again even if it is still in the feed (it is remembered in `removed_articles`). This is because taking it in again would bring it back as unread. When a feed is deleted, what was remembered for it is deleted too.
@@ -185,10 +186,27 @@ Articles and usage records keep growing, so those past their period are deleted 
 Any processing in which the server goes to fetch a registered URL, such as a feed, an original article, or an icon, always goes through `safeFetch` in `net.js`.
 
 - Only `http` and `https` are accepted.
-- Access to internal networks (localhost, private addresses, link-local, the EC2 metadata, and so on) is rejected.
+- Access to internal networks (localhost, private addresses, link-local, the EC2 metadata, and so on) is rejected. So are the IPv6 ranges that carry an IPv4 address inside (NAT64, 6to4, Teredo).
 - The address is checked twice: before the communication, and when actually connecting. Even if the DNS answer is swapped for an internal address after the check, no connection is made.
 - Redirects are checked one hop at a time and followed up to 5 times.
 - There are limits on the size of the response (5MB by default) and the time (15 seconds by default).
+
+### Parsing what was fetched
+
+A crafted feed or page can keep a parser busy for minutes or use up the memory, which would stop the whole app. So feeds, pages for the full text, OPML files, and the splitting of a body for translation are parsed in a worker thread (`parse.js`, `parse-worker.js`, `parse-tasks.js`), never on the main thread.
+
+| Item | Limit |
+|---|---|
+| Time for one document | 10 seconds (`PARSE_TIMEOUT_MS`) |
+| Memory of one worker | 512MB (`PARSE_MEMORY_MB`) |
+| Workers at a time | 2 (`MAX_WORKERS`). The rest wait their turn. An idle worker ends after 1 minute |
+| URL | 2,048 characters (`MAX_URL_CHARS` in `limits.js`). A longer one is dropped: the link, the image, or the address of the site is left out |
+| Title | 1,000 characters (`TITLE_MAX_CHARS`) |
+| Author | 200 characters (`AUTHOR_MAX_CHARS`) |
+
+- When the time or the memory is exceeded, the worker is ended and the document counts as failed ("The page or feed is too large or too complex to read"). A feed waits like after any other failure ([feeds.md](feeds.md)), and an article shows the content of the feed ([articles.md](articles.md)).
+- A new parser is made for each document. After some broken documents, a parser used again never answers for the next one, and the fetching of every feed stopped.
+- Add processing of markup from outside to `parse-tasks.js`, and do not import `db.js` there (each worker would open the database).
 
 ### HTML taken in
 
@@ -196,10 +214,13 @@ The body of a feed, the extracted full text, and the translated HTML are sanitiz
 
 - Only the allowed tags and attributes are kept. Scripts and event attributes are not kept.
 - Links are converted to absolute URLs and made to open in a new tab (`rel="noopener noreferrer"`).
-- Images are converted to absolute URLs and made to load lazily.
-- Each URL in the `srcset` of a `<source>` in a `<picture>` is converted to an absolute URL too (`data-srcset` is used when present). A URL that is not `http` or `https` is dropped, and a `<source>` left with no URL is removed. HTML saved before 2026-12-27 is not corrected.
+- Images are converted to absolute URLs and made to load lazily. An image left with no URL is removed.
+- The content of an `iframe` is removed together with it. When it is self-closed or never closed, only the tag is removed.
+- Each URL in the `srcset` of a `<source>` in a `<picture>` is converted to an absolute URL too (`data-srcset` is used when present). A URL that is not `http` or `https` is dropped, as is one whose size (`2x`, `300w`) cannot be read, and a `<source>` left with no URL is removed. HTML saved before 2026-12-27 is not corrected.
 
 ### Response headers
+
+Only the files under `/assets/` are cached for a long time (1 year, `immutable`). A redirect to the login page or an HTML page returned there is not.
 
 Every response gets `Content-Security-Policy` (scripts from the same origin only, external images and videos allowed, embedding in frames forbidden), `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Strict-Transport-Security` (1 year. From the next time on, the browser opens the app over HTTPS from the start), and `X-Robots-Tag: noindex` (keeps it out of search engines). The request body is accepted up to 5MB (`MAX_BODY_BYTES`), and 413 is returned when it is exceeded.
 
@@ -211,8 +232,8 @@ The SQLite tables are as follows. They are defined in `app/server/db.js`.
 |---|---|
 | `categories` | Categories |
 | `feeds` | Feeds (URL, name, category, icon, the time of the last fetch and its error, the `ETag` and `Last-Modified` of the last success, the number of failures in a row and the time until which the automatic fetch waits) |
-| `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, the times of being read and bookmarked, how it became read) |
-| `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping read articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), the result of the last search for recommended feeds (`feed_recommendations`), the last AI picks on Home (`article_recommendations`), and the automatically created value for signing cookies (`session_secret`) |
+| `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, whether the translation was cut partway, the times of being read, marked as unread again, and bookmarked, how it became read) |
+| `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), the result of the last search for recommended feeds (`feed_recommendations`), the last AI picks on Home (`article_recommendations`), and the automatically created value for signing cookies (`session_secret`) |
 | `removed_articles` | The feed and the `guid` of articles deleted after their period passed (remembered so that they are not taken in again) |
 | `users` | The account (one row only). ID, password hash, `token_version`, the profile icon (the image, its type, the time it was saved) |
 | `passkeys` | The registered passkeys. The key ID decided by the device, the public key, the signature count, name, time of registration, time last used |

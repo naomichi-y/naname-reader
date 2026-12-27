@@ -1,15 +1,27 @@
 import sanitizeHtml from 'sanitize-html';
+import { MAX_URL_CHARS, TITLE_MAX_CHARS } from './limits.js';
+import { withoutHidden } from './html-tags.js';
 
 const resolve = (value, base) => {
-  if (!value) return undefined;
+  if (!value || value.length > MAX_URL_CHARS) return undefined;
   try {
-    return new URL(value, base || undefined).href;
+    const { href } = new URL(value, base && base.length <= MAX_URL_CHARS ? base : undefined);
+    return href.length <= MAX_URL_CHARS ? href : undefined;
   } catch {
     return undefined;
   }
 };
 
 const isHttp = (url) => /^https?:/i.test(url || '');
+
+export const httpLink = (value, base) => {
+  if (typeof value !== 'string') return null;
+  const link = resolve(value.trim(), base);
+  return isHttp(link) ? link : null;
+};
+
+// sanitize-html writes the whole srcset to the log for each descriptor it cannot read
+const SRCSET_DESCRIPTOR = /^(?:[1-9]\d{0,8}w(?:\s+[1-9]\d{0,8}h)?|\d{1,4}(?:\.\d{1,8})?x)?$/;
 
 function resolveSrcset(value, base) {
   const candidates = [];
@@ -30,13 +42,17 @@ function resolveSrcset(value, base) {
       rest = rest.slice(descriptor.length);
     }
     const absolute = resolve(url, base);
-    if (isHttp(absolute)) candidates.push([absolute, descriptor.trim()].filter(Boolean).join(' '));
+    descriptor = descriptor.trim();
+    if (isHttp(absolute) && SRCSET_DESCRIPTOR.test(descriptor)) candidates.push([absolute, descriptor].filter(Boolean).join(' '));
   }
   return candidates.join(', ');
 }
 
+// Dropped as a tag that is not allowed. exclusiveFilter copies the whole output for each tag it drops
+const DROP = { tagName: 'dropped', attribs: {} };
+
 export function cleanHtml(html, baseUrl) {
-  return sanitizeHtml(html || '', {
+  return sanitizeHtml(withoutHidden(String(html || '')), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'picture', 'source', 'del', 'ins'],
     allowedAttributes: {
       a: ['href', 'target', 'rel'],
@@ -45,6 +61,8 @@ export function cleanHtml(html, baseUrl) {
       td: ['colspan', 'rowspan'],
       th: ['colspan', 'rowspan'],
     },
+    // The default list and iframe, whose content would otherwise be sanitized again for each one
+    nonTextTags: ['script', 'style', 'textarea', 'option', 'xmp', 'iframe'],
     allowedSchemes: ['http', 'https', 'mailto'],
     allowProtocolRelative: false,
     transformTags: {
@@ -58,21 +76,20 @@ export function cleanHtml(html, baseUrl) {
       img: (tagName, attribs) => {
         // Some sites put the real URL in a lazy-loading attribute
         const src = resolve(attribs['data-src'] || attribs['data-original'] || attribs.src, baseUrl);
-        const out = { loading: 'lazy' };
-        if (src) out.src = src;
+        if (!isHttp(src)) return DROP;
+        const out = { loading: 'lazy', src };
         if (attribs.alt) out.alt = attribs.alt;
         return { tagName, attribs: out };
       },
       source: (tagName, attribs) => {
         const srcset = resolveSrcset(attribs['data-srcset'] || attribs.srcset, baseUrl);
-        const out = {};
-        if (srcset) out.srcset = srcset;
+        if (!srcset) return DROP;
+        const out = { srcset };
         if (attribs.type) out.type = attribs.type;
         if (attribs.media) out.media = attribs.media;
         return { tagName, attribs: out };
       },
     },
-    exclusiveFilter: (frame) => (frame.tag === 'img' && !frame.attribs.src) || (frame.tag === 'source' && !frame.attribs.srcset),
   });
 }
 
@@ -86,7 +103,6 @@ export function toText(html) {
     .trim();
 }
 
-const TITLE_MAX_CHARS = 1000;
 const FORMATTING_PAIR = /<(b|i|em|strong|code|span|small|sub|sup|u|s|mark|cite)(?:\s[^<>]*)?>([^]*?)<\/\1\s*>/gi;
 
 // A title is text, so <T> or <div> written in it stays. Only a pair of formatting tags, which some feeds put in a title, is taken off
