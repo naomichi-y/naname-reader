@@ -17,6 +17,9 @@ const answerWith = (page, lines) =>
       : route.fallback(),
   );
 
+// Nothing is sent while the saved conversation is being loaded
+const canSend = (page) => expect(panel(page).getByRole('button', { name: 'Send' })).toBeEnabled();
+
 test('the chat icon in the preview opens a panel at the bottom right that invites questions about the open article and shows its saved conversation, answers beside the app logo and questions beside the profile icon; it stays open on the next article and closes with ×', async ({ page, app }) => {
   saveChat(app, app.ids.lambda, 'What changed?', 'The timeout got longer.');
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
@@ -91,6 +94,7 @@ test('a question is sent with Enter, the answer appears below it, and the conver
     { messages: [{ id: 1, role: 'user', content: 'What is it about?', at: 1 }, { id: 2, role: 'assistant', content: 'It is about Lambda.', at: 1 }] },
   ]);
   await input.fill('What is it about?');
+  await canSend(page);
   await input.press('Shift+Enter');
   await expect(panel(page).locator('.chat-message')).toHaveCount(1);
   await input.fill('What is it about?');
@@ -130,6 +134,7 @@ const streamByHand = (page) =>
 const write = (page, event) => page.evaluate((e) => window.chatStream.write(e), event);
 const ask = async (page, question) => {
   await panel(page).getByLabel('Question').fill(question);
+  await canSend(page);
   await panel(page).getByLabel('Question').press('Enter');
   await page.waitForFunction(() => window.chatStream);
 };
