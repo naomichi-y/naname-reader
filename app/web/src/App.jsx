@@ -1455,6 +1455,7 @@ function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
 const CHAT_MAX_QUESTION_CHARS = 2000;
 const chatListeners = new Set();
 let chatOpen = false;
+let focusChat = false;
 const chatStore = {
   subscribe(listener) {
     chatListeners.add(listener);
@@ -1463,6 +1464,7 @@ const chatStore = {
   get: () => chatOpen,
   set(value) {
     chatOpen = value;
+    focusChat = value;
     chatListeners.forEach((listener) => listener());
   },
 };
@@ -1615,6 +1617,7 @@ function ChatBox({ article, me }) {
   const { messages, pending, error, draft } = useSyncExternalStore(chatsStore.subscribe, () => chatsStore.get(article.id));
   const [loadError, setLoadError] = useState(null);
   const log = useRef(null);
+  const input = useRef(null);
   const panel = useRef(null);
   const move = useChatMove(panel);
 
@@ -1636,6 +1639,12 @@ function ChatBox({ article, me }) {
       cancelled = true;
     };
   }, [article.id]);
+
+  useEffect(() => {
+    // Only when the panel was just opened: on a move to another article the focus would take the keys of the shortcuts
+    if (focusChat) input.current.focus();
+    focusChat = false;
+  }, []);
 
   useEffect(() => {
     log.current.scrollTop = log.current.scrollHeight;
@@ -1676,7 +1685,7 @@ function ChatBox({ article, me }) {
         }}
       >
         <textarea
-          autoFocus
+          ref={input}
           rows={2}
           maxLength={CHAT_MAX_QUESTION_CHARS}
           aria-label={t('chat.question')}

@@ -174,6 +174,18 @@ test('an answer being written goes on in the full-text dialog, after closing the
   await expect(panel(page).getByLabel('Question')).toHaveValue('half a question');
 });
 
+test('the shortcuts keep working while the panel is open: moving to another article does not put the focus in the input field', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  await expect(panel(page).getByLabel('Question')).toBeFocused();
+  await page.locator('.preview h1').click();
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText('Budget plan for next year');
+  await expect(panel(page).getByLabel('Question')).not.toBeFocused();
+  await page.keyboard.press('k');
+  await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+});
+
 test('Enter that confirms a conversion of an input method does not send, also in the way Safari reports it (keyCode 229 without isComposing)', async ({ page, app }) => {
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
   await chatIcon(page.locator('.preview')).click();
