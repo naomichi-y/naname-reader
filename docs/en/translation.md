@@ -182,7 +182,7 @@ Saved translations and saved summaries are deleted with separate buttons in the 
 |---|---|
 | When the buttons are shown | Always, also while "Do not use" is chosen (translations and summaries saved earlier may remain) |
 | What is kept | The articles themselves, the fetched full text, read state, bookmarks, the usage records (Analytics), and the settings. One button does not delete what the other deletes |
-| Confirmation | A dialog asks before deleting, and says that translating (or summarizing) again is billed again. Cancelling deletes nothing |
+| Confirmation | A dialog asks before deleting, and says that the articles are kept and that a translation (or a summary) is created again when an article is translated (or summarized). It does not mention the cost. Cancelling deletes nothing |
 | After deleting | The number of articles that had one is shown under the row. Nothing is recreated automatically: a translation or a summary is created again only when an article is translated or summarized, and that is billed again |
 | Search | After the translations are deleted, an article is no longer found by the words of its translated title until it is translated again |
 | While a translation or a summary is being created | One that finishes after the deletion is saved as usual |
