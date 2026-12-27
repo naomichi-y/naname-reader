@@ -53,6 +53,11 @@ test('an empty entry does not stop an Atom feed', async () => {
   }
 });
 
+test('an empty entry is taken out without changing the same text inside CDATA or a comment', async () => {
+  const text = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>F</title><!-- <entry/> --><entry/><entry><title><![CDATA[Understanding <entry/> tags]]></title><id>a</id><link href="${HOST}/a"/></entry><entry></entry></feed>`;
+  assert.deepEqual((await parse('feed', [text, { feedUrl: HOST }]))?.items.map((i) => [i.guid, i.title]), [['a', 'Understanding <entry/> tags']]);
+});
+
 test('an empty item does not stop the feed', async () => {
   for (const empty of ['<item></item>', '<item/>']) {
     const text = rss('F', [{ title: 'A', guid: 'a' }]).replace('<item>', `${empty}<item>`);
