@@ -146,6 +146,34 @@ test('a connection that breaks partway says that the answer was interrupted, and
   await expect(panel(page).getByLabel('Question')).toHaveValue('What is it about?');
 });
 
+test('an answer being written goes on in the full-text dialog, after closing the panel and on the way back from another article; what is typed is kept for each article', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  await streamByHand(page);
+  await ask(page, 'What is it about?');
+  await write(page, { text: 'It is ' });
+  const greeting = 'Ask me anything about "AWS Lambda update".';
+  await expect(panel(page).locator('.chat-message')).toHaveText([greeting, 'What is it about?', 'It is']);
+
+  await page.locator('.list .item', { hasText: 'Budget plan for next year' }).click();
+  await panel(page).getByLabel('Question').fill('half a question');
+  await write(page, { text: 'about ' });
+  await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+  await expect(panel(page).locator('.chat-message')).toHaveText([greeting, 'What is it about?', 'It is about']);
+  await expect(panel(page).getByLabel('Question')).toHaveValue('');
+
+  await panel(page).getByRole('button', { name: 'Close chat' }).click();
+  await write(page, { text: 'Lambda.' });
+  await chatIcon(page.locator('.preview')).click();
+  await expect(panel(page).locator('.chat-message')).toHaveText([greeting, 'What is it about?', 'It is about Lambda.']);
+
+  await write(page, { messages: [{ id: 1, role: 'user', content: 'What is it about?', at: 1 }, { id: 2, role: 'assistant', content: 'It is about Lambda.', at: 1 }] });
+  await page.evaluate(() => window.chatStream.close());
+  await expect(panel(page).getByText('It is about Lambda.')).toHaveCount(1);
+  await page.locator('.list .item', { hasText: 'Budget plan for next year' }).click();
+  await expect(panel(page).getByLabel('Question')).toHaveValue('half a question');
+});
+
 test('Enter that confirms a conversion of an input method does not send, also in the way Safari reports it (keyCode 229 without isComposing)', async ({ page, app }) => {
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
   await chatIcon(page.locator('.preview')).click();

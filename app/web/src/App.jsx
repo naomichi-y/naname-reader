@@ -1579,27 +1579,58 @@ function ChatMessage({ role, me, status = false, children }) {
   );
 }
 
+// Kept outside the panel, because it is mounted anew in the preview, in the dialog and for each article while an answer is being written
+const EMPTY_CHAT = { messages: null, pending: null, error: null, draft: '', answers: 0 };
+const chats = new Map();
+const chatsListeners = new Set();
+const chatsStore = {
+  subscribe(listener) {
+    chatsListeners.add(listener);
+    return () => chatsListeners.delete(listener);
+  },
+  get: (id) => chats.get(id) ?? EMPTY_CHAT,
+  update(id, change) {
+    const current = chatsStore.get(id);
+    chats.set(id, { ...current, ...(typeof change === 'function' ? change(current) : change) });
+    chatsListeners.forEach((listener) => listener());
+  },
+};
+
+async function sendChat(id) {
+  const { draft, pending, messages } = chatsStore.get(id);
+  const question = draft.trim();
+  if (!question || pending || !messages) return;
+  chatsStore.update(id, { error: null, draft: '', pending: { question, text: '' } });
+  try {
+    const saved = await api.askChat(id, question, (delta) =>
+      chatsStore.update(id, (chat) => ({ pending: { ...chat.pending, text: chat.pending.text + delta } })),
+    );
+    chatsStore.update(id, (chat) => ({ messages: saved, pending: null, answers: chat.answers + 1 }));
+  } catch (err) {
+    chatsStore.update(id, (chat) => ({ error: err.message, pending: null, draft: chat.draft || question }));
+  }
+}
+
 function ChatBox({ article, me }) {
-  const [messages, setMessages] = useState(null);
-  const [draft, setDraft] = useState('');
-  const [pending, setPending] = useState(null);
-  const [error, setError] = useState(null);
-  const busy = useRef(false);
+  const { messages, pending, error, draft } = useSyncExternalStore(chatsStore.subscribe, () => chatsStore.get(article.id));
+  const [loadError, setLoadError] = useState(null);
   const log = useRef(null);
   const panel = useRef(null);
   const move = useChatMove(panel);
 
   useEffect(() => {
     let cancelled = false;
+    const { answers } = chatsStore.get(article.id);
     api
       .chat(article.id)
       .then((data) => {
-        if (!cancelled) setMessages(data.messages);
+        // An answer that arrived meanwhile is newer than this response
+        if (chatsStore.get(article.id).answers === answers) chatsStore.update(article.id, { messages: data.messages });
       })
       .catch((err) => {
         if (cancelled) return;
-        setMessages([]);
-        setError(err.message);
+        chatsStore.update(article.id, (chat) => ({ messages: chat.messages ?? [] }));
+        setLoadError(err.message);
       });
     return () => {
       cancelled = true;
@@ -1608,24 +1639,11 @@ function ChatBox({ article, me }) {
 
   useEffect(() => {
     log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, pending, error]);
+  }, [messages, pending, error, loadError]);
 
-  const send = async () => {
-    const question = draft.trim();
-    if (!question || busy.current || !messages) return;
-    busy.current = true;
-    setError(null);
-    setDraft('');
-    setPending({ question, text: '' });
-    try {
-      setMessages(await api.askChat(article.id, question, (delta) => setPending((p) => p && { ...p, text: p.text + delta })));
-    } catch (err) {
-      setError(err.message);
-      setDraft((d) => d || question);
-    } finally {
-      busy.current = false;
-      setPending(null);
-    }
+  const send = () => {
+    setLoadError(null);
+    sendChat(article.id);
   };
 
   return (
@@ -1648,7 +1666,7 @@ function ChatBox({ article, me }) {
             {pending.text || <><Spinner />{t('chat.answering')}</>}
           </ChatMessage>
         )}
-        {error && <p className="dialog-error">{error}</p>}
+        {(error || loadError) && <p className="dialog-error">{error || loadError}</p>}
       </div>
       <form
         className="chat-form"
@@ -1664,7 +1682,7 @@ function ChatBox({ article, me }) {
           aria-label={t('chat.question')}
           placeholder={t('chat.placeholder')}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => chatsStore.update(article.id, { draft: e.target.value })}
           onKeyDown={(e) => {
             // Enter also confirms a conversion in an input method, and that must not send. Safari marks it with keyCode 229 only
             if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;

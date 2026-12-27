@@ -22,7 +22,8 @@ Press the "Ask about this article" icon (it is shown only while an LLM model is 
 | Language of the answer | The language of the question, whatever language the article is in. The translation language is not used |
 | Scope of the answer | Based on the article. The model may add background or explain terms from general knowledge, and is told to say so when something is not stated in the article |
 | Length of a question | Up to 2,000 characters (`MAX_QUESTION_CHARS` in `chat.js`). A longer one is refused without calling the LLM |
-| When moving to another article | The panel stays open and switches to the title and the saved conversation of the new article. An answer still being written for the previous article is finished and saved on the server |
+| When moving to another article | The panel stays open and switches to the title and the saved conversation of the new article. An answer still being written for the previous article is finished and saved on the server, and is shown when that article is opened again |
+| While an answer is being written | It goes on when the panel is closed and opened again, and when moving between the preview, the full-text dialog and other articles. The text typed in the input field is also kept for each article. Both are gone after a reload |
 | Closing | The × of the panel, or the icon again. The panel is closed after a reload |
 | The preview and the dialog of the same article | They show the same saved conversation |
 | While the LLM model is "Do not use" | The icon is not shown, and saved conversations cannot be opened. They are kept |
