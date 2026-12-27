@@ -121,7 +121,8 @@ Run all of them even if the first one fails, so that the report covers everythin
 If any of them fails:
 
 - Because of a fix of step 2: take that fix out with `git revert`, report the finding as not fixed, record the new commit with `git rev-parse HEAD`, and run all the tests again.
-- For any other reason, or when the cause is not clear: **stop here and do not go on to step 5**. Report the names of the failed tests and the relevant output, together with the findings of the reviews.
+- When fixes were made and the cause is not clear: run only the failed suite on the commit recorded in step 1, in a separate checkout (`git worktree add --detach <path in the scratchpad directory> <commit>`, removed afterwards). If it passes there, a fix is the cause.
+- For any other reason, or when the cause is still not clear: **stop here and do not go on to step 5**. Report the names of the failed tests and the relevant output, together with the findings of the reviews.
 
 The commands copy a fixed list of files and directories of `app/` into the container. If a suite fails because a file or directory the branch adds directly under `app/` is missing there (a module that cannot be found), say in the report that the commands in `README.md` and the list need that entry: CI checks out the whole tree and would pass.
 
