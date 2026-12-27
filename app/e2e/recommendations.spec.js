@@ -120,3 +120,44 @@ test('a late response from before a feed was added does not turn "Added" back in
   await expect(addButton).toHaveCount(0);
   await expect(row).toContainText('Added');
 });
+
+test('a late response of the wait for a running search does not turn "Added" back into "Add"', async ({ page, app }) => {
+  save(app.db, RESULT);
+  open(app.db, 5);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let hold = false;
+  let waiting = 0;
+  let added = false;
+  await page.route('**/api/recommendations', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const subscribed = added;
+    const late = hold && !added;
+    if (late) {
+      waiting += 1;
+      await held;
+    }
+    await route.fulfill({ json: { ...RESULT, opened: 5, min_opened: 5, running: !subscribed && !late, feeds: [{ ...RESULT.feeds[0], subscribed }] } });
+  });
+  await page.route('**/api/feeds', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    added = true;
+    app.db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('http://127.0.0.1/added.xml', 'Added', 0)").run();
+    await route.fulfill({ status: 201, json: { feed: { id: 0, title: 'Added' }, added: 0 } });
+  });
+  await page.goto('/recommendations');
+  const row = page.locator('.recommendations .settings-row');
+  const addButton = row.getByRole('button', { name: 'Add "Suggested Blog"' });
+  await expect(addButton).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  hold = true;
+  await expect.poll(() => waiting).toBeGreaterThan(0);
+  await addButton.click();
+  await page.getByRole('dialog').getByLabel('Site or feed URL').press('Enter');
+  await expect(row).toContainText('Added');
+  const late = page.waitForResponse((res) => res.url().endsWith('/api/recommendations'));
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(addButton).toHaveCount(0);
+});

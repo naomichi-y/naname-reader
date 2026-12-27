@@ -32,9 +32,13 @@ export function useRecommendations(load, search, reloadKey, onError) {
   const running = Boolean(data?.running) && !finding;
   useEffect(() => {
     if (!running) return;
-    const timer = setInterval(() => load().then((d) => shown.current && setData(d)).catch(() => {}), RECOMMENDATION_POLL_MS);
-    return () => clearInterval(timer);
-  }, [load, running]);
+    let current = true;
+    const timer = setInterval(() => load().then((d) => current && setData(d)).catch(() => {}), RECOMMENDATION_POLL_MS);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [load, reloadKey, running]);
 
   const find = async () => {
     if (findingRef.current) return;
