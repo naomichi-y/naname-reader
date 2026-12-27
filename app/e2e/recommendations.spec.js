@@ -192,3 +192,17 @@ test('on a narrow screen the hidden feeds fit the width', async ({ page, app }) 
   await expect(page.getByRole('button', { name: /^Show "A hidden feed/ })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('hiding a feed that a newer search replaced shows the reason and loads the newer result', async ({ page, app }) => {
+  save(app.db, { ...RESULT, feeds: RESULT.feeds.slice(0, 1) });
+  open(app.db, 5);
+  await page.route('**/api/recommendations/hidden', async (route) => {
+    app.db.prepare("UPDATE settings SET value = ? WHERE key = 'feed_recommendations'").run(JSON.stringify({ ...RESULT, feeds: [{ ...RESULT.feeds[0], url: 'http://127.0.0.1/newer.xml', title: 'Newer Blog' }] }));
+    await route.continue();
+  });
+  await page.goto('/recommendations');
+  await page.getByRole('button', { name: 'Hide "Suggested Blog"' }).click();
+  await expect(page.getByText(/no longer among the recommended feeds/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hide "Newer Blog"' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Hide "Suggested Blog"' })).toHaveCount(0);
+});
