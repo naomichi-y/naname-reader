@@ -400,6 +400,14 @@ test('whitespace past the limit of one article is returned as is without being s
   assert.deepEqual(splitHtml(`${p}${p}${blank}`, 1000, 200), { pieces: [{ html: p + p }, { literal: blank }], cut: false });
 });
 
+test('whitespace that is not sent does not use up the limit of one article', () => {
+  const blank = ' '.repeat(1000);
+  const pre = `<pre>${'y'.repeat(10)}</pre>`;
+  const { pieces, cut } = splitHtml(`${`${blank}${pre}`.repeat(5)}<p>Hello</p>`, 8192, 2000);
+  assert.equal(cut, false);
+  assert.deepEqual(pieces.filter((piece) => 'html' in piece), [{ html: '<p>Hello</p>' }]);
+});
+
 test('LLM: the model is the one chosen when the translation started, even if it changes while the body is being split', async () => {
   net = stubFetch(() => json(message('<p>y</p>')));
   const translating = translateHtml('<p>x</p>', 'https://example.com/', meta, 'ja');
