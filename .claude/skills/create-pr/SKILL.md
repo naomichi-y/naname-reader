@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 This skill pushes a branch only after it has passed the tests on this machine and the findings of both reviews have been reported (a review that could not be run is handled as written below, and a branch that changes no code needs no review: step 3). Pushes made outside this skill follow `CLAUDE.md`. This holds for a new pull request and for commits added to a pull request that is already open. Go through the steps in order. When a step says to stop, do not go on to the later steps: report and wait for the user.
 
-Do not fix anything on your own in this skill. When a test fails or a review finds a problem, report it and let the user decide what to fix.
+When a test fails, report it and let the user decide: do not fix it on your own. Review findings that can be fixed without a decision of the user are fixed before the report ("Fix what can be fixed" in step 4); the others are reported as they are.
 
 A check that could not be run is not a check that passed. Never read a missing result as "passed" or "no finding".
 
@@ -85,29 +85,51 @@ Must covers only what this branch adds or makes worse. A problem that was there 
 
 Classify by what the finding is, not by the grade the review gave it: a rule of `CLAUDE.md` that this branch breaks is a Must even when `code-review` calls it a nit, and a problem it calls important is a Suggestion when it needs rare conditions to arise. Must is the class that stops the pull request, so keep it for what the user would not want merged: when unsure between Must and Suggestion, choose Suggestion and say in the table why it is not a Must.
 
+### Fix what can be fixed
+
+Before reporting, fix every finding, of any class, whose fix is clear. Typing `/create-pr` is also the request to commit these fixes.
+
+Leave a finding as it is, and report it, when any of these applies:
+
+- There is more than one reasonable fix, or the finding may not be a real problem.
+- The fix changes a specification, an initial value, saved data, or which billed service is called and when (what `new-feature` says to ask the user about).
+- The fix is large, or reaches well beyond what the branch changes.
+
+Then:
+
+1. Make the fixes by the rules of `CLAUDE.md` (both languages of the docs, applying to the running app) and add a test for a fixed bug. Commit them on the branch, apart from the user's commits. Do not amend or rebase existing commits.
+2. Run all of step 2 again on the new commit. If a test fails because of a fix, take that fix out with `git revert` and report the finding as not fixed, and run the tests again.
+3. Record the new commit with `git rev-parse HEAD`: from here on it is the commit that step 5 pushes. Do not run the reviews again; say in the report that the fixes themselves were not reviewed.
+
+### Report
+
 Report in one table, Must first, in the language the user is writing in:
 
-| ID | Class | Source | Location | Finding | Proposed fix |
+| ID | Class | Source | Finding | Fix | State |
 |---|---|---|---|---|---|
-| M1 | Must | code-review | `app/server/x.js:42` | What is wrong and when it happens | How to fix it |
+| [M1](app/server/x.js#L42) | Must | code-review | What is wrong and when it happens | How it was fixed, or how to fix it | Fixed (`abc1234`), or not fixed and why |
 
 - ID is the first letter of the class and a number: `M1`, `M2`, … for Must, `S1`, … for Suggestion, `I1`, … for IMO. The user names findings by these IDs when saying which to fix, so an ID names one finding for the whole conversation. When the skill runs again in the same conversation, a finding that is reported again keeps its ID, and a new finding gets the next number that was never used: after `M1` to `M3`, the next new Must is `M4` even if `M1` to `M3` are fixed. Never give an old ID to another finding.
+- The ID is a link to the place of the finding (the path from the root of the repository, with `#L` and the line). There is no separate column for the location.
 - Source is `code-review` or `security-review`.
 - If the same problem comes from both, write it once and name both sources.
-- Above the table, write the test results (unit, E2E), which reviews ran to the end, and the number of findings per class. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
+- Above the table, write the test results (unit, E2E), which reviews ran to the end, and the number of findings per class, fixed and not fixed. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
 - If there is no finding, say so in one line and leave out the table.
 
 Then:
 
+"Must", "Suggestion" and "IMO" below mean the findings that are not fixed.
+
 - **One or more Must**: stop. Do not push and do not create the pull request. When the user has the fixes made and committed, report that they are committed and ask the user to type `/create-pr` again. Do not start the tests and the reviews again on your own: a run ends in a push, so the user starts each one.
    - The user can reject a Must (it is not a real problem) or lower it to Suggestion, by its ID. Only the user decides this: do not suggest it just to get past the stop. Then continue in the same run by the rules below, as long as no other Must is left. If the finding is reported again later in the conversation, keep the user's decision and say so in the table.
 - **Suggestion or IMO only**: show the table and ask whether to go ahead as is. Go on to step 5 only after the user says yes.
-- **No finding**: go on to step 5.
+- **Findings were fixed in this run, and none is left**: show the table and ask whether to go ahead, because the user has not seen the fixes. Go on to step 5 only after the user says yes.
+- **No finding at all**: go on to step 5.
 - **A review was not run and there is no Must**: never go on without asking, even when there is no finding or neither review ran. Show the warning and ask whether to go ahead without that review; go on to step 5 only after the user says yes. When the other review found a Must, the first rule applies: stop.
 
 ## 5. Push, and create or update the pull request
 
-1. Confirm that nothing changed since step 1: `git rev-parse HEAD` is the commit recorded there and `git status --short` prints nothing. If either differs (for example a finding was fixed and committed while the table was on the screen), do not push, because the new commit has gone through neither the tests nor the reviews: report it and ask the user to type `/create-pr` again.
+1. Confirm that nothing changed since the commit was recorded: `git rev-parse HEAD` is the recorded commit (the one of step 1, or the one recorded after the fixes of step 4) and `git status --short` prints nothing. If either differs (for example something was committed while the table was on the screen), do not push, because the new commit has gone through neither the tests nor the reviews: report it and ask the user to type `/create-pr` again.
    - Also run the `gh pr list` of step 1.7 again and compare the number, `baseRefName` and `headRefOid`. If one of them is no longer the same (the pull request was merged or closed while the checks ran, one was opened, or commits were added on GitHub), do not push: report it. A changed `body` is not a reason to stop.
 2. Push the branch with `git push -u origin HEAD` (skip this when GitHub is already at the recorded commit). Never add `--force` or `--force-with-lease`: if the push is rejected, stop and report.
    - If it fails on authentication, push once over HTTPS with the credentials of `gh`: `git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/<owner>/<repository>.git HEAD:refs/heads/<branch>`, and say in the report that this was needed.

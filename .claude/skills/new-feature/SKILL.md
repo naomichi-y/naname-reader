@@ -22,7 +22,10 @@ Before opening the code, read in this order.
 | The article list, preview, read state, bookmarks | `docs/en/articles.md` |
 | Translation, the top and bottom panes | `docs/en/translation.md` |
 | Article summaries (Amazon Bedrock) | `docs/en/summary.md` |
+| Recommended feeds | `docs/en/recommendations.md` |
 | Analytics, usage totals | `docs/en/analytics.md` |
+| Display language, UI text | `docs/en/display-language.md` |
+| Theme, colors | `docs/en/theme.md` |
 | Login, environment variables, outbound requests, handling of HTML, tables | `docs/en/operations.md` |
 
 After reading, check the following.
@@ -70,7 +73,7 @@ Rules to keep.
 - **Keep comments to a minimum.** The default is "do not write one". Write one only for a reason without which a later reader would break or misunderstand the code (the reason for a security check, a counterintuitive order or value, a workaround, a mechanism that avoids billing, a "if you change this, change that other place too" note). One line per place.
   - Do not write: explanations that are clear from reading the code or configuration, restatements of names, descriptions at the top of a file, separator headings, history or dates, references to the docs. Specifications and history go in the docs.
   - The same applies to `compose.yaml`, `Dockerfile`, `.env.example`, and tests. A test conveys its content through its name (`test('…')`); do not write comments that trace the steps.
-- Descriptive text on the screen (the notes shown under a settings item or under a table) is neither too long nor cut too short. The guide is 3 to 5 sentences per place. Always write: "what it is used for", "how to choose or use it (such as how the fields relate)", "what happens when it is changed", and "the conditions for choosing it (API key, permission)". Do not write that a service costs money or that content is sent to its provider: both are obvious for a service the user chose (2026-12-27: the user asked for these sentences to be removed). What is not shown on the screen and goes in the docs is the explanation of how it works (the timing of fetches, internal rules, the fine handling of exceptions). When adding a sentence, first check that it does not overlap with a sentence already there. (2026-12-26: it was pointed out that 7 sentences is too long and that cutting down to 2 sentences is too simplistic)
+- Descriptive text on the screen (the notes shown under a settings item or under a table) is neither too long nor cut too short. The guide is 3 to 5 sentences per place. Always write: "what it is used for", "how to choose or use it (such as how the fields relate)", "what happens when it is changed", and "the conditions for choosing it (API key, permission)". Do not write that a service costs money or that content is sent to its provider: both are obvious for a service the user chose (2026-12-27: the user asked for these sentences to be removed). The same applies to confirmations and tooltips. The estimated costs on the Analytics page are not affected, and the docs still state what is billed and what is sent where. What is not shown on the screen and goes in the docs is the explanation of how it works (the timing of fetches, internal rules, the fine handling of exceptions). When adding a sentence, first check that it does not overlap with a sentence already there. (2026-12-26: it was pointed out that 7 sentences is too long and that cutting down to 2 sentences is too simplistic)
 - Make sure it does not break on narrow screens (720px or less) or in dark mode. Use CSS variables for colors (`--accent`, `--muted`, and so on).
 - Do not add changes that were not asked for. If you judged one necessary and added it, always say so in the report.
 
@@ -88,7 +91,7 @@ These are the types of defects found when the whole source was reviewed on 2026-
 
 **Server (authentication)**
 
-- Put a security check at the shared entrance, not on each route, and when a route is added confirm that the check applies to it (the same-origin check covered only `/auth`, so `/api` accepted requests from other sites).
+- Put a security check at the shared entrance, not on each route, and when a route is added confirm that the check applies to it (the same-origin check covered only `/auth`, so `/api` accepted requests from other sites). Exception: the shared check in `auth.js` does not cover `/auth/`, so a new POST route there calls `sameOrigin` itself.
 - Count failures before the time-consuming verification (`await`). If counted afterwards, everything sent at the same time proceeds all the way to verification.
 - Make sure a number used for invalidation (such as `token_version`) does not return to the same value even after it is recreated.
 - When the limit on records held in memory is exceeded, do not delete everything. Discard starting from what is safe to delete.
@@ -99,16 +102,15 @@ These are the types of defects found when the whole source was reviewed on 2026-
 - Do not send the parts known not to be translated or used (such as code).
 - Input that exceeds the limit is split or dropped before sending (do not send it and let it fail).
 - Look at why the model stopped (cut off at the output limit, refused) before saving its output. A saved result is reused, so a broken one stays (a summary cut off partway was saved as a normal one).
-- When two paths have the same shape (translation and summary), a check that one has is needed in the other too.
+- When several paths have the same shape (everything that calls `complete` in `llm-client.js`: translation, summary, recommended feeds, AI picks), a check that one has is needed in the others too.
 - The ID kept in the usage record has the same shape as the key used to look up the rate (the name in the response may have a different shape).
 
 **Server (values coming from outside)**
 
 - A URL that came from outside is narrowed to `http` / `https` only before it is saved (it is passed to links and `window.open`).
 - "Check, then register" processing is handled with `INSERT OR IGNORE` and a check of the result, so that it does not break even when requests arrive at the same time.
-
 - A regular expression run on text from outside must not slow down on input that never closes (`<meta\s[^>]*>` on a page of unclosed `<meta ` stopped the server for about a minute). Scan once from the start (`tagsOf` in `html-tags.js`) or limit the length.
-- Text that is not HTML (a title) does not go through the processing that removes HTML tags: `Vec<T>` loses `<T>`. Use `toTitle`.
+- Text that is not HTML (a title) does not go through the processing that removes HTML tags: `Vec<T>` loses `<T>`. Use `toTitle`. Its result is plain text that can still contain tags: show it only as text (React text, `escapeHtml`), never as HTML.
 - When a tag is allowed in `cleanHtml`, make every attribute of it that holds a URL absolute (`srcset` of `<source>` was left relative and pointed at the reader's own domain).
 - Processing that fetches an outside site on a schedule sends the validators it was given (`ETag`, `Last-Modified`), waits longer after each failure, and follows `Retry-After`.
 
@@ -129,7 +131,8 @@ Found on 2026-12-27.
 
 - A screen with no data shows the next thing to do, with its button, not only "there is nothing" (Home with no feeds).
 - When the text or layout of a part is changed, search for the other screens of the same shape and change them together (the header row of Home was shortened and the one of Recommended feeds was left).
-- In development mode a saved file is live at once. Do not save a state that has not been built or tested for long (a hook placed after an early return blanked the settings page).
+- In development mode a saved file is live at once. Save related changes together and do not leave a broken state for long.
+- Hooks go before any early return, and a changed screen is opened or covered by its E2E test: the build and the unit tests pass even when the screen is blank (a hook placed after an early return blanked the settings page).
 
 ## 4. Verify
 
