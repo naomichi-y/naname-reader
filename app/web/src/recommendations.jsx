@@ -21,7 +21,11 @@ export function useRecommendations(load, search, reloadKey, onError) {
   }, []);
 
   useEffect(() => {
-    load().then((d) => shown.current && setData(d)).catch(onError);
+    let current = true;
+    load().then((d) => current && setData(d)).catch(onError);
+    return () => {
+      current = false;
+    };
   }, [load, reloadKey, onError]);
 
   // A search started before this screen was opened again is still running on the server. Wait for it without starting another (each one is billed)
