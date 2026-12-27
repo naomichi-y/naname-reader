@@ -264,7 +264,7 @@ export default {
   'settings.recommend.articles_title': 'Opened articles used for recommended feeds',
   'settings.recommend.hint': 'A search for recommended feeds is based on the titles of this many articles you opened most recently. More articles cover a wider range of your interests; fewer keep the suggestions close to what you read lately. It is saved as soon as it is chosen and used from the next search; the result already shown does not change.',
   'settings.retention.days': '{n} days',
-  'settings.retention.hint': 'Read articles older than this (counted from when you read them) are deleted automatically, along with their translations and summaries. Unread and bookmarked articles are never deleted. If you shorten the period, articles past it are deleted at the next cleanup (once a day). Deleted articles cannot be restored.',
+  'settings.retention.hint': 'Read articles older than this (counted from when you read them) are deleted automatically, along with their translations, summaries and chats. Unread and bookmarked articles are never deleted. If you shorten the period, articles past it are deleted at the next cleanup (once a day). Deleted articles cannot be restored.',
   'settings.retention.never': 'Never delete',
   'settings.retention.title': 'Keep read articles for',
   'settings.saved.chats.confirm': 'Delete the saved chats of all articles?\nArticles are kept.',
