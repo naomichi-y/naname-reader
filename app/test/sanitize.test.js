@@ -134,3 +134,7 @@ test('what looks like a comment or a tag inside an attribute value does not remo
   const html = cleanHtml('<p>one</p><img alt="How <!-- works <iframe>" src="/a.png"><p>two</p><!-- ad --><p>three</p><iframe></iframe><p>four</p>', BASE);
   assert.match(html, /^<p>one<\/p><img [^>]*src="https:\/\/example\.com\/a\.png"[^]*<p>two<\/p><p>three<\/p><p>four<\/p>$/);
 });
+
+test('an iframe that is never closed does not take the text up to the end of a later one', () => {
+  assert.equal(cleanHtml('<iframe src="https://x.example/1"><p>body</p><iframe src="https://x.example/2"></iframe><p>end</p>'), '<p>body</p><p>end</p>');
+});

@@ -37,14 +37,14 @@ const HIDDEN = new Set(['script', 'style', 'iframe']);
 export function withoutHidden(html) {
   // Every tag is matched, so that what looks like a tag inside an attribute value is stepped over
   const opens = /<!--|<\/?([a-z][^\s/>]*)/gi;
-  const closes = {};
-  const closeAfter = (name, from) => {
-    if (closes[name] === undefined || (closes[name] >= 0 && closes[name] < from)) {
-      const pattern = new RegExp(`</${name}(?=[\\s/>])`, 'gi');
+  const found = {};
+  const nextTag = (tag, from) => {
+    if (found[tag] === undefined || (found[tag] >= 0 && found[tag] < from)) {
+      const pattern = new RegExp(`<${tag}(?=[\\s/>])`, 'gi');
       pattern.lastIndex = from;
-      closes[name] = pattern.exec(html)?.index ?? -1;
+      found[tag] = pattern.exec(html)?.index ?? -1;
     }
-    return closes[name];
+    return found[tag];
   };
   let out = '';
   let from = 0;
@@ -61,8 +61,11 @@ export function withoutHidden(html) {
         opens.lastIndex = end;
         continue;
       }
-      const selfClosed = name === 'iframe' && html[end - 2] === '/';
-      const close = selfClosed ? -1 : closeAfter(name, end);
+      let close = nextTag(`/${name}`, end);
+      if (name === 'iframe') {
+        const next = nextTag(name, end);
+        if (html[end - 2] === '/' || (next >= 0 && next < close)) close = -1;
+      }
       if (close >= 0) end = html.indexOf('>', close) + 1 || html.length;
       else if (name !== 'iframe') break;
     }
