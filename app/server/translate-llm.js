@@ -62,10 +62,8 @@ export const llm = {
     return { text: translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, source };
   },
 
-  async html(chunks, target, use) {
+  async html(chunks, target, use, model) {
     const system = htmlSystem(languageName(target));
-    // Do not change models within one article even if the setting changes while translating
-    const model = getLlmModel();
     const out = new Array(chunks.length);
     let next = 0;
     // If any one fails, the translation is unusable. Do not send the remaining chunks (whatever is sent is billed)

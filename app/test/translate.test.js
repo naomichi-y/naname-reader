@@ -399,3 +399,13 @@ test('whitespace past the limit of one article is returned as is without being s
   const blank = ' '.repeat(50);
   assert.deepEqual(splitHtml(`${p}${p}${blank}`, 1000, 200), { pieces: [{ html: p + p }, { literal: blank }], cut: false });
 });
+
+test('LLM: the model is the one chosen when the translation started, even if it changes while the body is being split', async () => {
+  net = stubFetch(() => json(message('<p>y</p>')));
+  const translating = translateHtml('<p>x</p>', 'https://example.com/', meta, 'ja');
+  setLlmModel(NONE);
+  await translating;
+  assert.equal(net.calls.length, 1);
+  assert.ok(decodeURIComponent(net.calls[0].url).includes(MODEL));
+  assert.equal(calls()[0].model, MODEL);
+});
