@@ -347,3 +347,10 @@ test('an item whose link, guid or title has attributes but no text does not stop
   assert.equal(getFeed(feed.id).last_error, null);
   assert.deepEqual(articlesOf(feed.id).map((a) => [a.guid, a.url]), [['a', null], [`${HOST}/b`, `${HOST}/b`], ['c', `${HOST}/c`]]);
 });
+
+test('the first feed link that can be used is taken, and an & that is not escaped in it is kept as written', async () => {
+  const link = (href) => `<link rel="alternate" type="application/rss+xml" href="${href}">`;
+  const page = `<html><head>${link('feed:https://a.example/rss')}${link('/feed?type=rss&section=news')}</head></html>`;
+  stub = stubFetch((url) => (url === `${HOST}/` ? htmlResponse(page) : url === `${HOST}/feed?type=rss&section=news` ? xmlResponse(rss('News', [])) : null));
+  assert.equal((await discoverFeed(`${HOST}/`)).parsed.title, 'News');
+});
