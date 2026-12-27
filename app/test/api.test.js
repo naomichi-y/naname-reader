@@ -258,7 +258,7 @@ test('translation language can be changed; an unsupported language is rejected w
   await call('/settings', { method: 'PUT', json: { language: 'ja' } });
 });
 
-test('retention period for read articles is chosen in settings; it starts at 90 days and unsupported values are rejected', async () => {
+test('retention period for articles is chosen in settings; it starts at 90 days and unsupported values are rejected', async () => {
   const before = (await call('/settings')).data;
   assert.deepEqual([before.article_retention_days, before.article_retention_choices], [90, [30, 60, 90, 180, 365, 0]]);
   const saved = await call('/settings', { method: 'PUT', json: { article_retention_days: 0 } });
@@ -832,16 +832,6 @@ test('a login redirect or a page under /assets/ is not kept in a cache', async (
   const redirect = await at('/assets/index-old.js');
   assert.equal(redirect.status, 302);
   assert.equal(redirect.headers.get('cache-control'), 'no-store');
-});
-
-test('marking an article as unread records when, so that it is kept for the whole period again', async () => {
-  const id = article({ feed_id: ids.beta, title: 'Unread again', published_at: now, created_at: now - 200 * DAY });
-  await call(`/articles/${id}/read`, { method: 'POST', json: { read: true } });
-  await call(`/articles/${id}/read`, { method: 'POST', json: { read: false } });
-  const row = db.prepare('SELECT read_at, unread_at FROM articles WHERE id = ?').get(id);
-  assert.equal(row.read_at, null);
-  assert.ok(row.unread_at >= now);
-  db.prepare('DELETE FROM articles WHERE id = ?').run(id);
 });
 
 test('importing OPML skips a feed that was saved with its URL as written in the file', async () => {

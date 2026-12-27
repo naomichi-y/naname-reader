@@ -123,7 +123,7 @@ for (const [key, former] of [['llm_model', 'global.anthropic.claude-sonnet-5-6']
   db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, inUse ? former : 'none');
 }
 
-for (const name of ['unread_at', 'translated_cut', 'translated_full_cut']) {
+for (const name of ['translated_cut', 'translated_full_cut']) {
   if (!columns.includes(name)) db.exec(`ALTER TABLE articles ADD COLUMN ${name} INTEGER`);
 }
 if (!columns.includes('bookmarked_at')) db.exec('ALTER TABLE articles ADD COLUMN bookmarked_at INTEGER');

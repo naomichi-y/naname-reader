@@ -123,7 +123,7 @@ export function installArticleApi(api) {
     const article = getArticle(c.req.param('id'));
     const body = await c.req.json().catch(() => ({}));
     const readAt = body.read === false ? null : Date.now();
-    db.prepare('UPDATE articles SET read_at = ?, read_by = ?, unread_at = ? WHERE id = ?').run(readAt, readAt ? 'article' : null, readAt ? null : Date.now(), article.id);
+    db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?').run(readAt, readAt ? 'article' : null, article.id);
     return c.json({ read_at: readAt });
   });
 

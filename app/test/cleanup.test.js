@@ -18,28 +18,26 @@ beforeEach(() => {
 });
 afterEach(() => stub?.restore());
 
-const add = (guid, { read = null, bookmarked = null, created = NOW, unread = null } = {}) =>
-  db.prepare("INSERT INTO articles (feed_id, guid, title, published_at, read_at, bookmarked_at, created_at, unread_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(feedId, guid, guid, NOW - 200 * DAY, read, bookmarked, created, unread);
+const add = (guid, { read = null, bookmarked = null, created = NOW } = {}) =>
+  db.prepare("INSERT INTO articles (feed_id, guid, title, published_at, read_at, bookmarked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(feedId, guid, guid, NOW - 200 * DAY, read, bookmarked, created);
 const guids = () => db.prepare('SELECT guid FROM articles WHERE feed_id = ? ORDER BY guid').all(feedId).map((a) => a.guid);
 
-test('deletes articles read, or taken in and left unread, more than 90 days ago, but not bookmarked ones', () => {
+test('deletes articles taken in more than 90 days ago, read or unread, but not bookmarked ones', () => {
   assert.deepEqual([DEFAULT_ARTICLE_RETENTION_DAYS, getArticleRetentionDays(), USAGE_RETENTION_MONTHS], [90, 90, 13]);
-  add('old-read', { read: NOW - 91 * DAY });
-  add('old-read-bookmarked', { read: NOW - 91 * DAY, bookmarked: NOW - 91 * DAY });
-  add('recent-read', { read: NOW - 89 * DAY });
+  add('old-read-recently', { created: NOW - 91 * DAY, read: NOW - DAY });
   add('old-unread', { created: NOW - 91 * DAY });
-  add('old-unread-bookmarked', { created: NOW - 91 * DAY, bookmarked: NOW - 91 * DAY });
+  add('old-bookmarked', { created: NOW - 91 * DAY, bookmarked: NOW - 91 * DAY });
+  add('recent-read', { created: NOW - 89 * DAY, read: NOW - 89 * DAY });
+  add('recent-unread', { created: NOW - 89 * DAY });
   add('old-published-taken-in-now');
-  add('old-read-recently', { read: NOW - DAY, created: NOW - 200 * DAY });
-  add('old-unread-again', { unread: NOW - DAY, created: NOW - 200 * DAY });
 
   assert.equal(cleanup(NOW).articles, 2);
-  assert.deepEqual(guids(), ['old-published-taken-in-now', 'old-read-bookmarked', 'old-read-recently', 'old-unread-again', 'old-unread-bookmarked', 'recent-read']);
+  assert.deepEqual(guids(), ['old-bookmarked', 'old-published-taken-in-now', 'recent-read', 'recent-unread']);
   assert.equal(cleanup(NOW).articles, 0);
 });
 
 test('deleted articles are not ingested again while still in the feed; deleting the feed also clears the remembered ones', async () => {
-  add('g-old', { read: NOW - 91 * DAY });
+  add('g-old', { created: NOW - 91 * DAY });
   cleanup(NOW);
   assert.deepEqual(guids(), []);
 
@@ -77,16 +75,16 @@ test('retention period for articles can be changed in settings; only fixed day c
   assert.equal(setArticleRetentionDays('30'), false);
   assert.equal(getArticleRetentionDays(), 90);
 
-  add('read-40-days-ago', { read: NOW - 40 * DAY });
-  add('read-20-days-ago', { read: NOW - 20 * DAY });
+  add('taken-in-40-days-ago', { created: NOW - 40 * DAY });
+  add('taken-in-20-days-ago', { created: NOW - 20 * DAY });
   assert.equal(cleanup(NOW).articles, 0);
 
   assert.equal(setArticleRetentionDays(30), true);
   assert.equal(cleanup(NOW).articles, 1);
-  assert.deepEqual(guids(), ['read-20-days-ago']);
+  assert.deepEqual(guids(), ['taken-in-20-days-ago']);
 
-  add('read-years-ago', { read: NOW - 2000 * DAY });
+  add('taken-in-years-ago', { created: NOW - 2000 * DAY });
   assert.equal(setArticleRetentionDays(0), true);
   assert.equal(cleanup(NOW).articles, 0);
-  assert.deepEqual(guids(), ['read-20-days-ago', 'read-years-ago']);
+  assert.deepEqual(guids(), ['taken-in-20-days-ago', 'taken-in-years-ago']);
 });

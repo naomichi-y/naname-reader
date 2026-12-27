@@ -15,8 +15,7 @@ export function usageCutoff(now = Date.now()) {
 
 function removeOldArticles(now, days) {
   const before = now - days * DAY_MS;
-  // An unread article counts from when it was taken in, or from when it was marked as unread again
-  const old = 'COALESCE(read_at, unread_at, created_at) < ? AND bookmarked_at IS NULL';
+  const old = 'created_at < ? AND bookmarked_at IS NULL';
   return transaction(() => {
     // Remember the removed articles so the next fetch does not bring them back as unread (feeds.js)
     db.prepare(`INSERT OR IGNORE INTO removed_articles (feed_id, guid, removed_at) SELECT feed_id, guid, ? FROM articles WHERE ${old}`).run(now, before);

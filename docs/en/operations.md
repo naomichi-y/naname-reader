@@ -170,8 +170,8 @@ Articles and usage records keep growing, so those past their period are deleted 
 
 | Target | Condition for deletion |
 |---|---|
-| Articles | Those for which the "Keep articles for" period in the settings has passed. A read article counts from when it was marked as read, an unread one from when it was taken in (from when it was marked as unread again, if it was; `unread_at`). There is no limit on the number of articles. The translation, the summary, and the chat are deleted with them. The period is chosen from 30, 60, 90, 180, or 365 days, or "Never delete" (`ARTICLE_RETENTION_CHOICES`), and is initially 90 days |
-| Articles that are not deleted | Bookmarked articles. Even if an article was published long ago, it is kept for that period after it was taken in or read |
+| Articles | Those for which the "Keep articles for" period in the settings has passed since they were taken in (`created_at`), whether read or unread. Reading an article or marking it as unread again does not extend the period. There is no limit on the number of articles. The translation, the summary, and the chat are deleted with them. The period is chosen from 30, 60, 90, 180, or 365 days, or "Never delete" (`ARTICLE_RETENTION_CHOICES`), and is initially 90 days |
+| Articles that are not deleted | Bookmarked articles. Even if an article was published long ago, it is kept for that period after it was taken in |
 | An install from before unread articles were deleted | Until 2026-12-27 unread articles were never deleted. From then on the period already chosen applies to them too ("Never delete" stays as it is) |
 | Usage records of translation, summarization, recommended feeds, and AI picks | Those before the beginning (Japan time) of the month 13 months ago (`USAGE_RETENTION_MONTHS`). They are not cut in the middle of a month, so that the monthly totals do not become partial |
 
@@ -233,7 +233,7 @@ The SQLite tables are as follows. They are defined in `app/server/db.js`.
 |---|---|
 | `categories` | Categories |
 | `feeds` | Feeds (URL, name, category, icon, the time of the last fetch and its error, the `ETag` and `Last-Modified` of the last success, the number of failures in a row and the time until which the automatic fetch waits) |
-| `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, whether the translation was cut partway, the times of being read, marked as unread again, and bookmarked, how it became read) |
+| `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, whether the translation was cut partway, the times of being read and bookmarked, how it became read) |
 | `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), the result of the last search for recommended feeds (`feed_recommendations`), the last AI picks on Home (`article_recommendations`), and the automatically created value for signing cookies (`session_secret`) |
 | `removed_articles` | The feed and the `guid` of articles deleted after their period passed (remembered so that they are not taken in again) |
 | `users` | The account (one row only). ID, password hash, `token_version`, the profile icon (the image, its type, the time it was saved) |
