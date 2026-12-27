@@ -126,7 +126,7 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
   const [changes, setChanges] = useState(0);
   // Reload when a feed is added or deleted, so that "Added" follows the feed list, and when one is hidden or shown again
   const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, `${feeds.length}:${changes}`, onError);
-  const change = (request) => (url) => request(url).catch(onError).then(() => setChanges((n) => n + 1));
+  const change = (request) => (url) => request(url).then(() => setChanges((n) => n + 1)).catch(onError);
   const enough = data && data.opened >= data.min_opened;
 
   return (
