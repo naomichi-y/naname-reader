@@ -108,6 +108,17 @@ test('a question is sent with Enter, the answer appears below it, and the conver
   await expect(panel(page).locator('.chat-message')).toHaveCount(3);
 });
 
+test('Enter that confirms a conversion of an input method does not send, also in the way Safari reports it (keyCode 229 without isComposing)', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  const input = panel(page).getByLabel('Question');
+  await input.fill('かんじ');
+  await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true });
+  await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 13, isComposing: true, bubbles: true });
+  await expect(input).toHaveValue('かんじ');
+  await expect(panel(page).locator('.chat-message')).toHaveCount(1);
+});
+
 test('the full-text dialog opened from a Home tile has the chat icon at its top, and the panel opens inside the dialog and cannot be dragged out of it', async ({ page, app }) => {
   saveChat(app, app.ids.weather, 'Will it rain?', 'On Sunday.');
   await page.goto('/');

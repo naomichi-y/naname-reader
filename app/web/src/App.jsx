@@ -1666,8 +1666,8 @@ function ChatBox({ article, me }) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            // Enter also confirms a conversion in an input method, and that must not send
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+            // Enter also confirms a conversion in an input method, and that must not send. Safari marks it with keyCode 229 only
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
             e.preventDefault();
             send();
           }}
