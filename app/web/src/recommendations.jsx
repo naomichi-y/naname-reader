@@ -13,6 +13,7 @@ export function useRecommendations(load, search, reloadKey, onError) {
   const [finding, setFinding] = useState(false);
   const findingRef = useRef(false);
   const shown = useRef(true);
+  const latestKey = useRef(reloadKey);
   useEffect(() => {
     shown.current = true;
     return () => {
@@ -22,6 +23,7 @@ export function useRecommendations(load, search, reloadKey, onError) {
 
   useEffect(() => {
     let current = true;
+    latestKey.current = reloadKey;
     load().then((d) => current && setData(d)).catch(onError);
     return () => {
       current = false;
@@ -44,8 +46,15 @@ export function useRecommendations(load, search, reloadKey, onError) {
     if (findingRef.current) return;
     findingRef.current = true;
     setFinding(true);
+    let key = latestKey.current;
     try {
-      const d = await search();
+      let d = await search();
+      // The list changed during the search (a feed was added or hidden), so this answer may be from before that
+      while (shown.current && key !== latestKey.current) {
+        key = latestKey.current;
+        // A search is billed: keep its answer when the reload fails
+        d = await load().catch(() => d);
+      }
       if (shown.current) setData(d);
     } catch (err) {
       onError(err);
@@ -85,16 +94,77 @@ function SampleThumbnail({ url }) {
   );
 }
 
+function FeedLabel({ feed, children }) {
+  return (
+    <span className="settings-label">
+      {feed.site_url ? (
+        <a href={feed.site_url} target="_blank" rel="noopener noreferrer">
+          {feed.title}
+        </a>
+      ) : (
+        <span>{feed.title}</span>
+      )}
+      <small>{feed.url}</small>
+      {children}
+    </span>
+  );
+}
+
+function HiddenFeeds({ feeds, onUnhide }) {
+  return (
+    <details className="recommend-hidden">
+      <summary>{t('recommendations.hidden_heading', { n: feeds.length })}</summary>
+      <p className="hint settings-note">{t('recommendations.hidden_hint')}</p>
+      <div className="settings-group">
+        {feeds.map((feed) => (
+          <div key={feed.url} className="settings-row">
+            <Favicon feed={feed} />
+            <FeedLabel feed={feed} />
+            <button className="link" aria-label={t('recommendations.unhide_aria', { title: feed.title })} onClick={(e) => onUnhide(e, feed.url)}>
+              {t('recommendations.unhide')}
+            </button>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
   const language = useLanguage();
-  // Reload when a feed is added or deleted, so that "Added" follows the feed list
-  const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, feeds.length, onError);
+  const [changes, setChanges] = useState(0);
+  // Reload when a feed is added or deleted, so that "Added" follows the feed list, and when one is hidden or shown again
+  const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, `${feeds.length}:${changes}`, onError);
+  const body = useRef(null);
+  const pressed = useRef(null);
+  // The pressed button goes away with its row. Without this, the next Tab starts from the top of the page
+  useEffect(() => {
+    if (!pressed.current || pressed.current.button.isConnected) return;
+    const { selector, after, before } = pressed.current;
+    pressed.current = null;
+    if (document.activeElement !== document.body) return;
+    const left = (button) => button.isConnected;
+    (after.find(left) ?? before.findLast(left) ?? body.current.querySelector(selector) ?? body.current.querySelector('.recommend-hidden summary') ?? body.current).focus();
+  }, [data]);
+  const press = (selector, request) => (event, url) => {
+    const button = event.currentTarget;
+    const buttons = [...body.current.querySelectorAll(selector)];
+    const index = buttons.indexOf(button);
+    // Only for the keyboard (detail is 0): after a click it would scroll the page back to the list
+    pressed.current = event.detail ? null : { button, selector, after: buttons.slice(index + 1), before: buttons.slice(0, index) };
+    request(url)
+      .catch((err) => {
+        pressed.current = null;
+        onError(err);
+      })
+      .then(() => setChanges((n) => n + 1));
+  };
   const enough = data && data.opened >= data.min_opened;
 
   return (
     <section className="page recommendations">
       <PageHeader title={t('recommendations.title')} onMenu={onMenu} />
-      <div className="page-body">
+      <div className="page-body" ref={body} tabIndex={-1}>
         <p className="hint settings-note">{t('recommendations.hint')}</p>
         {!data ? (
           <Loading />
@@ -110,30 +180,25 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
               status={enough ? t('recommendations.opened', { n: data.opened }) : t('recommendations.too_few', { n: data.opened, min: data.min_opened })}
               madeAt={data.at && t('recommendations.made_at', { time: dateTime(data.at) })}
             />
-            {data.at && !data.feeds.length && <p className="empty">{t('recommendations.none', { n: data.candidates })}</p>}
+            {data.at && !data.feeds.length && <p className="empty">{data.all_hidden ? t('recommendations.all_hidden') : t('recommendations.none', { n: data.candidates })}</p>}
             {data.feeds.length > 0 && (
               <div className="settings-group">
                 {data.feeds.map((feed) => (
                   <div key={feed.url} className="recommend-feed">
                   <div className="settings-row">
                     <Favicon feed={feed} />
-                    <span className="settings-label">
-                      {feed.site_url ? (
-                        <a href={feed.site_url} target="_blank" rel="noopener noreferrer">
-                          {feed.title}
-                        </a>
-                      ) : (
-                        <span>{feed.title}</span>
-                      )}
-                      <small>{feed.url}</small>
-                      {feed.reason && <small className="recommend-reason">{feed.reason}</small>}
-                    </span>
+                    <FeedLabel feed={feed}>{feed.reason && <small className="recommend-reason">{feed.reason}</small>}</FeedLabel>
                     {feed.subscribed ? (
                       <span className="hint recommend-added">{t('recommendations.added')}</span>
                     ) : (
-                      <button className="link" aria-label={t('recommendations.add_aria', { title: feed.title })} onClick={() => onAdd(feed.url)}>
-                        {t('recommendations.add')}
-                      </button>
+                      <>
+                        <button className="link" aria-label={t('recommendations.add_aria', { title: feed.title })} onClick={() => onAdd(feed.url)}>
+                          {t('recommendations.add')}
+                        </button>
+                        <button className="link recommend-hide" aria-label={t('recommendations.hide_aria', { title: feed.title })} onClick={(e) => press('.recommend-hide', api.hideRecommendation)(e, feed.url)}>
+                          {t('recommendations.hide')}
+                        </button>
+                      </>
                     )}
                   </div>
                   {feed.articles?.length > 0 && (
@@ -164,6 +229,7 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
                 ))}
               </div>
             )}
+            {data.hidden.length > 0 && <HiddenFeeds feeds={data.hidden} onUnhide={press('.recommend-hidden button', api.unhideRecommendation)} />}
           </>
         )}
       </div>

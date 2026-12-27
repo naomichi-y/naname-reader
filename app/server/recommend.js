@@ -13,6 +13,7 @@ export const MIN_ARTICLES = 5;
 export const MAX_CANDIDATES = 8;
 export const SAMPLE_ARTICLES = 3;
 const MAX_SUBSCRIBED = 300;
+const MAX_HIDDEN_SENT = 300;
 export const MAX_TITLE_CHARS = 200;
 const MAX_REASON_CHARS = 300;
 const CHECK_CONCURRENCY = 4;
@@ -21,7 +22,7 @@ const MAX_TOKENS = 4000;
 const SAVED_KEY = 'feed_recommendations';
 
 const system = (language) => `You recommend RSS and Atom feeds to the reader of a feed reader.
-The <read_articles> tag lists the articles the reader opened most recently, newest first, each followed by the feed it came from. The <subscribed_feeds> tag lists the feeds the reader already subscribes to.
+The <read_articles> tag lists the articles the reader opened most recently, newest first, each followed by the feed it came from. The <subscribed_feeds> tag lists the feeds the reader already subscribes to. The <hidden_feeds> tag, when there is one, lists the feeds the reader does not want to see: never recommend them.
 Recommend up to ${MAX_CANDIDATES} feeds that this reader is likely to enjoy and does not subscribe to yet. Choose only sites that you are sure exist, publish an RSS or Atom feed, and are still updated. Match the topics and the languages of what the reader opened, and do not recommend two feeds of the same site.
 
 Output only a JSON array, with no preamble and no Markdown. Each element is an object with these keys:
@@ -133,12 +134,35 @@ async function confirmAll(candidates) {
   return results.filter((feed) => feed && !isSubscribed.get(feed.url) && !seen.has(feed.url) && seen.add(feed.url));
 }
 
+// The same site often has an RSS and an Atom feed, which differ only in the URL
+const siteOf = (feed) => feed.site_url?.replace(/^https?:\/\/|\/$/g, '');
+const isHidden = (feed, hidden) => hidden.some((h) => h.url === feed.url || (h.title === feed.title && siteOf(h) && siteOf(h) === siteOf(feed)));
+const hiddenFeeds = () => db.prepare('SELECT url, title, site_url, icon_url FROM hidden_feeds ORDER BY hidden_at DESC, url').all();
+
+const savedFeed = (url) => readJsonSetting(SAVED_KEY)?.feeds.find((f) => f.url === url);
+
+export function hideFeed(url) {
+  const feed = savedFeed(url);
+  if (!feed) throw new HttpError(404, t('recommend.feed_not_found'));
+  // One row per site, or taking one out would leave the feed hidden by the other
+  if (isHidden(feed, hiddenFeeds())) return;
+  db.prepare('INSERT INTO hidden_feeds (url, title, site_url, icon_url, hidden_at) VALUES (?, ?, ?, ?, ?)').run(feed.url, feed.title, feed.site_url, feed.icon_url ?? null, Date.now());
+}
+
+export function unhideFeed(url) {
+  const feed = savedFeed(url);
+  const remove = db.prepare('DELETE FROM hidden_feeds WHERE url = ?');
+  // After a site was renamed, its other feed can have an entry of its own, which would keep this one hidden
+  for (const h of hiddenFeeds()) if (h.url === url || (feed && isHidden(feed, [h]))) remove.run(h.url);
+}
+
 async function run() {
   const model = getLlmModel();
   if (model === NONE) throw new HttpError(400, t('recommend.no_model'));
   const articles = recentlyOpened();
   if (articles.length < MIN_ARTICLES) throw new HttpError(400, t('recommend.too_few', { n: MIN_ARTICLES }));
   const feeds = db.prepare('SELECT title, url, site_url FROM feeds ORDER BY id DESC LIMIT ?').all(MAX_SUBSCRIBED);
+  const hidden = hiddenFeeds().slice(0, MAX_HIDDEN_SENT);
   const content = [
     '<read_articles>',
     ...articles.map((a) => `- ${line(a.title).slice(0, MAX_TITLE_CHARS)} (${line(a.feed).slice(0, MAX_TITLE_CHARS)})`),
@@ -146,6 +170,7 @@ async function run() {
     '<subscribed_feeds>',
     ...feeds.map((f) => `- ${line(f.title).slice(0, MAX_TITLE_CHARS)} ${line(f.site_url || f.url).slice(0, MAX_URL_CHARS)}`),
     '</subscribed_feeds>',
+    ...(hidden.length ? ['<hidden_feeds>', ...hidden.map((f) => `- ${line(f.title).slice(0, MAX_TITLE_CHARS)} ${line(f.url).slice(0, MAX_URL_CHARS)}`), '</hidden_feeds>'] : []),
   ].join('\n');
 
   const candidates = await ask({ model, kind: 'recommend', system: system(languageName(getLanguage())), content, parse: parseCandidates });
@@ -166,11 +191,18 @@ export function refreshRecommendations() {
 export function recommendations() {
   const saved = readJsonSetting(SAVED_KEY);
   const isSubscribed = db.prepare('SELECT 1 FROM feeds WHERE url = ?');
+  const found = saved?.feeds ?? [];
+  const hidden = hiddenFeeds();
+  const feeds = found
+    .map((feed) => ({ ...feed, subscribed: Boolean(isSubscribed.get(feed.url)) }))
+    .filter((feed) => (feed.subscribed ? !hidden.some((h) => h.url === feed.url) : !isHidden(feed, hidden)));
   return {
     at: saved?.at ?? null,
     based_on: saved?.based_on ?? 0,
     candidates: saved?.candidates ?? 0,
-    feeds: (saved?.feeds ?? []).map((feed) => ({ ...feed, subscribed: Boolean(isSubscribed.get(feed.url)) })),
+    feeds,
+    all_hidden: found.length > 0 && !feeds.length,
+    hidden,
     opened: recentlyOpened().length,
     min_opened: MIN_ARTICLES,
     running: Boolean(running),

@@ -116,6 +116,15 @@ if (!db.prepare('PRAGMA table_info(passkeys)').all().some((column) => column.nam
 }
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS hidden_feeds (
+    url       TEXT PRIMARY KEY,
+    title     TEXT NOT NULL,
+    site_url  TEXT,
+    icon_url  TEXT,
+    hidden_at INTEGER NOT NULL
+  )
+`);
 db.exec("UPDATE OR IGNORE settings SET key = 'llm_model' WHERE key = 'summary_model'");
 db.exec(`
   INSERT OR IGNORE INTO settings (key, value) SELECT 'last_article_id', COALESCE(MAX(id), 0) FROM articles;

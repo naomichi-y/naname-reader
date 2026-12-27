@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch, HOST, rss, xmlResponse, htmlResponse } from './helpers/fetch.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
-import { recommendations, refreshRecommendations, parseCandidates, RecommendError, MIN_ARTICLES, MAX_CANDIDATES, SAMPLE_ARTICLES } from '../server/recommend.js';
+import { recommendations, refreshRecommendations, hideFeed, unhideFeed, parseCandidates, RecommendError, MIN_ARTICLES, MAX_CANDIDATES, SAMPLE_ARTICLES } from '../server/recommend.js';
 import { usageReport } from '../server/summarize.js';
 import { HttpError } from '../server/net.js';
 import { NONE, DEFAULT_RECOMMEND_ARTICLES, RECOMMEND_ARTICLES_CHOICES, getRecommendArticles, setRecommendArticles } from '../server/settings.js';
@@ -30,7 +30,7 @@ const readMany = (n) => {
 };
 
 beforeEach(() => {
-  db.exec("DELETE FROM feeds; DELETE FROM summary_calls; DELETE FROM settings WHERE key = 'feed_recommendations'");
+  db.exec("DELETE FROM feeds; DELETE FROM hidden_feeds; DELETE FROM summary_calls; DELETE FROM settings WHERE key = 'feed_recommendations'");
   chooseLlm();
   feedId = Number(db.prepare("INSERT INTO feeds (url, title, site_url, created_at) VALUES ('http://203.0.113.10/mine.xml', 'My Blog', 'http://203.0.113.10/mine/', 0)").run().lastInsertRowid);
 });
@@ -196,4 +196,76 @@ test(`at most ${MAX_CANDIDATES} suggestions are checked, and their names and rea
   assert.equal(candidates.length, MAX_CANDIDATES);
   assert.deepEqual([candidates[0].name.length, candidates[0].reason.length], [200, 300]);
   assert.throws(() => parseCandidates('{"url":"https://example.com/"}'), RecommendError);
+});
+
+test('a hidden feed is left out of the saved result and of later searches, also under another feed URL of the same site and name, and the LLM is told not to suggest it; once shown again it is back', async () => {
+  readMany(MIN_ARTICLES);
+  const sites = { '/a.xml': 'Blog A', '/a-atom.xml': 'Blog A', '/b.xml': 'Blog B' };
+  const search = async (...paths) => {
+    net?.restore();
+    net = stubFetch((url) => (isLlm(url) ? answer(JSON.stringify(paths.map((path) => ({ name: 'x', url: `${HOST}${path}`, reason: 'r' })))) : sites[url.slice(HOST.length)] ? xmlResponse(rss(sites[url.slice(HOST.length)], [])) : null));
+    await refreshRecommendations();
+    return sent().messages[0].content;
+  };
+  const shown = () => recommendations().feeds.map((f) => f.url);
+
+  assert.doesNotMatch(await search('/a.xml', '/b.xml'), /hidden_feeds/);
+  hideFeed(`${HOST}/a.xml`);
+  hideFeed(`${HOST}/a.xml`);
+  assert.deepEqual(shown(), [`${HOST}/b.xml`]);
+  assert.deepEqual(recommendations().hidden.map((f) => ({ ...f })), [{ url: `${HOST}/a.xml`, title: 'Blog A', site_url: `${HOST}/`, icon_url: `${HOST}/favicon.ico` }]);
+
+  assert.ok((await search('/a-atom.xml', '/b.xml')).endsWith(`\n<hidden_feeds>\n- Blog A ${HOST}/a.xml\n</hidden_feeds>`));
+  assert.deepEqual([shown(), recommendations().all_hidden], [[`${HOST}/b.xml`], false]);
+  await search('/a.xml');
+  assert.deepEqual([shown(), recommendations().all_hidden], [[], true]);
+
+  unhideFeed(`${HOST}/a.xml`);
+  assert.deepEqual([shown(), recommendations().hidden, recommendations().all_hidden], [[`${HOST}/a.xml`], [], false]);
+});
+
+test('only a feed of the saved result can be hidden', () => {
+  for (const url of [`${HOST}/unknown.xml`, undefined]) assert.throws(() => hideFeed(url), (err) => err instanceof HttpError && err.status === 404);
+  assert.deepEqual(recommendations().hidden, []);
+});
+
+test('hiding both the RSS and the Atom feed of a site keeps one entry, so that showing it again brings both back', () => {
+  const twins = ['/rss.xml', '/atom.xml'].map((path) => ({ url: `${HOST}${path}`, title: 'Blog A', site_url: `${HOST}/`, icon_url: null, reason: 'r', articles: [] }));
+  db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 2, feeds: twins }));
+  for (const feed of twins) hideFeed(feed.url);
+  assert.deepEqual(recommendations().hidden.map((f) => f.url), [twins[0].url]);
+  unhideFeed(twins[0].url);
+  assert.equal(recommendations().feeds.length, 2);
+});
+
+test('hiding the Atom feed of a site leaves its RSS feed on the list as "Added" when that one is subscribed', () => {
+  const twins = ['/rss.xml', '/atom.xml'].map((path) => ({ url: `${HOST}${path}`, title: 'Blog A', site_url: `${HOST}/`, icon_url: null, reason: 'r', articles: [] }));
+  db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 2, feeds: twins }));
+  db.prepare("INSERT INTO feeds (url, title, created_at) VALUES (?, 'Blog A', 1)").run(twins[0].url);
+  hideFeed(twins[1].url);
+  assert.deepEqual(recommendations().feeds.map((f) => [f.url, f.subscribed]), [[twins[0].url, true]]);
+});
+
+test('a feed counts as hidden also when its site is written with another scheme or a trailing slash, but not when the path or the name differs, or when neither site is known', () => {
+  const feed = (path, site_url, title = 'Blog A') => ({ url: `${HOST}${path}`, title, site_url, icon_url: null, reason: 'r', articles: [] });
+  const site = `${HOST.replace(/^https?/, 'http')}/blog`;
+  const feeds = [feed('/rss.xml', site), feed('/atom.xml', `${site.replace('http:', 'https:')}/`), feed('/other.xml', `${site}/other`), feed('/news.xml', site, 'News'), feed('/x.xml', null, 'No site'), feed('/y.xml', null, 'No site')];
+  db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 6, feeds }));
+  hideFeed(feeds[0].url);
+  hideFeed(feeds[4].url);
+  assert.deepEqual(recommendations().feeds.map((f) => f.url), ['/other.xml', '/news.xml', '/y.xml'].map((path) => `${HOST}${path}`));
+});
+
+test('a feed shown again is back also when its site was renamed and its other feed was hidden under the new name', () => {
+  const result = (title) => {
+    const feeds = ['/rss.xml', '/atom.xml'].map((path) => ({ url: `${HOST}${path}`, title, site_url: `${HOST}/`, icon_url: null, reason: 'r', articles: [] }));
+    db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 2, feeds }));
+  };
+  result('Blog A');
+  hideFeed(`${HOST}/rss.xml`);
+  result('Blog B');
+  hideFeed(`${HOST}/atom.xml`);
+  assert.equal(recommendations().hidden.length, 2);
+  unhideFeed(`${HOST}/rss.xml`);
+  assert.deepEqual([recommendations().feeds.length, recommendations().hidden.length], [2, 0]);
 });
