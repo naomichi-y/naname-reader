@@ -329,7 +329,7 @@ test('a key registered before origins were remembered remembers the origin of it
 });
 
 // A request whose body is sent only when send() is called
-function held(path, body, cookies) {
+function held(path, body, cookies, method = 'POST') {
   let send;
   const stream = new ReadableStream({
     start(controller) {
@@ -340,7 +340,7 @@ function held(path, body, cookies) {
     },
   });
   const init = json({}, cookies);
-  return { response: app.request(path, { ...init, body: stream, duplex: 'half' }), send };
+  return { response: app.request(path, { ...init, method, body: stream, duplex: 'half' }), send };
 }
 
 test('a registration held open while the account is reset does not add its key to the new account', async () => {
@@ -370,4 +370,14 @@ test('a body of null counts as a failed passkey login and is throttled like any 
   const statuses = [];
   for (let i = 0; i < 6; i++) statuses.push((await app.request('/auth/passkey', json(null))).status);
   assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429]);
+});
+
+test('an icon or a passkey name held open while the password is changed is refused', async () => {
+  for (const [method, path] of [['PUT', '/api/account/icon'], ['PATCH', '/api/account/passkeys/1']]) {
+    await setupAccount();
+    const request = held(path, { name: 'x' }, [session], method);
+    await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]));
+    request.send();
+    assert.equal((await request.response).status, 401, path);
+  }
 });

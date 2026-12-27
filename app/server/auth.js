@@ -432,6 +432,7 @@ function installPasskeys(app) {
 
   app.patch('/api/account/passkeys/:id', async (c) => {
     const body = await jsonBody(c);
+    if (!currentSession(c)) return sessionEnded(c);
     const name = String(body.name ?? '').trim().slice(0, PASSKEY_NAME_MAX_CHARS);
     if (!name) return c.json({ error: t('api.account.passkey_name_required') }, 400);
     const { changes } = db.prepare('UPDATE passkeys SET name = ? WHERE id = ?').run(name, Number(c.req.param('id')));
@@ -573,6 +574,7 @@ function installPassword(app) {
 
   app.put('/api/account/icon', async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (!currentSession(c)) return sessionEnded(c);
     if (bytes.length > ICON_MAX_BYTES) return c.json({ error: t('api.account.icon_too_large', { n: ICON_MAX_BYTES / 1024 }) }, 413);
     const type = iconTypeOf(bytes);
     if (!type) return c.json({ error: t('api.account.icon_invalid') }, 400);
