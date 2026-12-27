@@ -46,6 +46,13 @@ test('items that need no work are skipped', async () => {
   assert.deepEqual((await parse('feed', [text, { feedUrl: HOST, skip: ['a'] }])).items.map((i) => i.guid), ['b']);
 });
 
+test('an empty item does not stop the feed', async () => {
+  for (const empty of ['<item></item>', '<item/>']) {
+    const text = rss('F', [{ title: 'A', guid: 'a' }]).replace('<item>', `${empty}<item>`);
+    assert.deepEqual((await parse('feed', [text, { feedUrl: HOST }])).items.map((i) => i.guid), ['a']);
+  }
+});
+
 const text = `<p>${'Some text of the article, long enough to be taken as its body. '.repeat(20)}</p>`;
 test('a long base address or a long title does not make the full text of a page expensive', async () => {
   const base = `<base href="https://a.example/${'A'.repeat(1_000_000)}/">`;

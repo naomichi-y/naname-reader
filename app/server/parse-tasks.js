@@ -67,7 +67,8 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
     // A long title is no sign of a broken feed (posts without a title of their own), so it is only cut
     const titleAsGuid = firstText(item.title).trim().slice(0, GUID_MAX_CHARS);
     const guid = firstText(ownId, url, titleAsGuid).trim();
-    if (skipped.has(guid)) continue;
+    // Nothing can be saved without a guid, and an empty item ("") would read methods of String as its fields
+    if (!guid || skipped.has(guid)) continue;
     const content = cleanHtml(firstText(item['content:encoded'], item.content, item.summary), url || base);
     const published = Date.parse(firstText(item.isoDate, item.pubDate));
     items.push({
