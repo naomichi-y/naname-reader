@@ -192,13 +192,13 @@ test('saved summaries are deleted from the LLM model section and saved translati
   const askedSummaries = accept();
   await summaries.click();
   await expect(page.getByText('Deleted saved summaries. Articles that had one: 1.')).toBeVisible();
-  expect(askedSummaries.message).toContain('Summarizing an article again is billed again');
+  expect(askedSummaries.message).toContain('A summary is created again when you summarize an article');
   expect(saved()).toEqual([2, 0]);
 
   const askedTranslations = accept();
   await translations.click();
   await expect(page.getByText('Deleted saved translations. Articles that had one: 2.')).toBeVisible();
-  expect(askedTranslations.message).toContain('Translating an article again is billed again');
+  expect(askedTranslations.message).toContain('A translation is created again when you translate an article');
   expect(saved()).toEqual([0, 0]);
   expect(app.db.prepare('SELECT COUNT(*) AS n FROM articles').get().n).toBe(articles);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/cache.png`, fullPage: true });
