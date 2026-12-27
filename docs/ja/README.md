@@ -37,7 +37,11 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 
 | パス | 役割 |
 |---|---|
-| `app/server/index.js` | API の定義、定期実行の開始 |
+| `app/server/index.js` | 起動、画面の配信、定期実行の開始 |
+| `app/server/api-feeds.js` | API: フィード、カテゴリ、OPML |
+| `app/server/api-articles.js` | API: 記事、ホーム、検索、ブックマーク、翻訳 |
+| `app/server/api-ai.js` | API: 要約、チャット、おすすめ |
+| `app/server/api-settings.js` | API: 設定、利用量、保存済みのものの削除 |
 | `app/server/db.js` | テーブルの定義と、列を足すときの移行処理 |
 | `app/server/feeds.js` | フィードの発見・取得・記事の保存 |
 | `app/server/fulltext.js` | 本文を取るために、元記事のページを取得する |
@@ -59,11 +63,24 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `app/server/chat.js` | 記事のチャット。LLM へのストリーミングでの質問、会話の保存、使用量の記録 |
 | `app/server/recommend.js` | おすすめフィード。LLM への依頼、提案されたフィードの確認、結果の保存 |
 | `app/server/recommend-articles.js` | ホームの AI のおすすめ。送る未読の記事の選択、LLM への依頼、結果の保存 |
+| `app/server/llm-usage.js` | LLM の呼び出しの記録 |
 | `app/server/auth.js` | ログイン（ID とパスワード、パスキー） |
+| `app/server/auth-page.js` | サーバーが作るページ（ログインなど）の見た目 |
 | `app/server/reset-account.js` | アカウントを消すコマンド（パスワードを忘れたとき） |
 | `app/server/net.js` | 外部 URL を安全に取得する共通処理 |
 | `app/server/sanitize.js` | 取り込んだ HTML の無害化 |
-| `app/web/src/App.jsx` | 画面全体（1 ファイル） |
+| `app/web/src/App.jsx` | アプリの全体: 表示中の場所、データの読み込みと更新 |
+| `app/web/src/sidebar.jsx`、`app/web/src/feed-sorting.js` | サイドバーと、フィードとカテゴリの並べ替え |
+| `app/web/src/article-list.jsx`、`app/web/src/article-preview.jsx`、`app/web/src/reader-dialog.jsx` | 記事の一覧、プレビュー、全文のダイアログ |
+| `app/web/src/panes.jsx`、`app/web/src/article-actions.jsx` | 原文と翻訳のペインと、記事のボタン（要約、ブックマークなど）。プレビューとダイアログで共有する |
+| `app/web/src/chat.jsx` | 記事についてのチャット |
+| `app/web/src/home.jsx` | ホーム、AI のおすすめ、検索結果 |
+| `app/web/src/recommendations.jsx` | おすすめフィード |
+| `app/web/src/analytics.jsx` | アナリティクス |
+| `app/web/src/settings.jsx`、`app/web/src/general-settings.jsx`、`app/web/src/account.jsx` | 設定: タブとフィード、全般、アカウント |
+| `app/web/src/feed-dialogs.jsx` | フィードの追加と編集のダイアログ |
+| `app/web/src/ui.jsx`、`app/web/src/icons.jsx` | 画面で共有する部品とアイコン |
+| `app/web/src/store.js`、`app/web/src/language.js`、`app/web/src/format.js` | 画面で共有する状態、翻訳の言語の設定、値の書式 |
 | `app/web/src/routes.js` | 表示中の場所と URL の対応（組み立てと解釈） |
 | `app/web/src/api.js` | 画面から API を呼ぶ関数 |
 | `app/web/src/i18n.js`、`app/web/src/locales/` | 画面の文言。メッセージ ID ごとに、言語ごとの表（`en.js`、`ja.js`）で持つ |

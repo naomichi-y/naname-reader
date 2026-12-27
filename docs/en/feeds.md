@@ -29,7 +29,7 @@ An OPML file can be loaded from the add dialog.
 
 | Item | Specification |
 |---|---|
-| File name | `naname-reader-feeds.opml` (`OPML_FILE_NAME` in `index.js`) |
+| File name | `naname-reader-feeds.opml` (`OPML_FILE_NAME` in `api-feeds.js`) |
 | Format | OPML 2.0, UTF-8 |
 | Categories | One folder per category, holding its feeds. A category with no feeds is left out |
 | Uncategorized feeds | Placed at the top level, after the folders |
@@ -96,7 +96,7 @@ A failing feed gets a "!" in the sidebar, and the reason is shown on the setting
 A feed row shows the following depending on the situation.
 
 - **Fetch failed: <reason>** — when the last fetch failed.
-- **No new articles for 6+ months (latest: <date>)** — when the newest publication date among the imported articles is more than 6 months ago. The number of months is set by `STALE_MONTHS` (`App.jsx`). Feeds without a single article are excluded.
+- **No new articles for 6+ months (latest: <date>)** — when the newest publication date among the imported articles is more than 6 months ago. The number of months is set by `STALE_MONTHS` (`settings.jsx`). Feeds without a single article are excluded.
 
 ## API
 

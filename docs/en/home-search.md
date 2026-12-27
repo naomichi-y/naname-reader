@@ -8,7 +8,7 @@ Articles from the last 1 day (within 24 hours) are laid out as tiles, newest fir
 
 | Item | Specification |
 |---|---|
-| Article range | Publication time within the chosen period. Up to 300 (`HOME_MAX_ARTICLES` in `index.js`); when there are more, the older ones are left out |
+| Article range | Publication time within the chosen period. Up to 300 (`HOME_MAX_ARTICLES` in `api-articles.js`); when there are more, the older ones are left out |
 | Period | Chosen in "Period" under "Home" in the "General" tab of the settings, from the last 1, 2, 3, or 7 days (`HOME_DAYS_CHOICES` in `settings.js`). 1 day at first, also for an install that is already running. It is saved as soon as it is chosen (`home_days` in `settings`), and applies the next time Home is opened |
 | Categories | Chosen in "Categories" under "Home" in the "General" tab of the settings, with one checkbox per category and one for "Uncategorized" (shown while there are uncategorized feeds). Only articles of the checked categories are laid out. Every category is checked at first, also for an install that is already running, and a category added later starts checked. It is saved as soon as it is changed, and applies the next time Home is opened. All articles, the lists of categories and feeds, and search are not affected |
 | Order | Newest publication time first |

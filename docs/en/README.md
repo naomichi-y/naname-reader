@@ -37,7 +37,11 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 
 | Path | Role |
 |---|---|
-| `app/server/index.js` | Definition of the API, starting the scheduled jobs |
+| `app/server/index.js` | Startup, serving the screen, starting the scheduled jobs |
+| `app/server/api-feeds.js` | API: feeds, categories, OPML |
+| `app/server/api-articles.js` | API: articles, Home, search, bookmarks, translation |
+| `app/server/api-ai.js` | API: summaries, chat, recommendations |
+| `app/server/api-settings.js` | API: settings, usage, deleting what is saved |
 | `app/server/db.js` | Definition of the tables, and the migration that adds columns |
 | `app/server/feeds.js` | Discovering and fetching feeds, saving articles |
 | `app/server/fulltext.js` | Fetches the page of the original article for its body text |
@@ -59,11 +63,24 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/chat.js` | Chat about an article: asking the LLM as a stream, saving the conversation, recording usage |
 | `app/server/recommend.js` | Recommended feeds: asking the LLM, checking the suggested feeds, saving the result |
 | `app/server/recommend-articles.js` | AI picks on Home: choosing the unread articles to send, asking the LLM, saving the result |
+| `app/server/llm-usage.js` | Recording the LLM calls |
 | `app/server/auth.js` | Login (ID and password, passkeys) |
+| `app/server/auth-page.js` | The look of the pages built by the server (login and so on) |
 | `app/server/reset-account.js` | The command that deletes the account (when you forget the password) |
 | `app/server/net.js` | The shared code for fetching external URLs safely |
 | `app/server/sanitize.js` | Sanitizing the HTML taken in |
-| `app/web/src/App.jsx` | The whole UI (one file) |
+| `app/web/src/App.jsx` | The app as a whole: the location shown, and loading and updating the data |
+| `app/web/src/sidebar.jsx`, `app/web/src/feed-sorting.js` | The sidebar, and reordering feeds and categories |
+| `app/web/src/article-list.jsx`, `app/web/src/article-preview.jsx`, `app/web/src/reader-dialog.jsx` | The article list, the preview, and the full-text dialog |
+| `app/web/src/panes.jsx`, `app/web/src/article-actions.jsx` | The panes of the original and the translation, and the buttons of an article (summary, bookmark, and so on), shared by the preview and the dialog |
+| `app/web/src/chat.jsx` | Chat about an article |
+| `app/web/src/home.jsx` | Home, the AI picks, and the search results |
+| `app/web/src/recommendations.jsx` | Recommended feeds |
+| `app/web/src/analytics.jsx` | Analytics |
+| `app/web/src/settings.jsx`, `app/web/src/general-settings.jsx`, `app/web/src/account.jsx` | Settings: the tabs and Feeds, General, and Account |
+| `app/web/src/feed-dialogs.jsx` | The dialogs that add and edit a feed |
+| `app/web/src/ui.jsx`, `app/web/src/icons.jsx` | The components and icons shared by the screens |
+| `app/web/src/store.js`, `app/web/src/language.js`, `app/web/src/format.js` | The state shared by the screens, the settings of the translation language, and the formatting of values |
 | `app/web/src/routes.js` | The mapping between the location shown and the URL (building and parsing) |
 | `app/web/src/api.js` | The functions that call the API from the UI |
 | `app/web/src/i18n.js`, `app/web/src/locales/` | UI text, by message ID, one table per language (`en.js`, `ja.js`) |
