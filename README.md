@@ -1,6 +1,6 @@
 # Naname Reader
 
-A self-hosted RSS reader with AI chat, summaries, and translation built in. It answers your questions about the article you are reading, summarizes articles with the LLM you choose, and translates articles with an LLM or a translation service, showing the original next to the translation.
+A self-hosted RSS/Atom reader with AI chat, summaries, and translation built in. It answers your questions about the article you are reading, summarizes articles with the LLM you choose, and translates articles with an LLM or a translation service, showing the original next to the translation.
 
 ![Asking a question about an article in the chat panel and watching the answer being written](docs/images/screenshot-chat.gif)
 
@@ -19,10 +19,12 @@ A self-hosted RSS reader with AI chat, summaries, and translation built in. It a
 - **Your choice of engine.** Translate with an LLM, Google Cloud Translation, or DeepL. Summarize and chat with any model on Amazon Bedrock (Anthropic, Amazon, OpenAI, and others), with the Anthropic API, or with the OpenAI API. Switch in the settings, and check a model or an engine with one click before you rely on it.
 - **Costs you can see.** Every translation, summary, and chat question is recorded. The analytics page shows usage and an estimated cost by month, engine, and model. Translations and summaries are saved and reused, so you pay for them once per article.
 - **One container, nothing to configure.** A Node.js server with SQLite inside, started by `docker compose up`. No required environment variables, no external database, no search service.
-- **Works on AWS without an API key.** On EC2, Naname Reader calls Bedrock with the instance role, which covers summaries, chat, and LLM translation. Off AWS, one Anthropic or OpenAI API key is enough, or Bedrock can be called with the access key of an IAM user. Google Cloud Translation and DeepL need their own API key wherever the app runs.
+- **Works on AWS without an API key.** Naname Reader calls Bedrock for summaries, chat, and LLM translation, with the instance role on EC2 or with the access key of an IAM user anywhere else. Without Bedrock, one Anthropic or OpenAI API key is enough. Google Cloud Translation and DeepL need their own API key wherever the app runs.
 - **Feeds picked for you.** One button asks the LLM for feeds you do not follow yet, based on the articles you opened recently. Only suggestions with a working feed are listed.
 - **Articles picked for you.** Home opens with the latest articles. Switch to "AI picks" and the LLM chooses, from your unread articles, the ones close to what you opened recently.
 - **A login that is safe from the first minute.** Creating the account needs a one-time code printed to the server log, so nobody else can claim a fresh install. After that, sign in with a password or a passkey; repeated failures are slowed down.
+
+It reads RSS (including RSS 1.0/RDF) and Atom feeds. Enter the URL of a site, and its feed is found for you when the page links to one.
 
 It also has the basics of a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old articles (bookmarks are kept).
 
