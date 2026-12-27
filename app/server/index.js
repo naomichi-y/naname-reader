@@ -493,7 +493,9 @@ api.post('/articles/:id/chat', async (c) => {
   const article = getArticle(c.req.param('id'));
   const body = await c.req.json().catch(() => ({}));
   const question = typeof body.question === 'string' ? body.question.trim() : '';
-  if (getLlmModel() === NONE) throw new HttpError(400, t('chat.no_model'));
+  // Read once here: the full text is fetched before the call, and the setting may change meanwhile
+  const model = getLlmModel();
+  if (model === NONE) throw new HttpError(400, t('chat.no_model'));
   if (!question) throw new HttpError(400, t('chat.no_question'));
   if (question.length > MAX_QUESTION_CHARS) throw new HttpError(400, t('chat.too_long', { n: MAX_QUESTION_CHARS }));
   if (answering.has(article.id)) throw new HttpError(409, t('chat.busy'));
@@ -506,7 +508,7 @@ api.post('/articles/:id/chat', async (c) => {
     try {
       const text = await textForLlm(article);
       if (!text) throw new HttpError(400, t('chat.no_text'));
-      const messages = await askArticle({ article, text, question, onText: (delta) => send({ text: delta }) });
+      const messages = await askArticle({ article, text, question, model, onText: (delta) => send({ text: delta }) });
       await send({ messages });
     } catch (err) {
       await send({ error: chatFailure(err).message });

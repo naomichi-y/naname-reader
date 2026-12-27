@@ -46,9 +46,8 @@ export function clearChats() {
   return Number(n);
 }
 
-export async function askArticle({ article, text, question, onText }) {
+export async function askArticle({ article, text, question, onText, model = getLlmModel() }) {
   const body = text.length > MAX_INPUT_CHARS ? text.slice(0, MAX_INPUT_CHARS) : text;
-  const model = getLlmModel();
   let usage = null;
   const record = (error) => {
     try {
