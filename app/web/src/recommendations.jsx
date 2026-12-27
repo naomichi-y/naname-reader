@@ -149,7 +149,8 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
     const button = event.currentTarget;
     const buttons = [...body.current.querySelectorAll(selector)];
     const index = buttons.indexOf(button);
-    pressed.current = { button, selector, after: buttons.slice(index + 1), before: buttons.slice(0, index) };
+    // Only for the keyboard (detail is 0): after a click it would scroll the page back to the list
+    pressed.current = event.detail ? null : { button, selector, after: buttons.slice(index + 1), before: buttons.slice(0, index) };
     request(url)
       .catch((err) => {
         pressed.current = null;

@@ -283,3 +283,13 @@ test('after "Hide" failed, a later search that drops the feed does not move the 
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.getByRole('button', { name: 'Hide "Blog 2"' })).not.toBeFocused();
 });
+
+test('hiding a feed with the mouse does not move the focus, which would scroll the page', async ({ page, app }) => {
+  save(app.db, { ...RESULT, feeds: [1, 2].map((n) => ({ ...RESULT.feeds[0], url: `http://127.0.0.1/${n}.xml`, title: `Blog ${n}`, articles: [] })) });
+  open(app.db, 5);
+  await page.goto('/recommendations');
+  await page.getByRole('button', { name: 'Hide "Blog 1"' }).click();
+  await expect(page.locator('.recommend-feed')).toHaveCount(1);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole('button', { name: 'Hide "Blog 2"' })).not.toBeFocused();
+});
