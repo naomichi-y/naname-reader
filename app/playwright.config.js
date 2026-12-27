@@ -1,12 +1,13 @@
 // e2e/server.js starts a server for each test, so none is started here
+import { availableParallelism } from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
   testMatch: '*.spec.js',
   fullyParallel: true,
-  // The default is half of the CPU cores, which is only one on a machine with two
-  workers: 2,
+  // Half of the CPU cores, as by default, but two on a machine with two cores
+  workers: Math.max(2, Math.floor(availableParallelism() / 2)),
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   reporter: [['list']],
