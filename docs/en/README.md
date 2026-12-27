@@ -15,6 +15,7 @@ The same content in Japanese is in [../ja/](../ja/README.md). Always update both
 | [theme.md](theme.md) | Theme (the color scheme of the UI) |
 | [translation.md](translation.md) | The translation language setting, and translating articles |
 | [summary.md](summary.md) | Summarizing articles (LLM), and the LLM model setting |
+| [chat.md](chat.md) | Chat about the open article (LLM), saved for each article |
 | [recommendations.md](recommendations.md) | Recommended feeds (the LLM suggests feeds from the articles opened recently) |
 | [analytics.md](analytics.md) | Analytics (feeds, translation, summary) |
 | [operations.md](operations.md) | Login, environment variables, deployment, security rules |
@@ -46,12 +47,13 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/opml.js` | Reading and writing OPML |
 | `app/server/translate.js` | Choosing the translation engine, splitting the body text, recording and aggregating usage |
 | `app/server/translate-llm.js`, `translate-google.js`, `translate-deepl.js` | The call for each translation engine |
-| `app/server/llm-client.js` | The client for the LLM (Amazon Bedrock, the Anthropic API, the OpenAI API). Shared by summarization and translation by an LLM. Bedrock is called in the form of the Messages API or with the Converse API, depending on the model. The list of models is also fetched here, from Bedrock and the Anthropic API |
+| `app/server/llm-client.js` | The client for the LLM (Amazon Bedrock, the Anthropic API, the OpenAI API). Shared by summarization, translation by an LLM, and chat (which receives the answer as a stream). Bedrock is called in the form of the Messages API or with the Converse API, depending on the model. The list of models is also fetched here, from Bedrock and the Anthropic API |
 | `app/server/connection-test.js` | "Test" in the settings (checks the LLM model and the translation engine by actually calling them once) |
 | `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping read articles) |
 | `app/server/i18n.js`, `app/server/locales/` | Text the server returns, by message ID, one table per language (`en.js`, `ja.js`) |
 | `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
 | `app/server/summarize.js` | Summarization by an LLM and recording usage |
+| `app/server/chat.js` | Chat about an article: asking the LLM as a stream, saving the conversation, recording usage |
 | `app/server/recommend.js` | Recommended feeds: asking the LLM, checking the suggested feeds, saving the result |
 | `app/server/recommend-articles.js` | AI picks on Home: choosing the unread articles to send, asking the LLM, saving the result |
 | `app/server/auth.js` | Login (ID and password, passkeys) |
@@ -106,7 +108,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | File | What it checks | Corresponding document |
 |---|---|---|
 | `routes.test.js` | The mapping between screens and URLs | "Screens and URLs" in this document |
-| `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations and summaries, how an article became read, recommended feeds, and so on) | "API" in each document |
+| `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations, summaries and chats, the chat of an article (the saved conversation, the questions that are refused), how an article became read, recommended feeds, and so on) | "API" in each document |
 | `feeds.test.js` | Discovering feeds, taking in articles, titles, unchanged feeds (`304`), the behavior and the wait on failure | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
 | `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read" | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md) |
@@ -114,6 +116,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `opml.test.js` | Reading OPML, and writing it (the order, escaping, that the written file can be read back) | [feeds.md](feeds.md) |
 | `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, recording usage and the estimated cost | [translation.md](translation.md) |
 | `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock, Anthropic, and OpenAI models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API and the OpenAI API, the handling of a refusal, recording usage | [summary.md](summary.md) |
+| `chat.test.js` | Article chat: what is sent as a stream to Bedrock (the Messages API shape, the Converse API), the Anthropic API and the OpenAI API, the turns sent with a question, saving the conversation, answers that are not saved (cut off, refused, empty), recording usage, deletion with the article | [chat.md](chat.md) |
 | `recommend.test.js` | Recommended feeds: which articles and feeds are sent, checking the suggested feeds, the conditions under which the LLM is not called, failures, recording usage | [recommendations.md](recommendations.md) |
 | `recommend-articles.test.js` | AI picks on Home: which articles are sent, reading the answer, which saved articles are shown, the conditions under which the LLM is not called, failures, recording usage | [home-search.md](home-search.md) |
 | `connection-test.test.js` | The results and failure reasons that "Test" in the settings returns, recording to usage | [summary.md](summary.md), [translation.md](translation.md) |
@@ -142,6 +145,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
 | `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, and the close button of the translation pane | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
+| `chat.spec.js` | Article chat: the icon and the panel in the preview and in the full-text dialog, the saved conversation, staying open on the next article, moving the panel by dragging, sending a question and showing the answer or the failure, no icon while no LLM model is chosen, deleting the saved chats in the settings, a narrow screen; an answer in progress when the panel is closed and opened again, a broken connection, the focus and the shortcuts, scrolling up, the Enter of an input method | [chat.md](chat.md) |
 | `recommendations.spec.js` | The recommended feeds screen: the saved result, "Add", the disabled search button, the screen with no LLM model chosen, a narrow screen | [recommendations.md](recommendations.md) |
 | `home-recommended.spec.js` | AI picks on Home: the switch and its URL, the saved result, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
@@ -156,7 +160,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | Login | Put a test account into the database, and set a signed cookie directly |
 | Communication to the outside | Make the feed URLs internal addresses, so that fetching is always rejected |
 | LLM model and translation engine | Claude Sonnet 5.6 on Amazon Bedrock and LLM are chosen in the data (`chooseLlm`), so that the icons are shown |
-| Translation, summarization, recommended feeds, and AI picks | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`, `POST /api/recommendations`, `POST /api/home/recommended`), that test fails (to avoid charges) |
+| Translation, summarization, chat, recommended feeds, and AI picks | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`, `POST …/chat`, `POST /api/recommendations`, `POST /api/home/recommended`), that test fails (to avoid charges). `chat.spec.js` answers `POST …/chat` in the browser, so the question never reaches the server |
 | Screen width | 1280px (a width at which the sidebar is always shown). Only the narrow-screen tests use 390px |
 
 - When you change the operation or the text of the UI, fix the corresponding E2E tests as well.

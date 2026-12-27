@@ -37,7 +37,7 @@ The preview and the dialog of the same article use the same summary.
 
 ## LLM model
 
-The model used for summaries is chosen under "LLM model" on the "General" tab of "Settings" (`/settings`). The same model is also used for translation when the translation engine is LLM ([translation.md](translation.md)), for recommended feeds ([recommendations.md](recommendations.md)), and for the AI picks on Home ([home-search.md](home-search.md)). It used to be called "Summary model" (the value that was chosen is carried over).
+The model used for summaries is chosen under "LLM model" on the "General" tab of "Settings" (`/settings`). The same model is also used for chat about an article ([chat.md](chat.md)), for translation when the translation engine is LLM ([translation.md](translation.md)), for recommended feeds ([recommendations.md](recommendations.md)), and for the AI picks on Home ([home-search.md](home-search.md)). It used to be called "Summary model" (the value that was chosen is carried over).
 
 | Item | Specification |
 |---|---|
@@ -45,7 +45,7 @@ The model used for summaries is chosen under "LLM model" on the "General" tab of
 | Vendor | Amazon Bedrock models are grouped by vendor inside the model field (Anthropic, Amazon, OpenAI, and so on). The vendor is read from the second part of the ID (`global.openai.…` → OpenAI; `VENDOR_NAMES` in `settings.js`) |
 | Initial value of the provider field | The provider of the currently selected model, or "Do not use" when none is chosen. Switching the provider alone does not save; saving happens when a model is chosen. Choosing "Do not use" saves at once |
 | Initial value | "Do not use" (`none`). Nothing is called, and nothing is billed, until a model is chosen. An install that already had feeds when this became the initial value keeps Claude Sonnet 5.6 on Amazon Bedrock, the former initial value (it is written to the settings once at startup; `db.js`) |
-| While it is "Do not use" | The "Summary" icon is not shown, saved summaries cannot be opened, and "Test" is not shown. The model field is hidden. The translation engine cannot be LLM ([translation.md](translation.md)) |
+| While it is "Do not use" | The "Summary" icon is not shown, saved summaries cannot be opened, and "Test" is not shown. The chat icon is not shown either ([chat.md](chat.md)). The model field is hidden. The translation engine cannot be LLM ([translation.md](translation.md)) |
 | Models of a provider without an API key | Shown with "no API key set" added to the provider name, but cannot be chosen |
 | Stored in | The `settings` table on the server. One for the whole app, not per browser |
 | When changed | The new model is used from the next summary and translation created. Summaries and translations created until then are used as they are and are not recreated |
@@ -143,7 +143,7 @@ Pressing "Test" next to the "LLM model" field actually calls the currently selec
 
 ## LLM calls
 
-The client is in `llm-client.js`, and summaries and LLM translation call only `complete()`. `complete()` picks the destination according to the provider of the chosen model and how it is called. The instructions and the article sent are the same for every way of calling.
+The client is in `llm-client.js`, and summaries and LLM translation call only `complete()`. Chat calls `stream()`, which picks the destination in the same way and hands over the answer piece by piece ([chat.md](chat.md)). `complete()` picks the destination according to the provider of the chosen model and how it is called. The instructions and the article sent are the same for every way of calling.
 
 | Item | Specification |
 |---|---|
@@ -179,7 +179,7 @@ When the model refuses to summarize (`stop_reason` is `refusal`), the summary is
 
 ## Usage records
 
-Every time a summary is requested, the target article, the ID of the requested model, and the numbers of input and output tokens are recorded in `summary_calls` (the model name in the response can have a different form, which would make it impossible to look up the rates by ID, so the requested ID is kept). Failures are recorded too. A summary is recorded with the kind `summary`; the same table also holds the searches for recommended feeds, with the kind `recommend` ([recommendations.md](recommendations.md)). The AI picks on Home have the kind `recommend_articles` ([home-search.md](home-search.md)).
+Every time a summary is requested, the target article, the ID of the requested model, and the numbers of input and output tokens are recorded in `summary_calls` (the model name in the response can have a different form, which would make it impossible to look up the rates by ID, so the requested ID is kept). Failures are recorded too. A summary is recorded with the kind `summary`; the same table also holds the searches for recommended feeds, with the kind `recommend` ([recommendations.md](recommendations.md)). The AI picks on Home have the kind `recommend_articles` ([home-search.md](home-search.md)). Questions in the article chat have the kind `chat` ([chat.md](chat.md)).
 The totals can be seen on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
 
 ## API

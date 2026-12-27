@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from './api.js';
 import { buildPath, parsePath, sameScope } from './routes.js';
 import { t, locale } from './i18n.js';
@@ -726,14 +726,7 @@ export default function App() {
             selectScope({ type: 'home' });
           }}
         >
-          <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-            <g transform="translate(8 0) skewX(-14)">
-              <rect x="8" y="8" width="6" height="48" rx="3" />
-              <rect x="20" y="10" width="36" height="11" rx="4" />
-              <rect x="20" y="26.5" width="28" height="11" rx="4" opacity="0.5" />
-              <rect x="20" y="43" width="18" height="11" rx="4" opacity="0.28" />
-            </g>
-          </svg>
+          <BrandMark />
           <span className="brand-name">
             Naname <strong>Reader</strong>
           </span>
@@ -1003,6 +996,7 @@ export default function App() {
       <main className="preview">
         {!selectedId && <p className="empty">{t('articles.preview_empty')}</p>}
         {selectedId && !article && <p className="empty">{t('common.loading')}</p>}
+        {article && !readerOpen && <ChatPanel article={article} me={me} />}
         {article && (
           <>
             <div className="preview-bar">
@@ -1057,6 +1051,7 @@ export default function App() {
                     </>
                   )}
                   <SummaryButton open={summaryOpen} onClick={toggleSummary} />
+                  <ChatButton />
                   <OriginalOnlyToggle value={originalOnly} target={shownTarget} />
                   <button
                     className={`open-reader open-original ${article.bookmarked_at ? 'bookmarked' : ''}`}
@@ -1145,13 +1140,14 @@ export default function App() {
       {readerOpen && article && (
         <ReaderDialog
           article={article}
+          me={me}
           onClose={() => setReaderOpen(false)}
           onBookmark={setBookmark}
           onLoaded={(loaded) => setArticle((a) => (a && a.id === loaded.id ? { ...a, ...loaded, read_at: a.read_at } : a))}
         />
       )}
 
-      {tileArticle && <ReaderDialog key={tileArticle.id} article={tileArticle} onClose={closeTileArticle} onBookmark={setBookmark} onLoaded={() => {}} />}
+      {tileArticle && <ReaderDialog key={tileArticle.id} article={tileArticle} me={me} onClose={closeTileArticle} onBookmark={setBookmark} onLoaded={() => {}} />}
 
       {notice && (
         <div key={notice.key} className={`notice ${notice.kind}`} role="status" onClick={() => setNotice(null)}>
@@ -1327,7 +1323,7 @@ function EditDialog({ target, categories, onClose, onSaved }) {
   );
 }
 
-function ReaderDialog({ article, onClose, onLoaded, onBookmark }) {
+function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
   const ref = useRef(null);
   const [doc, setDoc] = useState(article);
   const [error, setError] = useState(null);
@@ -1402,6 +1398,7 @@ function ReaderDialog({ article, onClose, onLoaded, onBookmark }) {
           )}
           {article.url && <CopyUrlButton url={article.url} />}
           <SummaryButton open={summary.open} onClick={toggleSummary} />
+          <ChatButton />
           {!error && <OriginalOnlyToggle value={originalOnly} target={shownTarget} />}
           <button
             className={`open-reader ${article.bookmarked_at ? 'bookmarked' : ''}`}
@@ -1450,7 +1447,277 @@ function ReaderDialog({ article, onClose, onLoaded, onBookmark }) {
           </article>
         </div>
       )}
+      <ChatPanel article={article} me={me} />
     </dialog>
+  );
+}
+
+const CHAT_MAX_QUESTION_CHARS = 2000;
+const chatListeners = new Set();
+let chatOpen = false;
+let focusChat = false;
+const chatStore = {
+  subscribe(listener) {
+    chatListeners.add(listener);
+    return () => chatListeners.delete(listener);
+  },
+  get: () => chatOpen,
+  set(value) {
+    chatOpen = value;
+    focusChat = value;
+    chatListeners.forEach((listener) => listener());
+  },
+};
+const useChatOpen = () => useSyncExternalStore(chatStore.subscribe, chatStore.get);
+
+const CHAT_FOLLOW_PX = 40;
+const CHAT_MOVE_STEP_PX = 24;
+const CHAT_FIXED_QUERY = '(max-width: 720px)';
+const chatOffsetListeners = new Set();
+let chatOffset = { x: 0, y: 0 };
+const chatOffsetStore = {
+  subscribe(listener) {
+    chatOffsetListeners.add(listener);
+    return () => chatOffsetListeners.delete(listener);
+  },
+  get: () => chatOffset,
+  set(value) {
+    if (value.x === chatOffset.x && value.y === chatOffset.y) return;
+    chatOffset = value;
+    chatOffsetListeners.forEach((listener) => listener());
+  },
+};
+
+// The panel is moved by an offset from its place at the bottom right, kept inside the screen (inside the dialog when it is in one)
+function useChatMove(panel) {
+  const offset = useSyncExternalStore(chatOffsetStore.subscribe, chatOffsetStore.get);
+  const drag = useRef(null);
+  const fixed = () => window.matchMedia(CHAT_FIXED_QUERY).matches;
+  const baseRect = () => {
+    const rect = panel.current.getBoundingClientRect();
+    const { x, y } = chatOffsetStore.get();
+    return { left: rect.left - x, right: rect.right - x, top: rect.top - y, bottom: rect.bottom - y };
+  };
+  const moveTo = (base, x, y) => {
+    const bounds = panel.current.closest('dialog')?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    chatOffsetStore.set({
+      x: Math.round(Math.max(Math.min(x, bounds.right - base.right), bounds.left - base.left)),
+      y: Math.round(Math.max(Math.min(y, bounds.bottom - base.bottom), bounds.top - base.top)),
+    });
+  };
+
+  useLayoutEffect(() => {
+    const fit = () => {
+      const { x, y } = chatOffsetStore.get();
+      if (!fixed() && panel.current.offsetWidth) moveTo(baseRect(), x, y);
+    };
+    // The dialog is shown only after this effect, and the panel has no size until then
+    const observer = new ResizeObserver(() => !drag.current && fit());
+    observer.observe(panel.current);
+    window.addEventListener('resize', fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onHandle = (e) => !e.target.closest('button') && !fixed();
+  return {
+    style: { transform: `translate(${offset.x}px, ${offset.y}px)` },
+    handle: {
+      tabIndex: 0,
+      title: t('chat.move'),
+      'aria-label': t('chat.move'),
+      onPointerDown: (e) => {
+        if (e.button !== 0 || !onHandle(e)) return;
+        drag.current = { base: baseRect(), from: chatOffsetStore.get(), x: e.clientX, y: e.clientY };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      },
+      onPointerMove: (e) => {
+        const d = drag.current;
+        if (d) moveTo(d.base, d.from.x + e.clientX - d.x, d.from.y + e.clientY - d.y);
+      },
+      onPointerUp: () => {
+        drag.current = null;
+      },
+      onPointerCancel: () => {
+        drag.current = null;
+      },
+      onDoubleClick: (e) => {
+        if (onHandle(e)) chatOffsetStore.set({ x: 0, y: 0 });
+      },
+      onKeyDown: (e) => {
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!step || e.target !== e.currentTarget || fixed()) return;
+        e.preventDefault();
+        const { x, y } = chatOffsetStore.get();
+        moveTo(baseRect(), x + step[0] * CHAT_MOVE_STEP_PX, y + step[1] * CHAT_MOVE_STEP_PX);
+      },
+    },
+  };
+}
+
+function ChatButton() {
+  const language = useLanguage();
+  const open = useChatOpen();
+  if (!language.canSummarize) return null;
+  const label = open ? t('chat.close') : t('chat.open');
+  return (
+    <button className={`open-reader ${open ? 'active' : ''}`} title={label} aria-label={label} aria-pressed={open} onClick={() => chatStore.set(!open)}>
+      <ChatIcon />
+    </button>
+  );
+}
+
+function ChatPanel({ article, me }) {
+  const language = useLanguage();
+  const open = useChatOpen();
+  if (!open || !language.canSummarize) return null;
+  return <ChatBox key={article.id} article={article} me={me} />;
+}
+
+function ChatMessage({ role, me, status = false, children }) {
+  const user = role === 'user';
+  return (
+    <div className={`chat-row ${user ? 'user' : 'assistant'}`}>
+      {user ? me && <AccountPhoto me={me} /> : <span className="chat-avatar"><BrandMark /></span>}
+      <p className={status ? 'chat-status' : `chat-message ${user ? 'user' : 'assistant'}`}>{children}</p>
+    </div>
+  );
+}
+
+// Kept outside the panel, because it is mounted anew in the preview, in the dialog and for each article while an answer is being written
+const EMPTY_CHAT = { messages: null, pending: null, error: null, draft: '', answers: 0 };
+const chats = new Map();
+const chatsListeners = new Set();
+const chatsStore = {
+  subscribe(listener) {
+    chatsListeners.add(listener);
+    return () => chatsListeners.delete(listener);
+  },
+  get: (id) => chats.get(id) ?? EMPTY_CHAT,
+  update(id, change) {
+    const current = chatsStore.get(id);
+    chats.set(id, { ...current, ...(typeof change === 'function' ? change(current) : change) });
+    chatsListeners.forEach((listener) => listener());
+  },
+};
+
+async function sendChat(id) {
+  const { draft, pending, messages } = chatsStore.get(id);
+  const question = draft.trim();
+  if (!question || pending || !messages) return;
+  chatsStore.update(id, { error: null, draft: '', pending: { question, text: '' } });
+  try {
+    const saved = await api.askChat(id, question, (delta) =>
+      chatsStore.update(id, (chat) => ({ pending: { ...chat.pending, text: chat.pending.text + delta } })),
+    );
+    chatsStore.update(id, (chat) => ({ messages: saved, pending: null, answers: chat.answers + 1 }));
+  } catch (err) {
+    chatsStore.update(id, (chat) => ({ error: err.message, pending: null, draft: chat.draft || question }));
+  }
+}
+
+function ChatBox({ article, me }) {
+  const { messages, pending, error, draft } = useSyncExternalStore(chatsStore.subscribe, () => chatsStore.get(article.id));
+  const [loadError, setLoadError] = useState(null);
+  const log = useRef(null);
+  const input = useRef(null);
+  const panel = useRef(null);
+  const move = useChatMove(panel);
+
+  useEffect(() => {
+    let cancelled = false;
+    const { answers } = chatsStore.get(article.id);
+    api
+      .chat(article.id)
+      .then((data) => {
+        // An answer that arrived meanwhile is newer than this response
+        if (chatsStore.get(article.id).answers === answers) chatsStore.update(article.id, { messages: data.messages });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        chatsStore.update(article.id, (chat) => ({ messages: chat.messages ?? [] }));
+        setLoadError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [article.id]);
+
+  useEffect(() => {
+    // Only when the panel was just opened: on a move to another article the focus would take the keys of the shortcuts
+    if (focusChat) input.current.focus();
+    focusChat = false;
+  }, []);
+
+  // The log follows the answer only while its end is in view, so that the start can be read meanwhile
+  const follow = useRef(true);
+  const onScroll = (e) => {
+    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+    follow.current = scrollHeight - scrollTop - clientHeight < CHAT_FOLLOW_PX;
+  };
+
+  useEffect(() => {
+    if (follow.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, pending, error, loadError]);
+
+  const send = () => {
+    follow.current = true;
+    setLoadError(null);
+    sendChat(article.id);
+  };
+
+  return (
+    <aside className="chat" ref={panel} style={move.style} aria-label={t('chat.title')}>
+      <header className="chat-head" {...move.handle}>
+        <strong>{t('chat.title')}</strong>
+        <button className="reader-close" aria-label={t('chat.close')} onClick={() => chatStore.set(false)}>
+          ×
+        </button>
+      </header>
+      <div className="chat-log" ref={log} onScroll={onScroll} aria-live="polite">
+        <ChatMessage role="assistant">{t('chat.greeting', { title: article.title })}</ChatMessage>
+        {!messages && <p className="chat-status"><Spinner />{t('common.loading')}</p>}
+        {messages?.map((m) => (
+          <ChatMessage key={m.id} role={m.role} me={me}>{m.content}</ChatMessage>
+        ))}
+        {pending && <ChatMessage role="user" me={me}>{pending.question}</ChatMessage>}
+        {pending && (
+          <ChatMessage role="assistant" status={!pending.text}>
+            {pending.text || <><Spinner />{t('chat.answering')}</>}
+          </ChatMessage>
+        )}
+        {(error || loadError) && <p className="dialog-error">{error || loadError}</p>}
+      </div>
+      <form
+        className="chat-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <textarea
+          ref={input}
+          rows={2}
+          maxLength={CHAT_MAX_QUESTION_CHARS}
+          aria-label={t('chat.question')}
+          placeholder={t('chat.placeholder')}
+          value={draft}
+          onChange={(e) => chatsStore.update(article.id, { draft: e.target.value })}
+          onKeyDown={(e) => {
+            // Enter also confirms a conversion in an input method, and that must not send. Safari marks it with keyCode 229 only
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            send();
+          }}
+        />
+        <button type="submit" className="primary" disabled={!draft.trim() || Boolean(pending) || !messages}>
+          {t('chat.send')}
+        </button>
+      </form>
+    </aside>
   );
 }
 
@@ -2196,6 +2463,7 @@ const callKinds = {
   summary: () => t('analytics.summary.kind_summary'),
   recommend: () => t('analytics.summary.kind_recommend'),
   recommend_articles: () => t('analytics.summary.kind_recommend_articles'),
+  chat: () => t('analytics.summary.kind_chat'),
 };
 
 function SummaryUsage({ onError }) {
@@ -2233,6 +2501,7 @@ function SummaryUsage({ onError }) {
               <th className="num">{t('analytics.summary.count_column')}</th>
               <th className="num">{t('analytics.summary.recommend_column')}</th>
               <th className="num">{t('analytics.summary.recommend_articles_column')}</th>
+              <th className="num">{t('analytics.summary.chat_column')}</th>
               <th className="num">{t('analytics.summary.input')}</th>
               <th className="num">{t('analytics.summary.output')}</th>
               <th className="num">{t('analytics.est_cost')}</th>
@@ -2245,6 +2514,7 @@ function SummaryUsage({ onError }) {
                 <td className="num">{t('common.times', { n: count(m.summaries) })}</td>
                 <td className="num">{t('common.times', { n: count(m.recommendations) })}</td>
                 <td className="num">{t('common.times', { n: count(m.article_recommendations) })}</td>
+                <td className="num">{t('common.times', { n: count(m.chats) })}</td>
                 <td className="num">{count(m.input_tokens)}</td>
                 <td className="num">{count(m.output_tokens)}</td>
                 <td className="num">{usd(m.cost)}</td>
@@ -2313,6 +2583,11 @@ function GeneralSettings({ onError }) {
     confirm: t('settings.saved.summaries.confirm'),
     delete: t('settings.saved.summaries.delete'),
     deleted: (n) => t('settings.saved.summaries.deleted', { n }),
+  });
+  const savedChats = useClearSaved('chats', {
+    confirm: t('settings.saved.chats.confirm'),
+    delete: t('settings.saved.chats.delete'),
+    deleted: (n) => t('settings.saved.chats.deleted', { n }),
   });
   const savedTranslations = useClearSaved('translations', {
     confirm: t('settings.saved.translations.confirm'),
@@ -2415,7 +2690,7 @@ function GeneralSettings({ onError }) {
     }
   };
   const testButton = (target) => (
-    <button className="link" disabled={saving || tests[target]?.running} title={t('settings.test.hint')} onClick={() => runTest(target)}>
+    <button className="button" disabled={saving || tests[target]?.running} title={t('settings.test.hint')} onClick={() => runTest(target)}>
       {tests[target]?.running ? t('settings.test.running') : t('settings.test.run')}
     </button>
   );
@@ -2561,10 +2836,14 @@ function GeneralSettings({ onError }) {
         </select>
         )}
         {data.llm_model !== NONE && testButton('llm')}
-        {savedSummaries.button}
+        <MoreMenu label={t('settings.saved.menu_llm')}>
+          {savedSummaries.item}
+          {savedChats.item}
+        </MoreMenu>
       </div>
       {testResult('llm')}
       {savedSummaries.result}
+      {savedChats.result}
       {data.llm_model_unavailable && <p className="dialog-error settings-note">{t('settings.llm.unavailable', { model: data.llm_model_unavailable })}</p>}
       {data.llm_providers
         .filter((p) => p.id === shownProvider && p.available && p.models_error)
@@ -2602,7 +2881,7 @@ function GeneralSettings({ onError }) {
           ))}
         </select>
         {data.translate_engine !== NONE && testButton('translate')}
-        {savedTranslations.button}
+        <MoreMenu label={t('settings.saved.menu_translate')}>{savedTranslations.item}</MoreMenu>
       </div>
       {testResult('translate')}
       {savedTranslations.result}
@@ -2690,7 +2969,7 @@ function GeneralSettings({ onError }) {
   );
 }
 
-// kind is 'translations' or 'summaries'
+// kind is 'translations', 'summaries' or 'chats'
 function useClearSaved(kind, text) {
   const { busy, run, result } = useAccountForm();
   const [deleted, setDeleted] = useState(null);
@@ -2702,13 +2981,53 @@ function useClearSaved(kind, text) {
   };
 
   return {
-    button: (
-      <button type="button" className="link danger" disabled={busy} onClick={clear}>
+    item: (
+      <button type="button" role="menuitem" className="danger" disabled={busy} onClick={clear}>
         {text.delete}
       </button>
     ),
     result: deleted === null ? result : <p className="hint settings-note test-ok">{text.deleted(deleted)}</p>,
   };
+}
+
+const MENU_EDGE_PX = 8;
+function MoreMenu({ label, children }) {
+  const [open, setOpen] = useState(false);
+  const list = useRef(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const rect = list.current.getBoundingClientRect();
+    const over = rect.right - (window.innerWidth - MENU_EDGE_PX);
+    if (over > 0) list.current.style.left = `${-Math.min(over, rect.left - MENU_EDGE_PX)}px`;
+  }, [open]);
+  return (
+    <span className="more-menu" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <button type="button" className="button" title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        …
+      </button>
+      {open && (
+        <>
+          <div className="account-backdrop" onClick={() => setOpen(false)} />
+          <div className="more-menu-list" ref={list} role="menu" aria-label={label} onClick={() => setOpen(false)}>
+            {children}
+          </div>
+        </>
+      )}
+    </span>
+  );
+}
+
+function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+      <g transform="translate(8 0) skewX(-14)">
+        <rect x="8" y="8" width="6" height="48" rx="3" />
+        <rect x="20" y="10" width="36" height="11" rx="4" />
+        <rect x="20" y="26.5" width="28" height="11" rx="4" opacity="0.5" />
+        <rect x="20" y="43" width="18" height="11" rx="4" opacity="0.28" />
+      </g>
+    </svg>
+  );
 }
 
 function AccountPhoto({ me, large = false }) {
@@ -3175,6 +3494,14 @@ function SummaryIcon() {
   return (
     <Icon>
       <path d="M2.5 4h11M2.5 8h11M2.5 12h6" />
+    </Icon>
+  );
+}
+
+function ChatIcon() {
+  return (
+    <Icon>
+      <path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" />
     </Icon>
   );
 }

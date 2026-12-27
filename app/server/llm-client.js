@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicBedrock } from '@anthropic-ai/bedrock-sdk';
 import { BedrockClient, ListInferenceProfilesCommand } from '@aws-sdk/client-bedrock';
-import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
+import { BedrockRuntimeClient, ConverseCommand, ConverseStreamCommand } from '@aws-sdk/client-bedrock-runtime';
 import { LLM_MODELS, providerKey, setProviderModels, parseModelId, bedrockApi, isOpenAiModelId } from './settings.js';
 
 export { parseModelId };
@@ -30,30 +30,72 @@ function anthropicClient() {
 }
 
 let converseClient;
-async function converse({ model, system, content, maxTokens, timeout }) {
+async function converseSend(Command, { model, system, messages, maxTokens, timeout }) {
   converseClient ??= new BedrockRuntimeClient({ region: env('BEDROCK_REGION', env('AWS_REGION', 'ap-northeast-1')), maxAttempts: 2 });
   const send = (inferenceConfig) =>
     converseClient.send(
-      new ConverseCommand({ modelId: model, system: [{ text: system }], messages: [{ role: 'user', content: [{ text: content }] }], ...(inferenceConfig ? { inferenceConfig } : {}) }),
+      new Command({
+        modelId: model,
+        system: [{ text: system }],
+        messages: messages.map((m) => ({ role: m.role, content: [{ text: m.content }] })),
+        ...(inferenceConfig ? { inferenceConfig } : {}),
+      }),
       { abortSignal: AbortSignal.timeout(timeout ?? options.timeout) },
     );
-  let res;
   try {
     try {
-      res = await send({ maxTokens });
+      return await send({ maxTokens });
     } catch (err) {
       // For models that do not accept the requested length, retry without specifying a length
       if (err.name !== 'ValidationException' || !/max.?tokens|maximum tokens/i.test(err.message ?? '')) throw err;
-      res = await send(null);
+      return await send(null);
     }
   } catch (err) {
     err.status ??= err.$metadata?.httpStatusCode;
     throw err;
   }
-  const text = (res.output?.message?.content ?? []).map((block) => (typeof block.text === 'string' ? block.text : '')).join('');
-  const stop = res.stopReason === 'max_tokens' ? 'max_tokens' : ['content_filtered', 'guardrail_intervened'].includes(res.stopReason) ? 'refusal' : 'end';
-  return { text: text.trim(), stop, model, usage: { input_tokens: res.usage?.inputTokens ?? 0, output_tokens: res.usage?.outputTokens ?? 0 } };
 }
+const converseStop = (reason) => (reason === 'max_tokens' ? 'max_tokens' : ['content_filtered', 'guardrail_intervened'].includes(reason) ? 'refusal' : 'end');
+const converseUsage = (usage) => ({ input_tokens: usage?.inputTokens ?? 0, output_tokens: usage?.outputTokens ?? 0 });
+
+async function converse({ content, ...request }) {
+  const res = await converseSend(ConverseCommand, { ...request, messages: [{ role: 'user', content }] });
+  const text = (res.output?.message?.content ?? []).map((block) => (typeof block.text === 'string' ? block.text : '')).join('');
+  return { text: text.trim(), stop: converseStop(res.stopReason), model: request.model, usage: converseUsage(res.usage) };
+}
+
+async function converseStream({ onText, ...request }) {
+  const res = await converseSend(ConverseStreamCommand, request);
+  let text = '';
+  let stopReason = null;
+  let usage = null;
+  try {
+    for await (const event of res.stream ?? []) {
+      const delta = event.contentBlockDelta?.delta?.text;
+      if (typeof delta === 'string' && delta) {
+        text += delta;
+        onText(delta);
+      }
+      if (event.messageStop) stopReason = event.messageStop.stopReason;
+      if (event.metadata?.usage) usage = event.metadata.usage;
+    }
+  } catch (err) {
+    err.status ??= err.$metadata?.httpStatusCode;
+    err.usage = converseUsage(usage);
+    throw err;
+  }
+  return { text: text.trim(), stop: stopReason ? converseStop(stopReason) : 'incomplete', model: request.model, usage: converseUsage(usage) };
+}
+
+const fromMessage = (message, model) => {
+  const text = message.content
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text)
+    .join('')
+    .trim();
+  const stop = message.stop_reason === 'refusal' ? 'refusal' : message.stop_reason === 'max_tokens' ? 'max_tokens' : 'end';
+  return { text, stop, model: message.model || model, usage: { input_tokens: message.usage?.input_tokens ?? 0, output_tokens: message.usage?.output_tokens ?? 0 } };
+};
 
 async function messages(client, { model, system, content, maxTokens, timeout }) {
   const message = await client.messages.create(
@@ -66,58 +108,131 @@ async function messages(client, { model, system, content, maxTokens, timeout }) 
     },
     timeout ? { timeout } : undefined,
   );
-  const text = message.content
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text)
-    .join('')
-    .trim();
-  const stop = message.stop_reason === 'refusal' ? 'refusal' : message.stop_reason === 'max_tokens' ? 'max_tokens' : 'end';
-  return { text, stop, model: message.model || model, usage: { input_tokens: message.usage?.input_tokens ?? 0, output_tokens: message.usage?.output_tokens ?? 0 } };
+  return fromMessage(message, model);
+}
+
+async function messagesStream(client, { model, system, messages: turns, maxTokens, onText }) {
+  const stream = client.messages.stream({ model, max_tokens: maxTokens, output_config: { effort: 'low' }, system, messages: turns });
+  stream.on('text', (delta) => onText(delta));
+  let usage = null;
+  stream.on('streamEvent', (_, snapshot) => {
+    usage = snapshot.usage;
+  });
+  try {
+    return fromMessage(await stream.finalMessage(), model);
+  } catch (err) {
+    err.usage = { input_tokens: usage?.input_tokens ?? 0, output_tokens: usage?.output_tokens ?? 0 };
+    throw err;
+  }
 }
 
 const OPENAI_URL = 'https://api.openai.com/v1';
-async function openai(path, body, timeout) {
+async function openaiResponse(path, body, timeout) {
   const res = await globalThis.fetch(`${OPENAI_URL}${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { authorization: `Bearer ${providerKey('openai')}`, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(timeout ?? options.timeout),
   });
-  const data = await res.json().catch(() => null);
   if (!res.ok) {
-    const error = data?.error ?? {};
+    const error = (await res.json().catch(() => null))?.error ?? {};
     throw Object.assign(new Error(error.message || `OpenAI ${res.status}`), { name: 'OpenAIError', status: res.status, code: error.code ?? null, param: error.param ?? null });
   }
-  return data;
+  return res;
 }
+const openai = async (path, body, timeout) => (await openaiResponse(path, body, timeout)).json().catch(() => null);
 
-async function chat({ model, system, content, maxTokens, timeout }) {
-  const send = (effort) =>
-    openai(
-      '/chat/completions',
-      { model, messages: [{ role: 'developer', content: system }, { role: 'user', content }], max_completion_tokens: maxTokens, ...(effort ? { reasoning_effort: effort } : {}) },
-      timeout,
-    );
-  let data;
+// Models without reasoning refuse the effort, so retry without it
+async function withEffort(send) {
   try {
-    data = await send('low');
+    return await send('low');
   } catch (err) {
-    // Models without reasoning refuse the effort, so retry without it
     if (err.status !== 400 || err.param !== 'reasoning_effort') throw err;
-    data = await send(null);
+    return send(null);
   }
+}
+const chatBody = ({ model, system, messages, maxTokens }, effort) => ({
+  model,
+  messages: [{ role: 'developer', content: system }, ...messages],
+  max_completion_tokens: maxTokens,
+  ...(effort ? { reasoning_effort: effort } : {}),
+});
+const chatStop = (finish, refused) => (refused || finish === 'content_filter' ? 'refusal' : finish === 'length' ? 'max_tokens' : 'end');
+const chatUsage = (usage) => ({ input_tokens: usage?.prompt_tokens ?? 0, output_tokens: usage?.completion_tokens ?? 0 });
+
+async function chat({ content, timeout, ...request }) {
+  const data = await withEffort((effort) => openai('/chat/completions', chatBody({ ...request, messages: [{ role: 'user', content }] }, effort), timeout));
   const choice = data?.choices?.[0] ?? {};
   const text = typeof choice.message?.content === 'string' ? choice.message.content.trim() : '';
-  const stop = choice.message?.refusal || choice.finish_reason === 'content_filter' ? 'refusal' : choice.finish_reason === 'length' ? 'max_tokens' : 'end';
   // The response names a dated snapshot; the usage record keeps the ID that was chosen in the settings
-  return { text, stop, model, usage: { input_tokens: data?.usage?.prompt_tokens ?? 0, output_tokens: data?.usage?.completion_tokens ?? 0 } };
+  return { text, stop: chatStop(choice.finish_reason, choice.message?.refusal), model: request.model, usage: chatUsage(data?.usage) };
+}
+
+async function chatStream({ onText, timeout, ...request }) {
+  const res = await withEffort((effort) =>
+    openaiResponse('/chat/completions', { ...chatBody(request, effort), stream: true, stream_options: { include_usage: true } }, timeout),
+  );
+  let text = '';
+  let finish = null;
+  let refused = false;
+  let usage = null;
+  let buffer = '';
+  try {
+    for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
+      buffer += part;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        let event;
+        try {
+          event = JSON.parse(data);
+        } catch {
+          continue;
+        }
+        if (event.error) throw Object.assign(new Error(event.error.message || 'OpenAI stream error'), { name: 'OpenAIError' });
+        if (event.usage) usage = event.usage;
+        const choice = event.choices?.[0];
+        if (!choice) continue;
+        if (choice.delta?.refusal) refused = true;
+        if (choice.finish_reason) finish = choice.finish_reason;
+        const delta = choice.delta?.content;
+        if (typeof delta === 'string' && delta) {
+          text += delta;
+          onText(delta);
+        }
+      }
+    }
+  } catch (err) {
+    err.usage = chatUsage(usage);
+    throw err;
+  }
+  return { text: text.trim(), stop: finish || refused ? chatStop(finish, refused) : 'incomplete', model: request.model, usage: chatUsage(usage) };
+}
+
+function routeOf(id) {
+  const model = LLM_MODELS.find((m) => m.id === id);
+  if (model?.provider === 'anthropic') return 'anthropic';
+  if (model ? model.provider === 'openai' : isOpenAiModelId(id)) return 'openai';
+  return (model ? model.api : bedrockApi(id)) === 'converse' ? 'converse' : 'bedrock';
 }
 
 export function complete(request) {
-  const model = LLM_MODELS.find((m) => m.id === request.model);
-  if (model?.provider === 'anthropic') return messages(anthropicClient(), request);
-  if (model ? model.provider === 'openai' : isOpenAiModelId(request.model)) return chat(request);
-  return (model ? model.api : bedrockApi(request.model)) === 'converse' ? converse(request) : messages(bedrock, request);
+  const route = routeOf(request.model);
+  if (route === 'anthropic') return messages(anthropicClient(), request);
+  if (route === 'openai') return chat(request);
+  return route === 'converse' ? converse(request) : messages(bedrock, request);
+}
+
+// Takes the turns of a conversation in messages and hands each piece of the answer to onText as it arrives.
+// stop is 'incomplete' when the stream ended without saying why (the Anthropic SDK throws in that case). An error partway carries the usage known so far
+export function stream(request) {
+  const route = routeOf(request.model);
+  if (route === 'anthropic') return messagesStream(anthropicClient(), request);
+  if (route === 'openai') return chatStream(request);
+  return route === 'converse' ? converseStream(request) : messagesStream(bedrock, request);
 }
 
 const listErrors = { bedrock: null, anthropic: null, openai: null };

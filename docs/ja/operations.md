@@ -114,7 +114,7 @@ API は次のとおりです。
 
 初めは、翻訳エンジン（[translation.md](translation.md)）も LLM のモデル（[summary.md](summary.md)）も選ばれておらず、設定で選ぶまで何も呼びません。Anthropic のモデルは、`ANTHROPIC_API_KEY` を設定したときだけ選べ、記事の内容を Anthropic の API に送ります。OpenAI のモデルは、`OPENAI_API_KEY` を設定したときだけ選べ、記事の内容を OpenAI の API に送ります。Google Cloud Translation と DeepL は、上の API キーを設定したときだけ選べ、記事の内容を AWS の外のサービスに送ります。
 
-要約と、LLM での翻訳に使う Amazon Bedrock は、インスタンスロールで呼び出します。認証は EC2 のインスタンスロールで、キーの設定は不要です（インスタンスロールがない場所で動かすときは、下の「EC2 の外から Amazon Bedrock を呼ぶ」）。リージョンは `BEDROCK_REGION`（未設定なら `compose.yaml` の `AWS_REGION`）で決めています。ロールには `bedrock:InvokeModel` の許可が必要です。モデルの一覧を取るための `bedrock:ListInferenceProfiles` も許可してください（なくても動きますが、選べるのは Claude Sonnet 5.6 だけになります）。対象は、推論プロファイル（`arn:aws:bedrock:<リージョン>:<アカウント ID>:inference-profile/global.anthropic.claude-sonnet-5-6`）と、その先のモデル（`arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-5-6`）の両方です。使うモデルは環境変数ではなく、画面の設定（LLM のモデル）で選びます（[summary.md](summary.md)）。一覧のほかのモデルを使うときは、そのモデルの推論プロファイルと、その先のモデルも `bedrock:InvokeModel` の対象に加えます（Claude 以外のモデルも同じ許可で、Converse API で呼びます。Bedrock のコンソールでモデルの利用を有効にしておく必要があるものもあります）。
+要約と、LLM での翻訳に使う Amazon Bedrock は、インスタンスロールで呼び出します。認証は EC2 のインスタンスロールで、キーの設定は不要です（インスタンスロールがない場所で動かすときは、下の「EC2 の外から Amazon Bedrock を呼ぶ」）。リージョンは `BEDROCK_REGION`（未設定なら `compose.yaml` の `AWS_REGION`）で決めています。ロールには `bedrock:InvokeModel` の許可が必要です。記事のチャット（[chat.md](chat.md)）は回答をストリームで受け取るので、同じ対象への `bedrock:InvokeModelWithResponseStream` も必要です。これがなくても要約と翻訳は動き、チャットだけが権限のエラーになります。モデルの一覧を取るための `bedrock:ListInferenceProfiles` も許可してください（なくても動きますが、選べるのは Claude Sonnet 5.6 だけになります）。対象は、推論プロファイル（`arn:aws:bedrock:<リージョン>:<アカウント ID>:inference-profile/global.anthropic.claude-sonnet-5-6`）と、その先のモデル（`arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-5-6`）の両方です。使うモデルは環境変数ではなく、画面の設定（LLM のモデル）で選びます（[summary.md](summary.md)）。一覧のほかのモデルを使うときは、そのモデルの推論プロファイルと、その先のモデルも `bedrock:InvokeModel` の対象に加えます（Claude 以外のモデルも同じ許可で、Converse API で呼びます。Bedrock のコンソールでモデルの利用を有効にしておく必要があるものもあります）。
 
 Amazon Bedrock の概算額の単価は、AWS の料金表から取ります（[analytics.md](analytics.md) の「AWS の単価」）。ロールに `pricing:GetProducts` の許可が必要です。なくても動きますが、既定の単価で計算します。
 
@@ -127,7 +127,7 @@ Amazon Bedrock の概算額の単価は、AWS の料金表から取ります（[
 | 使われるとき | 両方の変数を設定したとき。EC2 の上でも、インスタンスロールより優先される |
 | 設定しないとき | 今までどおり、インスタンスロールを使う |
 | これで呼ぶもの | アプリが AWS で呼ぶものすべて。Bedrock（モデルの呼び出し、モデルの一覧）と AWS の料金表 |
-| IAM ユーザーの許可 | 上のロールと同じ。`bedrock:InvokeModel`、`bedrock:ListInferenceProfiles`、`pricing:GetProducts` |
+| IAM ユーザーの許可 | 上のロールと同じ。`bedrock:InvokeModel`、`bedrock:InvokeModelWithResponseStream`、`bedrock:ListInferenceProfiles`、`pricing:GetProducts` |
 | 変更の反映 | コンテナを起動し直す（`docker compose up -d app`） |
 
 アクセスキーには期限がないため、手に入れた人は、キーが削除されるまで、あなたの費用で Bedrock を呼べます。このアプリ専用の IAM ユーザーを作り、上の許可だけを与え、サーバーの IP アドレスが固定なら、ポリシーの `aws:SourceIp` の条件でそのアドレスに限ってください。キーは定期的に入れ替えます。
@@ -170,7 +170,7 @@ docker compose logs --tail 20 app  # 起動を確認する
 
 | 対象 | 消す条件 |
 |---|---|
-| 記事 | 既読にしてから、設定の「既読の記事を残す期間」を過ぎたもの。訳と要約も一緒に消える。期間は 30・60・90・180・365 日か「消さない」から選び（`ARTICLE_RETENTION_CHOICES`）、初めは 90 日 |
+| 記事 | 既読にしてから、設定の「既読の記事を残す期間」を過ぎたもの。訳、要約、チャットも一緒に消える。期間は 30・60・90・180・365 日か「消さない」から選び（`ARTICLE_RETENTION_CHOICES`）、初めは 90 日 |
 | 消さない記事 | 未読の記事、ブックマークした記事。公開が古くても、読んでからその期間は残す |
 | 翻訳、要約、おすすめフィード、AI のおすすめの使用量の記録 | 13 か月前（`USAGE_RETENTION_MONTHS`）の月の初め（日本時間）より前のもの。月ごとの集計が途中で欠けないよう、月の途中では切らない |
 
@@ -217,6 +217,7 @@ SQLite のテーブルは次のとおりです。定義は `app/server/db.js` �
 | `users` | アカウント（1 行だけ）。ID、パスワードのハッシュ、`token_version`、プロフィールアイコン（画像、種類、保存した時刻） |
 | `passkeys` | 登録したパスキー。端末が決めた鍵の ID、公開鍵、署名の回数、名前、登録した時刻、最後に使った時刻 |
 | `translate_calls` | 翻訳の記録（翻訳エンジン、文字数、通信回数。LLM ではモデルと入出力のトークン数も） |
-| `summary_calls` | LLM に頼んだ要約、おすすめフィードの検索、AI のおすすめの記録（種別、モデル、入出力のトークン数） |
+| `summary_calls` | LLM に頼んだ要約、おすすめフィードの検索、AI のおすすめ、チャットの質問の記録（種別、モデル、入出力のトークン数） |
+| `chat_messages` | 記事ごとの保存済みのチャット（記事、`user` か `assistant`、本文、時刻）。記事と一緒に消える |
 
 X の機能があったころのテーブル（`x_keywords`、`x_posts`、`x_api_calls`）は、起動時に消します。
