@@ -255,3 +255,52 @@ test('a dots-only term like ".." can be searched and the search results remain a
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Results for ".."' })).toBeVisible();
 });
+
+test('with no feeds, Home shows a guide with buttons to add a feed and to import OPML, and the guide goes away once a feed exists', async ({ page, app }) => {
+  app.db.exec('DELETE FROM feeds');
+  await page.goto('/');
+  const start = page.locator('.home-start');
+  await expect(start).toContainText('There are no feeds yet.');
+  await expect(page.getByText('No recent articles.')).toHaveCount(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/home-start.png` });
+
+  await start.getByRole('button', { name: '+ Add feed' }).click();
+  await expect(page.getByLabel('Site or feed URL')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  const opml = '<?xml version="1.0"?><opml version="2.0"><body><outline type="rss" text="Local" xmlUrl="http://127.0.0.1:9/feed.xml"/></body></opml>';
+  await expect(start.getByRole('button', { name: 'Import OPML' })).toBeVisible();
+  await start.locator('input[type="file"]').setInputFiles({ name: 'feeds.opml', mimeType: 'text/xml', buffer: Buffer.from(opml) });
+  await expect(page.getByText('Added 1 of 1 feeds.')).toBeVisible();
+  await expect(start).toHaveCount(0);
+  await expect(page.getByText('No recent articles.')).toBeVisible();
+});
+
+const fetching = (page) =>
+  page.route('**/api/feeds', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), refreshing: true } });
+  });
+
+test('Home opened while feeds are being fetched shows the articles already saved', async ({ page }) => {
+  await fetching(page);
+  await page.goto('/settings');
+  await expect(page.getByRole('button', { name: 'Fetching articles…' })).toBeVisible();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');
+});
+
+test('while feeds are being fetched and Home has nothing to show, it says so and shows the articles once they arrive', async ({ page }) => {
+  let arrived = false;
+  await fetching(page);
+  await page.route('**/api/home', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: arrived ? body : { ...body, articles: [] } });
+  });
+  await page.goto('/');
+  await expect(page.locator('.empty')).toHaveText('Fetching articles…');
+  await expect(page.getByText('No recent articles.')).toHaveCount(0);
+  arrived = true;
+  await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');
+});

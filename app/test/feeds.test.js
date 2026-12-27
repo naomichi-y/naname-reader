@@ -2,7 +2,7 @@ import './helpers/env.js';
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
-import { discoverFeed, refreshFeed } from '../server/feeds.js';
+import { discoverFeed, refreshFeed, refreshAll } from '../server/feeds.js';
 import { HttpError } from '../server/net.js';
 import { stubFetch, HOST, rss, atom, xmlResponse, htmlResponse } from './helpers/fetch.js';
 
@@ -139,6 +139,77 @@ test('a fetch failure saves the reason, and the next success clears it', async (
   ok = true;
   await refreshFeed(getFeed(feed.id));
   assert.equal(getFeed(feed.id).last_error, null);
+});
+
+test('angle brackets written in a title are kept, and a pair of formatting tags is taken off', async () => {
+  stub = stubFetch(() =>
+    xmlResponse(
+      rss('Rust &lt;3 blog', [
+        { title: 'Why Vec&lt;T&gt; beats &lt;div&gt; soup', guid: 'a' },
+        { title: '&lt;b&gt;Bold&lt;/b&gt; news &amp;amp; more', guid: 'b' },
+      ]),
+    ),
+  );
+  const feed = addFeed();
+  await refreshFeed(feed);
+  assert.deepEqual(articlesOf(feed.id).map((a) => a.title), ['Why Vec<T> beats <div> soup', 'Bold news & more']);
+  assert.equal(getFeed(feed.id).title, 'Rust <3 blog');
+});
+
+test('the second fetch sends the validators of the first, and a 304 adds nothing and is not a failure', async () => {
+  const validators = { etag: '"v1"', 'last-modified': 'Sat, 26 Dec 2026 00:00:00 GMT' };
+  stub = stubFetch((url, init) =>
+    init.headers['if-none-match']
+      ? new Response(null, { status: 304 })
+      : new Response(rss('Cached', [{ title: 'One', guid: 'one' }]), { headers: { 'content-type': 'application/rss+xml', ...validators } }),
+  );
+  const feed = addFeed();
+  assert.equal(await refreshFeed(feed), 1);
+  assert.equal(stub.calls[0].init.headers['if-none-match'], undefined);
+
+  assert.equal(await refreshFeed(getFeed(feed.id)), 0);
+  assert.equal(stub.calls[1].init.headers['if-none-match'], '"v1"');
+  assert.equal(stub.calls[1].init.headers['if-modified-since'], validators['last-modified']);
+  const after = getFeed(feed.id);
+  assert.deepEqual([after.last_error, after.fail_count, after.next_fetch_at, articlesOf(feed.id).length], [null, 0, null, 1]);
+});
+
+test('each failure in a row doubles the wait, Retry-After lengthens it, and a success clears it', async () => {
+  const MINUTE = 60_000;
+  let response = () => new Response('error', { status: 500 });
+  stub = stubFetch(() => response());
+  const feed = addFeed({ url: `https://203.0.113.10/feed.xml`, last_fetched_at: 1 });
+  const waitOf = (row) => Math.round((row.next_fetch_at - row.last_fetched_at) / MINUTE);
+
+  await refreshFeed(feed);
+  assert.deepEqual([getFeed(feed.id).fail_count, waitOf(getFeed(feed.id))], [1, 30]);
+  await refreshFeed(getFeed(feed.id));
+  assert.deepEqual([getFeed(feed.id).fail_count, waitOf(getFeed(feed.id))], [2, 60]);
+
+  response = () => new Response('slow down', { status: 429, headers: { 'retry-after': '18000' } });
+  await refreshFeed(getFeed(feed.id));
+  assert.deepEqual([getFeed(feed.id).last_error, waitOf(getFeed(feed.id))], ['HTTP 429', 300]);
+
+  response = () => new Response('slow down', { status: 429, headers: { 'retry-after': '999999999' } });
+  await refreshFeed(getFeed(feed.id));
+  assert.equal(waitOf(getFeed(feed.id)), 24 * 60);
+
+  response = () => xmlResponse(rss('Recovered', []));
+  await refreshFeed(getFeed(feed.id));
+  assert.deepEqual([getFeed(feed.id).fail_count, getFeed(feed.id).next_fetch_at], [0, null]);
+});
+
+test('a run over all feeds leaves out a feed that is still waiting after a failure', async () => {
+  stub = stubFetch(() => xmlResponse(rss('Feed', [])));
+  const waiting = addFeed({ url: `${HOST}/waiting.xml`, last_fetched_at: 1 });
+  const due = addFeed({ url: `${HOST}/due.xml`, last_fetched_at: 1 });
+  db.prepare('UPDATE feeds SET fail_count = 1, next_fetch_at = ? WHERE id = ?').run(Date.now() + 20 * 60_000, waiting.id);
+  db.prepare('UPDATE feeds SET fail_count = 1, next_fetch_at = ? WHERE id = ?').run(Date.now() - 1, due.id);
+
+  await refreshAll();
+  const fetched = stub.calls.map((call) => call.url);
+  assert.ok(fetched.includes(`${HOST}/due.xml`));
+  assert.ok(!fetched.includes(`${HOST}/waiting.xml`));
 });
 
 test('a response that cannot be read as a feed is recorded as a parse failure', async () => {

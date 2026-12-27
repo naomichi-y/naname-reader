@@ -11,7 +11,7 @@ It is chosen on the "General" tab of "Settings" (`/settings`). The tab is divide
 | Initial value | English (`en`) |
 | Available languages | Japanese, English (`DISPLAY_LANGUAGES` in `settings.js`) |
 | Stored in | The server's `settings` table (`display_language`). One for the whole app, not per browser |
-| When changed | The screen is reloaded to switch. The translation language and the saved translations and summaries do not change |
+| When changed | The screen is reloaded to switch. The saved translations and summaries are not deleted. The translation language does not change once it has been chosen; until then it follows the display language ([translation.md](translation.md)) |
 | Language names in the select boxes | The name of a display language is shown as it is called in that language ("日本語", "English"). The name of a translation language is shown as it is called in the display language ("Japanese" when it is English) |
 | Order in the select boxes | Display languages and translation languages are listed in the order of the names shown, compared by the rules of the display language. The same applies to the providers and models of the LLM and to the translation engines, with "Do not use" always first ([summary.md](summary.md), [translation.md](translation.md)) |
 

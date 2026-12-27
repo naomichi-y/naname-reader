@@ -44,6 +44,7 @@ export async function summarize({ title, text, language = 'Japanese' }) {
     const result = await complete({ model, system: system(language), content: `<article>\n<title>${title}</title>\n${body}\n</article>`, maxTokens: MAX_TOKENS });
     usage = result.usage;
     if (result.stop === 'refusal') throw new SummaryError(t('summary.refused'));
+    if (result.stop === 'max_tokens') throw new SummaryError(t('summary.truncated'));
     const summary = result.text;
     if (!summary) throw new SummaryError(t('summary.empty'));
     save(null);

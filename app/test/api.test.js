@@ -237,10 +237,16 @@ test('article detail is not treated as "no translation needed" until the source 
 
 // Tests that change the language set it back to Japanese at the end so that other tests are not affected
 
-test('translation language starts as Japanese, and the selectable languages are Japanese and English', async () => {
+test('translation language follows the display language until one is chosen, and the selectable languages are Japanese and English', async () => {
   const { data } = await call('/settings');
-  assert.equal(data.language, 'ja');
+  assert.deepEqual([data.display_language, data.language], ['en', 'en']);
   assert.deepEqual(data.languages, [{ code: 'ja', name: 'Japanese' }, { code: 'en', name: 'English' }]);
+
+  assert.equal((await call('/settings', { method: 'PUT', json: { display_language: 'ja' } })).data.language, 'ja');
+  assert.equal((await call('/settings', { method: 'PUT', json: { display_language: 'en' } })).data.language, 'en');
+
+  await call('/settings', { method: 'PUT', json: { language: 'ja' } });
+  assert.equal((await call('/settings')).data.language, 'ja', 'once chosen, it no longer follows the display language');
 });
 
 test('translation language can be changed; an unsupported language is rejected with 400 and nothing changes', async () => {
@@ -509,6 +515,34 @@ test('home shows every category at first; categories unchecked in settings are l
   }
 });
 
+test('a request that changes something is refused with 403 unless it comes from this site, even with a valid login; reading is not affected', async () => {
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM categories').get().n;
+  const before = count();
+  const create = (headers) => call('/categories', { method: 'POST', body: JSON.stringify({ name: 'From elsewhere' }), headers: { 'content-type': 'text/plain', ...headers } });
+  for (const headers of [
+    { 'sec-fetch-site': 'same-site' },
+    { 'sec-fetch-site': 'cross-site' },
+    { 'sec-fetch-site': 'same-site', origin: new URL(base).origin },
+    { origin: 'https://evil.example' },
+    { origin: 'null' },
+  ]) {
+    const res = await create(headers);
+    assert.equal(res.status, 403, JSON.stringify(headers));
+    assert.ok(res.data.error);
+  }
+  for (const method of ['PUT', 'PATCH', 'DELETE']) {
+    assert.equal((await call('/settings', { method, json: { home_days: 2 }, headers: { 'sec-fetch-site': 'same-site' } })).status, 403, method);
+  }
+  assert.equal(count(), before);
+  assert.equal((await call('/settings')).data.home_days, 1);
+  assert.equal((await call('/feeds', { headers: { 'sec-fetch-site': 'cross-site' } })).status, 200);
+
+  const own = await create({ 'sec-fetch-site': 'same-origin' });
+  assert.equal(own.status, 201);
+  assert.notEqual((await create({ origin: new URL(base).origin })).status, 403, 'without Sec-Fetch-Site, an Origin of this host passes the check');
+  await call(`/categories/${own.data.category.id}`, { method: 'DELETE' });
+});
+
 test('clearing bookmarks removes every bookmark at once and keeps the articles', async () => {
   for (const id of [ids.old, ids.k8s]) await call(`/articles/${id}/bookmark`, { method: 'POST', json: { bookmarked: true } });
   assert.equal((await call('/feeds')).data.bookmarks, 2);
@@ -747,4 +781,12 @@ test('saved translations and saved summaries are deleted separately on every art
   assert.deepEqual([usage('translate_calls'), usage('summary_calls'), usage('articles')], before);
   assert.deepEqual((await call('/cache/summaries', { method: 'DELETE' })).data, { deleted: 0 });
   db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+});
+
+test('character references in an OPML file are read as the characters they stand for, once', () => {
+  const [feed] = parseOpml(
+    '<opml version="2.0"><body><outline text="Tom&#39;s &#x201C;Blog&#x201D; &amp; News &amp;#39;" xmlUrl="http://127.0.0.1/feed?a=1&amp;b=2"/></body></opml>',
+  );
+  assert.equal(feed.title, 'Tom\'s \u201CBlog\u201D & News &#39;');
+  assert.equal(feed.url, 'http://127.0.0.1/feed?a=1&b=2');
 });

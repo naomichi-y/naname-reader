@@ -83,6 +83,13 @@ test('thinking blocks are not included in the summary', async () => {
   assert.equal(await summarize({ title: 't', text: 'body' }), 'A summary');
 });
 
+test('a summary cut off at the output limit is not returned as a summary; it is recorded as an error with the tokens used', async () => {
+  net = stubFetch(() => json(message({ content: [{ type: 'text', text: 'Overall summary.\n\n• Point 1\n• Poi' }], stop_reason: 'max_tokens' })));
+  await assert.rejects(summarize({ title: 't', text: 'body' }), (err) => err instanceof SummaryError && err.message === 'the summary got cut off partway');
+  assert.equal(net.calls.length, 1);
+  assert.deepEqual([rows()[0].input_tokens, rows()[0].output_tokens, rows()[0].error], [1200, 300, 'the summary got cut off partway']);
+});
+
 test('a refusal is not retried with another model; it is recorded as an error and not saved as a summary', async () => {
   net = stubFetch(() =>
     json(message({ content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: null, explanation: null } })),

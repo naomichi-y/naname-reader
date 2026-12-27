@@ -29,6 +29,7 @@ The first time, you register an ID and a password on the setup screen (`/auth/se
 | How failures are counted | One attempt is counted before the password is verified, and the record is cleared if it matches (verification takes time, so if it were counted afterward, all the requests sent at the same time would proceed to verification). Input errors after a correct password (such as a new password that is too short) are not counted |
 | Limit of the record | Up to 10,000 clients (`MAX_TRACKED_CLIENTS`). When exceeded, the ones not being made to wait are discarded, oldest first (deleting everything would also lift the restriction on the clients being made to wait) |
 | Initial value of `token_version` | The time of registration. If it started from 1, deleting the account and registering again with the same ID would let the previous cookie pass again |
+| Origin of API requests | Every request that is not `GET`, `HEAD`, or `OPTIONS` (the whole `/api/`, and anything else outside `/auth/`) gets the same check as form submissions, in the row below, and a 403 when it fails. A login cookie alone is not enough: `SameSite=Lax` still sends the cookie from a sibling subdomain or from another port of `localhost`, and a `text/plain` POST from there needs no preflight. Added on 2026-12-27 |
 | Origin of form submissions | 403 unless the `Sec-Fetch-Site` that the browser adds is `same-origin`. `Origin` is not relied on (this app sets `Referrer-Policy` to `no-referrer`, so the browser sends `Origin` as `null` even for a form on the same site). Only when `Sec-Fetch-Site` is absent is `Origin` used for the check, if it is present |
 | Changing the ID and the password | From the "Account" tab of the settings (`/settings/account`). Changing the ID (`POST /api/account/login`) and changing the password (`POST /api/account/password`) are separate forms, and the input fields are stacked vertically under the item name. Both require the current password. A change raises `token_version`, and all issued cookies become invalid (the screen that made the change is given a new cookie) |
 | When you forget it | Run `docker compose exec app node server/reset-account.js` on the server to delete the account, and open `/auth/setup`. A new code appears in the log, and you can register again. Feeds and articles are not deleted. The registered passkeys are deleted |
@@ -196,6 +197,7 @@ The body of a feed, the extracted full text, and the translated HTML are sanitiz
 - Only the allowed tags and attributes are kept. Scripts and event attributes are not kept.
 - Links are converted to absolute URLs and made to open in a new tab (`rel="noopener noreferrer"`).
 - Images are converted to absolute URLs and made to load lazily.
+- Each URL in the `srcset` of a `<source>` in a `<picture>` is converted to an absolute URL too (`data-srcset` is used when present). A URL that is not `http` or `https` is dropped, and a `<source>` left with no URL is removed. HTML saved before 2026-12-27 is not corrected.
 
 ### Response headers
 
@@ -208,7 +210,7 @@ The SQLite tables are as follows. They are defined in `app/server/db.js`.
 | Table | Content |
 |---|---|
 | `categories` | Categories |
-| `feeds` | Feeds (URL, name, category, icon, the time of the last fetch and its error) |
+| `feeds` | Feeds (URL, name, category, icon, the time of the last fetch and its error, the `ETag` and `Last-Modified` of the last success, the number of failures in a row and the time until which the automatic fetch waits) |
 | `articles` | Articles (body, full text, translation, summary, the source language and the languages of the translation and the summary, thumbnail, the times of being read and bookmarked, how it became read) |
 | `settings` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping read articles), the lists of models fetched from the APIs (`bedrock_models`, `anthropic_models`), the result of the last search for recommended feeds (`feed_recommendations`), the last AI picks on Home (`article_recommendations`), and the automatically created value for signing cookies (`session_secret`) |
 | `removed_articles` | The feed and the `guid` of articles deleted after their period passed (remembered so that they are not taken in again) |

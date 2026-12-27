@@ -41,6 +41,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/feeds.js` | Discovering and fetching feeds, saving articles |
 | `app/server/fulltext.js` | Extracts the body text from the page of the original article |
 | `app/server/thumbnails.js` / `favicons.js` | Filling in thumbnails and feed icons |
+| `app/server/html-tags.js` | Finding the tags of one kind in a fetched page, in one pass (used by the two above) |
 | `app/server/cleanup.js` | Cleaning up old articles and usage records |
 | `app/server/opml.js` | Reading and writing OPML |
 | `app/server/translate.js` | Choosing the translation engine, splitting the body text, recording and aggregating usage |
@@ -106,7 +107,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 |---|---|---|
 | `routes.test.js` | The mapping between screens and URLs | "Screens and URLs" in this document |
 | `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations and summaries, how an article became read, recommended feeds, and so on) | "API" in each document |
-| `feeds.test.js` | Discovering feeds, taking in articles, the behavior on failure | [feeds.md](feeds.md) |
+| `feeds.test.js` | Discovering feeds, taking in articles, titles, unchanged feeds (`304`), the behavior and the wait on failure | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
 | `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read" | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md) |
 | `cleanup.test.js` | The conditions for deleting old articles and usage records, and that deleted articles are not taken in again | [operations.md](operations.md) |

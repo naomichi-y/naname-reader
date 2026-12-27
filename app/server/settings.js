@@ -4,13 +4,16 @@ import ja from './locales/ja.js';
 
 export const LANGUAGES = ['ja', 'en'].map((code) => ({ code }));
 export const languageId = (code) => `language.${String(code).toLowerCase().replace('-', '_')}`;
-const DEFAULT_LANGUAGE = 'ja';
+const FALLBACK_LANGUAGE = 'en';
+const LANGUAGE_BEFORE_RECORDED = 'ja';
 
 const isSupported = (code) => LANGUAGES.some((l) => l.code === code);
 
 export function getLanguage() {
   const row = db.prepare("SELECT value FROM settings WHERE key = 'language'").get();
-  return row && isSupported(row.value) ? row.value : DEFAULT_LANGUAGE;
+  if (row && isSupported(row.value)) return row.value;
+  const display = getDisplayLanguage();
+  return isSupported(display) ? display : FALLBACK_LANGUAGE;
 }
 
 export function setLanguage(code) {
@@ -324,4 +327,4 @@ const base = (code) => String(code).toLowerCase().split('-')[0];
 export const sameLanguage = (a, b) => Boolean(a && b) && base(a) === base(b);
 
 // Translations and summaries made before the language was recorded are Japanese
-export const savedIn = (code) => code || DEFAULT_LANGUAGE;
+export const savedIn = (code) => code || LANGUAGE_BEFORE_RECORDED;

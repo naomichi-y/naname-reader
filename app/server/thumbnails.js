@@ -1,5 +1,6 @@
 import { db } from './db.js';
 import { safeFetch } from './net.js';
+import { tagsOf } from './html-tags.js';
 
 const MAX_PER_RUN = 500;
 
@@ -8,7 +9,7 @@ const attr = (tag, name) =>
 
 export function findOgImage(html, baseUrl) {
   const found = {};
-  for (const [tag] of html.matchAll(/<meta\s[^>]*>/gi)) {
+  for (const tag of tagsOf(html, 'meta')) {
     const key = (attr(tag, 'property') || attr(tag, 'name') || '').toLowerCase();
     const content = attr(tag, 'content');
     if (content && !found[key]) found[key] = content;

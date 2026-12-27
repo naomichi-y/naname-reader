@@ -20,6 +20,7 @@ An OPML file can be loaded from the add dialog.
 
 - Items that have `xmlUrl` are added as feeds. URLs that are already added are skipped.
 - Folder names are used as category names. If no category with the same name exists, it is created.
+- Character references in a name or URL (`&#39;`, `&amp;`) are read as the characters they stand for.
 - Articles are fetched in the background. The screen shows "Added M of N feeds".
 
 ### OPML export
@@ -42,6 +43,8 @@ An OPML file can be loaded from the add dialog.
 | Item | Specification |
 |---|---|
 | Automatic fetch | Once 5 seconds after startup, then every 15 minutes. Skipped if the previous fetch has not finished |
+| Unchanged feeds | The `ETag` and `Last-Modified` of the last successful fetch are kept per feed and sent as `If-None-Match` and `If-Modified-Since`. On `304 Not Modified` nothing is downloaded or reprocessed, and the fetch counts as a success. A feed whose server sends neither header is downloaded whole each time |
+| After a failure | The next automatic fetch of that feed waits 30 minutes (`RETRY_BASE_MS`), doubled on each failure in a row (1 hour, 2 hours, …), 24 hours at most (`RETRY_MAX_MS`). When the answer has `Retry-After` (such as `429` or `503`), the wait is at least that long, 24 hours at most. A success, including `304`, ends the wait. "Refresh all" and the fetch at startup also leave out a waiting feed. `POST /api/feeds/:id/refresh` (not used by the screen) fetches the feed at once |
 | Manual fetch | "Refresh all" in the sidebar. Pressing it while fetching does not start another run on top |
 | Concurrency | 4 feeds at a time |
 | Articles imported per fetch | Up to the first 100 per feed |
@@ -52,7 +55,8 @@ An OPML file can be loaded from the add dialog.
 | Publication time | The date in the feed is used. For a future date, or when there is no date, the fetch time is used |
 | Article deletion | Not deleted automatically. Deleting a feed deletes all of its articles too |
 
-- The body is sanitized before it is saved (see [operations.md](operations.md)). About the first 300 characters are kept separately as an excerpt.
+- A title is treated as text: angle brackets written in it, such as `Vec<T>` or `<div>`, are kept. Only a pair of formatting tags (`<b>…</b>`, `<em>…</em>`, `<code>…</code>` and the like) is taken off, and the title is cut at 1,000 characters before that. Titles saved before 2026-12-27 are not corrected.
+- The body is sanitized before it is saved (see [operations.md](operations.md)). About the first 300 characters are kept separately as an excerpt. In the excerpt, and in the text sent for a summary, the end of a paragraph, line, or list item becomes a space, so two sentences do not run together.
 - Fetch requests time out after 15 seconds, and responses over 5MB are not accepted.
 
 ### When a fetch fails
@@ -68,8 +72,8 @@ A failing feed gets a "!" in the sidebar, and the reason is shown on the setting
 ### Thumbnails and icons
 
 - A thumbnail is looked for in this order: the image information the feed has (Hatena's image, an Atom `<link rel="enclosure">` of an image type, `media:thumbnail`, `media:content`, an `enclosure` whose type is an image or whose URL ends in an image extension), then the first image in the body.
-- Articles for which none is found even so are filled in with the OGP image of the original article's page (`og:image`, `twitter:image`). Up to 500 articles per fetch, newest first; even if nothing is found, the article is treated as checked and is not fetched a second time.
-- For a feed's icon, the site page's `<link rel="icon">` (if absent, `apple-touch-icon`; if that is absent too, `/favicon.ico`) is checked only once and saved. When it cannot be loaded, the screen switches to showing the initial letter.
+- Articles for which none is found even so are filled in with the OGP image of the original article's page (`og:image`, `twitter:image`). Only the first 512 KB of the page is read, and a `meta` tag longer than 4,096 characters is skipped (`html-tags.js`; the same goes for the `link` tags read for a feed icon). The tags are found by one pass over the text, so that a page crafted with tags that are never closed cannot stall the server. Up to 500 articles per fetch, newest first; even if nothing is found, the article is treated as checked and is not fetched a second time.
+- For a feed's icon, the site page's `<link rel="icon">` (if absent, `apple-touch-icon`; if that is absent too, `/favicon.ico`) is checked only once and saved. An icon whose address is not `http` or `https` (some sites put a `data:` placeholder first) is passed over for the next one; one saved that way before is looked for again at the next fetch. When it cannot be loaded, the screen switches to showing the initial letter.
 
 ## Categories
 

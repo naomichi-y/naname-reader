@@ -8,9 +8,10 @@ This is the language in which translations and summaries are created. The langua
 
 | Item | Specification |
 |---|---|
-| Initial value | Japanese (`ja`) |
+| Initial value | The same as the display language, until a language is chosen here (English on a new install). While none is chosen, changing the display language changes the translation language with it, and translations and summaries made in the other language are no longer used. Once chosen, it no longer follows. If the display language is not one of the selectable languages, English |
+| An install that never chose a language | Until 2026-12-27 the initial value was Japanese. From then on such an install follows the display language too: with the display in English, translations and summaries are made in English, and the Japanese ones are kept but not used until Japanese is chosen |
 | Selectable languages | Japanese, English (`LANGUAGES` in `settings.js`) |
-| A saved setting in a language that can no longer be chosen | Treated as the initial value (Japanese). Translations and summaries created in that language are kept, but are not used |
+| A saved setting in a language that can no longer be chosen | Treated as not chosen (the initial value). Translations and summaries created in that language are kept, but are not used |
 | Stored in | The `settings` table on the server. One for the whole app, not per browser |
 | When changed | The screen is reloaded. Translations and summaries created until then are kept, not deleted, but are not used. They are recreated in the new language when an article is opened (this costs money) |
 | When changed back | Unless they have been overwritten, the translations and summaries created before are used again |
@@ -109,6 +110,7 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 
 - Nothing is translated while the full text is being fetched. This avoids translating both the feed content and the full text and being billed twice.
 - So that translations of the same article do not run at the same time, those in progress are merged into one on the server side. Even when the translation of the excerpt and the translation of the full text are requested at the same time, the title is translated only once.
+- The translation language is read once when a translation starts. If the language is changed before the body comes back, that body is not saved, so one article never holds a title and a body in two languages. A request made in the new language does not wait for the one in the old language; it starts its own.
 - On failure, an error is shown in the translation pane ("Errors" below).
 
 ## How it translates

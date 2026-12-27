@@ -6,6 +6,7 @@ export function parseOpml(xml) {
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '',
+    htmlEntities: true,
     isArray: (name) => name === 'outline',
   });
   let doc;
