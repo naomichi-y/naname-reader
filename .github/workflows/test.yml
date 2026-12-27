@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5.1.0
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       # Fails when .github/workflows/actions.lock does not match the workflows (run `gh actions-lock` to update it)
@@ -31,8 +31,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5.1.0
-      - uses: actions/setup-node@v5.0.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -53,12 +53,12 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5.1.0
+      - uses: actions/checkout@v7.0.1
       - run: npm ci
       - run: npm run test:e2e
       - name: Keep the records (trace) of failed tests
         if: ${{ !cancelled() && failure() }}
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: e2e-results
           path: app/e2e-results/
