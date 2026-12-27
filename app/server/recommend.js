@@ -139,17 +139,22 @@ const siteOf = (feed) => feed.site_url?.replace(/^https?:\/\/|\/$/g, '');
 const isHidden = (feed, hidden) => hidden.some((h) => h.url === feed.url || (h.title === feed.title && siteOf(h) && siteOf(h) === siteOf(feed)));
 const hiddenFeeds = () => db.prepare('SELECT url, title, site_url, icon_url FROM hidden_feeds ORDER BY hidden_at DESC, url').all();
 
+const savedFeed = (url) => readJsonSetting(SAVED_KEY)?.feeds.find((f) => f.url === url);
+
 export function hideFeed(url) {
-  const feed = readJsonSetting(SAVED_KEY)?.feeds.find((f) => f.url === url);
+  const feed = savedFeed(url);
   if (!feed) throw new HttpError(404, t('recommend.feed_not_found'));
   // One row per site, or taking one out would leave the feed hidden by the other
   if (isHidden(feed, hiddenFeeds())) return;
   db.prepare('INSERT INTO hidden_feeds (url, title, site_url, icon_url, hidden_at) VALUES (?, ?, ?, ?, ?)').run(feed.url, feed.title, feed.site_url, feed.icon_url ?? null, Date.now());
 }
 
-export const unhideFeed = (url) => {
-  db.prepare('DELETE FROM hidden_feeds WHERE url = ?').run(url);
-};
+export function unhideFeed(url) {
+  const feed = savedFeed(url);
+  const remove = db.prepare('DELETE FROM hidden_feeds WHERE url = ?');
+  // After a site was renamed, its other feed can have an entry of its own, which would keep this one hidden
+  for (const h of hiddenFeeds()) if (h.url === url || (feed && isHidden(feed, [h]))) remove.run(h.url);
+}
 
 async function run() {
   const model = getLlmModel();

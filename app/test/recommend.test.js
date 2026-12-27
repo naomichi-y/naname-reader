@@ -255,3 +255,17 @@ test('a feed counts as hidden also when its site is written with another scheme 
   hideFeed(feeds[4].url);
   assert.deepEqual(recommendations().feeds.map((f) => f.url), ['/other.xml', '/news.xml', '/y.xml'].map((path) => `${HOST}${path}`));
 });
+
+test('a feed shown again is back also when its site was renamed and its other feed was hidden under the new name', () => {
+  const result = (title) => {
+    const feeds = ['/rss.xml', '/atom.xml'].map((path) => ({ url: `${HOST}${path}`, title, site_url: `${HOST}/`, icon_url: null, reason: 'r', articles: [] }));
+    db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 2, feeds }));
+  };
+  result('Blog A');
+  hideFeed(`${HOST}/rss.xml`);
+  result('Blog B');
+  hideFeed(`${HOST}/atom.xml`);
+  assert.equal(recommendations().hidden.length, 2);
+  unhideFeed(`${HOST}/rss.xml`);
+  assert.deepEqual([recommendations().feeds.length, recommendations().hidden.length], [2, 0]);
+});
