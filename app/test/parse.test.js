@@ -46,6 +46,13 @@ test('items that need no work are skipped', async () => {
   assert.deepEqual((await parse('feed', [text, { feedUrl: HOST, skip: ['a'] }])).items.map((i) => i.guid), ['b']);
 });
 
+test('an empty entry does not stop an Atom feed', async () => {
+  for (const empty of ['<entry></entry>', '<entry/>', '<entry>\n</entry >']) {
+    const text = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>F</title>${empty}<entry><title>A</title><id>a</id><link href="${HOST}/a"/></entry></feed>`;
+    assert.deepEqual((await parse('feed', [text, { feedUrl: HOST }]))?.items.map((i) => i.guid), ['a']);
+  }
+});
+
 test('an empty item does not stop the feed', async () => {
   for (const empty of ['<item></item>', '<item/>']) {
     const text = rss('F', [{ title: 'A', guid: 'a' }]).replace('<item>', `${empty}<item>`);

@@ -18,6 +18,7 @@ const FEED_OPTIONS = {
   },
 };
 const MAX_ITEMS_PER_FETCH = 100;
+const EMPTY_ENTRY = /<entry\s*(?:\/>|>\s*<\/entry\s*>)/g;
 const SNIPPET_CHARS = 300;
 
 const isImageFile = (url) => /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(url || '');
@@ -54,7 +55,9 @@ const authorOf = (item) => {
 // skip: the guids that need no work, so that their bodies are not sanitized again on every fetch. Returns null when the text is not a feed, and guidTooLong when it must not be stored
 export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   // A new parser for each document: after some broken documents, a reused one never answers for the next
-  const parsed = await new Parser(FEED_OPTIONS).parseString(text).catch(() => null);
+  const read = (xml) => new Parser(FEED_OPTIONS).parseString(xml);
+  // The parser fails on an empty entry of an Atom feed. Taken out only then, because the same text can be part of a body
+  const parsed = await read(text).catch(() => read(text.replace(EMPTY_ENTRY, ''))).catch(() => null);
   if (!parsed) return null;
   const link = httpLink(parsed.link, feedUrl);
   const base = link || siteUrl || feedUrl;
