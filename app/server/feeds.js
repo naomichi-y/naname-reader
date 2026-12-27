@@ -205,8 +205,9 @@ export async function refreshFeed(feed) {
     if (!parsed) throw new Error(t('fetch.feed.parse_error'));
     return saveParsed(feed, parsed, res);
   } catch (err) {
+    let wait = asksToWait(err) ? err : null;
     // Some sites return 404 over http:// and serve only over https://, so retry with https
-    if (feed.url.startsWith('http://') && !asksToWait(err)) {
+    if (feed.url.startsWith('http://') && !wait) {
       const httpsUrl = `https://${feed.url.slice('http://'.length)}`;
       try {
         const res = await safeFetch(httpsUrl, { accept: FEED_ACCEPT });
@@ -215,9 +216,11 @@ export async function refreshFeed(feed) {
           db.prepare('UPDATE feeds SET url = ? WHERE id = ?').run(httpsUrl, feed.id);
           return saveParsed({ ...feed, url: httpsUrl }, parsed, res);
         }
-      } catch {}
+      } catch (httpsErr) {
+        if (asksToWait(httpsErr)) wait = httpsErr;
+      }
     }
-    if (!feed.last_fetched_at && feed.site_url && !asksToWait(err)) {
+    if (!feed.last_fetched_at && feed.site_url && !wait) {
       try {
         const found = await discoverFeed(feed.site_url);
         if (!db.prepare('SELECT 1 FROM feeds WHERE url = ? AND id <> ?').get(found.url, feed.id)) {
@@ -229,8 +232,8 @@ export async function refreshFeed(feed) {
     const now = Date.now();
     const failCount = (feed.fail_count || 0) + 1;
     // Left empty when the search of the site page was put off, so that a later failure still does it
-    const fetchedAt = !feed.last_fetched_at && asksToWait(err) ? null : now;
-    markFailed.run(fetchedAt, String(describeError(err)).slice(0, 300), failCount, now + retryDelay(failCount, err.retryAfter, now), feed.id);
+    const fetchedAt = !feed.last_fetched_at && wait ? null : now;
+    markFailed.run(fetchedAt, String(describeError(err)).slice(0, 300), failCount, now + retryDelay(failCount, (wait ?? err).retryAfter, now), feed.id);
     return 0;
   }
 }
