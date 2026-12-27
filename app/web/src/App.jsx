@@ -1641,22 +1641,35 @@ function HomeStart({ onAddFeed, onImported, onError }) {
   );
 }
 
+const HOME_FETCHING_POLL_MS = 3000;
+
 function NewestArticles({ refreshing, onError, feedCount, start, ...view }) {
   const [data, setData] = useState(null);
+  const hasArticles = useRef(false);
 
   useEffect(() => {
-    if (refreshing) return;
+    // Tiles being read are not replaced while feeds are fetched; with none on the screen there is nothing to disturb
+    if (refreshing && hasArticles.current) return;
     let cancelled = false;
-    api
-      .home()
-      .then((d) => cancelled || setData(d))
-      .catch(onError);
+    const load = () =>
+      api
+        .home()
+        .then((d) => {
+          if (cancelled) return;
+          hasArticles.current = d.articles.length > 0;
+          setData(d);
+        })
+        .catch(onError);
+    load();
+    const timer = refreshing ? setInterval(() => hasArticles.current || load(), HOME_FETCHING_POLL_MS) : null;
     return () => {
       cancelled = true;
+      clearInterval(timer);
     };
   }, [refreshing, onError, feedCount]);
 
-  return <TileView {...view} title={t('nav.home')} data={feedCount === null ? null : data} empty={feedCount === 0 ? start : t('home.empty')} />;
+  const empty = feedCount === 0 ? start : refreshing ? t('articles.fetching') : t('home.empty');
+  return <TileView {...view} title={t('nav.home')} data={feedCount === null ? null : data} empty={empty} />;
 }
 
 function RecommendedArticles({ refreshing, onError, ...view }) {

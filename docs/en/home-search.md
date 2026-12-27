@@ -13,6 +13,7 @@ Articles from the last 1 day (within 24 hours) are laid out as tiles, newest fir
 | Categories | Chosen in "Categories" under "Home" in the "General" tab of the settings, with one checkbox per category and one for "Uncategorized" (shown while there are uncategorized feeds). Only articles of the checked categories are laid out. Every category is checked at first, also for an install that is already running, and a category added later starts checked. It is saved as soon as it is changed, and applies the next time Home is opened. All articles, the lists of categories and feeds, and search are not affected |
 | Order | Newest publication time first |
 | Refresh | Refetched when the screen is opened and when a feed fetch finishes. Refetching changes neither the reading position nor the number of tiles laid out |
+| While feeds are being fetched | The articles already saved are shown. When there is none to show, the screen says "Fetching articles…" in place of "No recent articles.", and looks again every 3 seconds until an article arrives |
 
 - The heading shows only "Home", without the number of days.
 - The categories left out of Home are saved, not the ones shown (`home_hidden_categories` in `settings`: category IDs, and `"none"` for Uncategorized). This is why a new category is shown without anything being saved.

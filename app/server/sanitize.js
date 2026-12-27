@@ -73,8 +73,10 @@ export function cleanHtml(html, baseUrl) {
   });
 }
 
+const BLOCK_TAG = /<\/?(?:p|div|br|hr|li|ul|ol|dl|dt|dd|h[1-6]|tr|td|th|table|blockquote|pre|section|article|aside|header|footer|figure|figcaption)\b/gi;
+
 export function toText(html) {
-  return sanitizeHtml(html || '', { allowedTags: [], allowedAttributes: {} })
+  return sanitizeHtml(String(html || '').replace(BLOCK_TAG, ' $&'), { allowedTags: [], allowedAttributes: {} })
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .replace(/\s+/g, ' ')

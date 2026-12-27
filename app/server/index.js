@@ -8,7 +8,7 @@ import { HttpError } from './net.js';
 import { discoverFeed, saveParsed, refreshFeed, refreshAll, isRefreshing } from './feeds.js';
 import { parseOpml, buildOpml } from './opml.js';
 import { extractFullText } from './fulltext.js';
-import { translateHtml, translateTitle, failureReason, usageReport as translateUsage } from './translate.js';
+import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
 import { testLlm, testTranslate } from './connection-test.js';
 import {
   LANGUAGES, DISPLAY_LANGUAGES, LLM_MODELS, LLM_PROVIDERS, TRANSLATE_ENGINES,
@@ -430,7 +430,7 @@ api.post('/articles/:id/fulltext', async (c) => {
 
 const summarizing = new Map();
 
-async function summarizeArticle(article) {
+async function summarizeArticle(article, language) {
   let fullHtml = article.full_html;
   if (!fullHtml && article.url) {
     try {
@@ -442,7 +442,6 @@ async function summarizeArticle(article) {
   }
   const text = toText(fullHtml || article.content_html);
   if (text.length < MIN_INPUT_CHARS) throw new HttpError(400, t('summary.too_short'));
-  const language = getLanguage();
   const summary = await summarize({ title: article.title, text, language: languageName(language) });
   db.prepare('UPDATE articles SET summary = ?, summary_lang = ? WHERE id = ?').run(summary, language, article.id);
 }
@@ -451,11 +450,13 @@ api.post('/articles/:id/summarize', async (c) => {
   const article = getArticle(c.req.param('id'));
   if (!article.summary) {
     if (getLlmModel() === NONE) throw new HttpError(400, t('summary.no_model'));
-    if (!summarizing.has(article.id)) {
-      summarizing.set(article.id, summarizeArticle(article).finally(() => summarizing.delete(article.id)));
+    const language = getLanguage();
+    const key = `${article.id}:${language}`;
+    if (!summarizing.has(key)) {
+      summarizing.set(key, summarizeArticle(article, language).finally(() => summarizing.delete(key)));
     }
     try {
-      await summarizing.get(article.id);
+      await summarizing.get(key);
     } catch (err) {
       throw summaryFailure(err);
     }
@@ -497,9 +498,8 @@ function translateArticleTitle(article, meta, language) {
   return translatingTitles.get(key);
 }
 
-async function translateArticle(article, full) {
+async function translateArticle(article, full, language) {
   const meta = { source: 'article', label: article.title };
-  const language = getLanguage();
   // Discard any translation left in the previous language (so the title and body do not mix languages)
   if (savedIn(article.translation_lang) !== language) {
     db.prepare(
@@ -515,7 +515,7 @@ async function translateArticle(article, full) {
     : [article.content_html, 'translated_html'];
   if (source && !article[column]) {
     const html = await translateHtml(source, article.url || article.feed_site_url, meta, language);
-    db.prepare(`UPDATE articles SET ${column} = ? WHERE id = ?`).run(html, article.id);
+    saveTranslatedBody(article.id, full, html, language);
   }
 }
 
@@ -527,9 +527,10 @@ api.post('/articles/:id/translate', async (c) => {
   if (article.same_language) return c.json({ article });
   if (getTranslateEngine() === NONE) throw new HttpError(400, t('translation.no_engine'));
 
-  const key = `${article.id}:${full}`;
+  const language = getLanguage();
+  const key = `${article.id}:${full}:${language}`;
   if (!translating.has(key)) {
-    translating.set(key, translateArticle(article, full).finally(() => translating.delete(key)));
+    translating.set(key, translateArticle(article, full, language).finally(() => translating.delete(key)));
   }
   try {
     await translating.get(key);

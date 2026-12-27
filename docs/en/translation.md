@@ -110,6 +110,7 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 
 - Nothing is translated while the full text is being fetched. This avoids translating both the feed content and the full text and being billed twice.
 - So that translations of the same article do not run at the same time, those in progress are merged into one on the server side. Even when the translation of the excerpt and the translation of the full text are requested at the same time, the title is translated only once.
+- The translation language is read once when a translation starts. If the language is changed before the body comes back, that body is not saved, so one article never holds a title and a body in two languages. A request made in the new language does not wait for the one in the old language; it starts its own.
 - On failure, an error is shown in the translation pane ("Errors" below).
 
 ## How it translates

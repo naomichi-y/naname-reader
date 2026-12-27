@@ -275,3 +275,32 @@ test('with no feeds, Home shows a guide with buttons to add a feed and to import
   await expect(start).toHaveCount(0);
   await expect(page.getByText('No recent articles.')).toBeVisible();
 });
+
+const fetching = (page) =>
+  page.route('**/api/feeds', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), refreshing: true } });
+  });
+
+test('Home opened while feeds are being fetched shows the articles already saved', async ({ page }) => {
+  await fetching(page);
+  await page.goto('/settings');
+  await expect(page.getByRole('button', { name: 'Fetching articles…' })).toBeVisible();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');
+});
+
+test('while feeds are being fetched and Home has nothing to show, it says so and shows the articles once they arrive', async ({ page }) => {
+  let arrived = false;
+  await fetching(page);
+  await page.route('**/api/home', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: arrived ? body : { ...body, articles: [] } });
+  });
+  await page.goto('/');
+  await expect(page.locator('.empty')).toHaveText('Fetching articles…');
+  await expect(page.getByText('No recent articles.')).toHaveCount(0);
+  arrived = true;
+  await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');
+});

@@ -2,7 +2,7 @@ import { parseHTML } from 'linkedom';
 import { cleanHtml } from './sanitize.js';
 import { db } from './db.js';
 import { prices, llmPrice, tokenCost } from './pricing.js';
-import { TRANSLATE_ENGINES, getTranslateEngine, getLlmModel, engineName, llmProviderName, NONE } from './settings.js';
+import { TRANSLATE_ENGINES, getTranslateEngine, getLlmModel, engineName, llmProviderName, savedIn, NONE } from './settings.js';
 import { t } from './i18n.js';
 import { TranslateError } from './translate-error.js';
 import { llm } from './translate-llm.js';
@@ -12,6 +12,15 @@ import { deepl } from './translate-deepl.js';
 export { TranslateError } from './translate-error.js';
 
 const ENGINES = { llm, google, deepl };
+
+// A body whose translation finishes after the row moved to another language is dropped, so one row never holds two languages
+export function saveTranslatedBody(articleId, full, html, language) {
+  const column = full ? 'translated_full_html' : 'translated_html';
+  const { changes } = db
+    .prepare(`UPDATE articles SET ${column} = ? WHERE id = ? AND COALESCE(translation_lang, ?) = ?`)
+    .run(html, articleId, savedIn(null), language);
+  return changes > 0;
+}
 
 const insertCall = db.prepare(
   `INSERT INTO translate_calls (at, source, part, label, engine, model, chars, requests, input_tokens, output_tokens, error)

@@ -70,3 +70,10 @@ test('a title keeps angle brackets that are not a pair of formatting tags', () =
   assert.equal(toTitle('<script>alert(1)</script>'), '<script>alert(1)</script>');
   assert.equal(toTitle(undefined), '');
 });
+
+test('text taken from HTML keeps a space where a paragraph, line or list item ends', () => {
+  assert.equal(toText('<p>First.</p><p>Second.</p>'), 'First. Second.');
+  assert.equal(toText('<ul><li>One</li><li>Two</li></ul>Three<br>Four'), 'One Two Three Four');
+  assert.equal(toText('<h2>Title</h2><div>Body with <b>bold</b>text</div>'), 'Title Body with boldtext');
+  assert.equal(toText('<p>a</p>'.repeat(3)), 'a a a');
+});

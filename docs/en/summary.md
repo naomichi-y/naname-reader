@@ -156,7 +156,7 @@ The client is in `llm-client.js`, and summaries and LLM translation call only `c
 | Settings | `effort` is `low` (a summary does not need deep thinking, so speed and cost come first; it is not sent with the Converse API). Output is at most 4,000 tokens |
 | Wait | Up to 120 seconds. A network failure is retried only once |
 | Handling of the article | The article is wrapped in an `<article>` tag and passed as material, and the model is told not to follow anything in it that looks like an instruction |
-| Concurrency | So that summaries of the same article do not run at the same time, a request waits for the one in progress |
+| Concurrency | So that summaries of the same article do not run at the same time, a request waits for the one in progress. One in another language is not waited for |
 
 ### When the summary is cut off
 

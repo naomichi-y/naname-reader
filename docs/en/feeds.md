@@ -20,6 +20,7 @@ An OPML file can be loaded from the add dialog.
 
 - Items that have `xmlUrl` are added as feeds. URLs that are already added are skipped.
 - Folder names are used as category names. If no category with the same name exists, it is created.
+- Character references in a name or URL (`&#39;`, `&amp;`) are read as the characters they stand for.
 - Articles are fetched in the background. The screen shows "Added M of N feeds".
 
 ### OPML export
@@ -55,7 +56,7 @@ An OPML file can be loaded from the add dialog.
 | Article deletion | Not deleted automatically. Deleting a feed deletes all of its articles too |
 
 - A title is treated as text: angle brackets written in it, such as `Vec<T>` or `<div>`, are kept. Only a pair of formatting tags (`<b>…</b>`, `<em>…</em>`, `<code>…</code>` and the like) is taken off, and the title is cut at 1,000 characters before that. Titles saved before 2026-12-27 are not corrected.
-- The body is sanitized before it is saved (see [operations.md](operations.md)). About the first 300 characters are kept separately as an excerpt.
+- The body is sanitized before it is saved (see [operations.md](operations.md)). About the first 300 characters are kept separately as an excerpt. In the excerpt, and in the text sent for a summary, the end of a paragraph, line, or list item becomes a space, so two sentences do not run together.
 - Fetch requests time out after 15 seconds, and responses over 5MB are not accepted.
 
 ### When a fetch fails

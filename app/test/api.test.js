@@ -782,3 +782,11 @@ test('saved translations and saved summaries are deleted separately on every art
   assert.deepEqual((await call('/cache/summaries', { method: 'DELETE' })).data, { deleted: 0 });
   db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
 });
+
+test('character references in an OPML file are read as the characters they stand for, once', () => {
+  const [feed] = parseOpml(
+    '<opml version="2.0"><body><outline text="Tom&#39;s &#x201C;Blog&#x201D; &amp; News &amp;#39;" xmlUrl="http://127.0.0.1/feed?a=1&amp;b=2"/></body></opml>',
+  );
+  assert.equal(feed.title, 'Tom\'s \u201CBlog\u201D & News &#39;');
+  assert.equal(feed.url, 'http://127.0.0.1/feed?a=1&b=2');
+});

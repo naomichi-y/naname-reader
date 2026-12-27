@@ -4,7 +4,7 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch } from './helpers/fetch.js';
-import { translateTitle, translateHtml, splitHtml, usageReport, TranslateError } from '../server/translate.js';
+import { translateTitle, translateHtml, saveTranslatedBody, splitHtml, usageReport, TranslateError } from '../server/translate.js';
 import { TRANSLATE_ENGINES, NONE, getTranslateEngine, setTranslateEngine, isEngineAvailable, engineName, setLlmModel } from '../server/settings.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
 
@@ -344,4 +344,22 @@ test('usage is aggregated by month, source and engine, and the estimated cost us
     deepl: { per_million: 25 },
     amazon: { per_million: 15, detect_per_unit: 0.0001 },
   });
+});
+
+test('a body translated into a language the row has since left is not saved; one in the language of the row is', () => {
+  const feedId = Number(db.prepare("INSERT INTO feeds (url, created_at) VALUES ('http://203.0.113.20/lang.xml', 0)").run().lastInsertRowid);
+  const insert = (guid, lang) =>
+    Number(db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, created_at, translation_lang) VALUES (?, ?, ?, 0, 0, ?)').run(feedId, guid, guid, lang).lastInsertRowid);
+  const body = (id) => ({ ...db.prepare('SELECT translated_html, translated_full_html FROM articles WHERE id = ?').get(id) });
+
+  const moved = insert('moved', 'en');
+  assert.equal(saveTranslatedBody(moved, false, '<p>日本語</p>', 'ja'), false);
+  assert.deepEqual(body(moved), { translated_html: null, translated_full_html: null });
+  assert.equal(saveTranslatedBody(moved, true, '<p>English</p>', 'en'), true);
+  assert.deepEqual(body(moved), { translated_html: null, translated_full_html: '<p>English</p>' });
+
+  const unrecorded = insert('unrecorded', null);
+  assert.equal(saveTranslatedBody(unrecorded, false, '<p>English</p>', 'en'), false);
+  assert.equal(saveTranslatedBody(unrecorded, false, '<p>日本語</p>', 'ja'), true, 'a row with no language recorded was made in Japanese');
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
 });
