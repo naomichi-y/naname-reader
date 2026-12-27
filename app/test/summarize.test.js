@@ -547,9 +547,6 @@ test('a summary that arrives after its article was deleted is not saved to an ar
     next = take(kept, 'new');
     return json(message());
   });
-  const api = new Hono();
-  installAiApi(api);
-  api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
 
   assert.equal((await api.request(`/articles/${id}/summarize`, { method: 'POST' })).status, 404);
   assert.notEqual(next, id);
