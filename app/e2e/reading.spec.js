@@ -321,3 +321,13 @@ test('while feeds are being fetched and Home has nothing to show, it says so and
   arrived = true;
   await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');
 });
+
+test('when a summary fails, the reason is shown with a gap below the "Summary" label', async ({ page, app }) => {
+  await page.route('**/api/articles/*/summarize', (route) => route.fulfill({ status: 502, json: { error: 'The model did not answer' } }));
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  await page.locator('.preview').getByRole('button', { name: 'Summarize in Japanese' }).click();
+  const reason = page.locator('.summary').getByText('The model did not answer');
+  await expect(reason).toBeVisible();
+  const label = await page.locator('.summary-label').boundingBox();
+  expect((await reason.boundingBox()).y - (label.y + label.height)).toBeCloseTo(8, 0);
+});

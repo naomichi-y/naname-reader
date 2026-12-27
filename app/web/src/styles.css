@@ -456,7 +456,7 @@ a { color: var(--accent); }
 .summary { margin: 0 0 24px; padding: 14px 16px; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--panel); }
 .reader h1 + .summary { margin-top: 20px; }
 .summary > * { margin: 0; }
-.summary > * + * { margin-top: 8px; }
+.summary > * + *, .summary > .dialog-error { margin-top: 8px; }
 .summary-label { color: var(--muted); font-size: 12px; font-weight: 700; }
 .summary-text { font-size: 15px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .content { font-size: 16px; line-height: 1.85; overflow-wrap: anywhere; }
