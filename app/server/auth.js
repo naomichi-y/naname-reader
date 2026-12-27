@@ -328,9 +328,9 @@ function installPasskeys(app) {
       failed(client);
       return refuse();
     }
-    // The key or the account can have been removed while the signature was checked
+    // The key or the account can have been removed while the signature was checked, and a new key can get the id of a deleted one
     const user = getUser();
-    if (!user || !db.prepare('SELECT 1 FROM passkeys WHERE id = ?').get(row.id)) return refuse();
+    if (!user || !db.prepare('SELECT 1 FROM passkeys WHERE id = ? AND credential_id = ? AND public_key = ?').get(row.id, row.credential_id, row.public_key)) return refuse();
     db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ?, origin = COALESCE(origin, ?) WHERE id = ?').run(newCounter, Date.now(), originIn(body.response), row.id);
     attempts.delete(client);
     startSession(c, user);

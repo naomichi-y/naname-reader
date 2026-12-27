@@ -381,3 +381,30 @@ test('an icon or a passkey name held open while the password is changed is refus
     assert.equal((await request.response).status, 401, path);
   }
 });
+
+test('a login whose key is deleted during the check is refused, even when a new key has taken over its row number', async () => {
+  await setupAccount();
+  const old = authenticator();
+  await register(old);
+  const { id } = db.prepare('SELECT id FROM passkeys').get();
+  const { options, challenge } = await loginOptions();
+  const { subtle } = globalThis.crypto;
+  const verify = subtle.verify;
+  let replaced = false;
+  subtle.verify = function (...args) {
+    db.exec('DELETE FROM passkeys');
+    db.prepare("INSERT INTO passkeys (id, credential_id, public_key, name, created_at) VALUES (?, 'new', x'00', 'New', 1)").run(id);
+    replaced = true;
+    return verify.apply(this, args);
+  };
+  try {
+    const res = await finishLogin(old.get(options), challenge);
+    assert.ok(replaced);
+    assert.equal(res.status, 401);
+    assert.equal(cookieOf(res, 'naname_session'), null);
+    assert.equal(db.prepare('SELECT last_used_at FROM passkeys').get().last_used_at, null);
+  } finally {
+    delete subtle.verify;
+    db.exec('DELETE FROM passkeys');
+  }
+});
