@@ -14,6 +14,38 @@ async function request(path, { method = 'GET', json, body, headers } = {}) {
   return data;
 }
 
+// The answer arrives as one JSON object per line: pieces of text, then the saved conversation or an error
+async function askChat(id, question, onText) {
+  const res = await fetch(`/api/articles/${id}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) });
+  if (res.status === 401) {
+    window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
+    return new Promise(() => {});
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || t('common.error', { status: res.status }));
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let messages = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += value ?? '';
+    const lines = buffer.split('\n');
+    buffer = done ? '' : lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const event = JSON.parse(line);
+      if (event.error) throw new Error(event.error);
+      if (event.text) onText(event.text);
+      if (event.messages) messages = event.messages;
+    }
+    if (done) break;
+  }
+  if (!messages) throw new Error(t('chat.interrupted'));
+  return messages;
+}
+
 const query = (params) => {
   const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '');
   return entries.length ? `?${new URLSearchParams(entries)}` : '';
@@ -55,6 +87,8 @@ export const api = {
   feedStatus: () => request('/feeds/status'),
   translateUsage: () => request('/translate/usage'),
   summarize: (id) => request(`/articles/${id}/summarize`, { method: 'POST' }),
+  chat: (id) => request(`/articles/${id}/chat`),
+  askChat,
   summaryUsage: () => request('/summary/usage'),
   recommendations: () => request('/recommendations'),
   findRecommendations: () => request('/recommendations', { method: 'POST' }),

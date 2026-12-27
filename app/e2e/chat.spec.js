@@ -1,0 +1,190 @@
+import { test, expect, chooseLlm } from './fixtures.js';
+
+const chatIcon = (scope) => scope.getByRole('button', { name: 'Ask about this article' });
+const panel = (page) => page.getByRole('complementary', { name: 'Chat' });
+const shot = async (page, name) => {
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
+};
+const saveChat = (app, articleId, question, answer) => {
+  const insert = app.db.prepare('INSERT INTO chat_messages (article_id, role, content, at) VALUES (?, ?, ?, ?)');
+  insert.run(articleId, 'user', question, Date.now());
+  insert.run(articleId, 'assistant', answer, Date.now());
+};
+const answerWith = (page, lines) =>
+  page.route('**/api/articles/*/chat', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ contentType: 'application/x-ndjson', body: lines.map((line) => `${JSON.stringify(line)}\n`).join('') })
+      : route.fallback(),
+  );
+
+test('the chat icon in the preview opens a panel at the bottom right that invites questions about the open article and shows its saved conversation, answers beside the app logo and questions beside the profile icon; it stays open on the next article and closes with ×', async ({ page, app }) => {
+  saveChat(app, app.ids.lambda, 'What changed?', 'The timeout got longer.');
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+  await expect(panel(page)).toHaveCount(0);
+
+  await chatIcon(page.locator('.preview')).click();
+  await expect(panel(page).locator('.chat-message')).toHaveText(['Ask me anything about "AWS Lambda update".', 'What changed?', 'The timeout got longer.']);
+  await expect(panel(page).getByLabel('Question')).toBeFocused();
+  await expect(panel(page).locator('.chat-row.assistant .chat-avatar .brand-mark')).toHaveCount(2);
+  await expect(panel(page).locator('.chat-row.user .account-photo')).toHaveText(['M']);
+  const box = await panel(page).boundingBox();
+  const view = page.viewportSize();
+  expect(Math.round(view.width - (box.x + box.width))).toBe(20);
+  expect(Math.round(view.height - (box.y + box.height))).toBe(20);
+  await shot(page, 'chat-preview');
+
+  await page.locator('.list .item', { hasText: 'Budget plan for next year' }).click();
+  await expect(panel(page).locator('.chat-message')).toHaveText(['Ask me anything about "Budget plan for next year".']);
+
+  await panel(page).getByRole('button', { name: 'Close chat' }).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(chatIcon(page.locator('.preview'))).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the panel is moved by dragging its heading and stays inside the screen; the place is kept on the next article, the arrow keys move it too, and a double-click puts it back', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  const head = panel(page).locator('.chat-head');
+  const place = async () => ((box) => [Math.round(box.x), Math.round(box.y)])(await panel(page).boundingBox());
+  const dragBy = async (dx, dy) => {
+    const box = await head.boundingBox();
+    await page.mouse.move(box.x + 60, box.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 60 + dx, box.y + 12 + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  const [x0, y0] = await place();
+
+  await dragBy(-300, -60);
+  expect(await place()).toEqual([x0 - 300, y0 - 60]);
+  await shot(page, 'chat-moved');
+
+  await page.locator('.list .item', { hasText: 'Budget plan for next year' }).click();
+  await expect(panel(page).locator('.chat-message')).toHaveText(['Ask me anything about "Budget plan for next year".']);
+  expect(await place()).toEqual([x0 - 300, y0 - 60]);
+
+  await dragBy(-3000, -3000);
+  expect(await place()).toEqual([0, 0]);
+  await dragBy(5000, 5000);
+  const box = await panel(page).boundingBox();
+  expect([Math.round(box.x + box.width), Math.round(box.y + box.height)]).toEqual([1280, 720]);
+
+  await head.focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  expect(await place()).toEqual([Math.round(box.x) - 24, Math.round(box.y) - 24]);
+
+  await head.dblclick({ position: { x: 60, y: 12 } });
+  expect(await place()).toEqual([x0, y0]);
+});
+
+test('a question is sent with Enter, the answer appears below it, and the conversation the server saved replaces both; a failure shows the reason and puts the question back', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  const input = panel(page).getByLabel('Question');
+  await expect(panel(page).getByRole('button', { name: 'Send' })).toBeDisabled();
+
+  await answerWith(page, [
+    { text: 'It is about ' },
+    { text: 'Lambda.' },
+    { messages: [{ id: 1, role: 'user', content: 'What is it about?', at: 1 }, { id: 2, role: 'assistant', content: 'It is about Lambda.', at: 1 }] },
+  ]);
+  await input.fill('What is it about?');
+  await input.press('Shift+Enter');
+  await expect(panel(page).locator('.chat-message')).toHaveCount(1);
+  await input.fill('What is it about?');
+  await input.press('Enter');
+  await expect(panel(page).locator('.chat-message')).toHaveText(['Ask me anything about "AWS Lambda update".', 'What is it about?', 'It is about Lambda.']);
+  await expect(input).toHaveValue('');
+  await shot(page, 'chat-answer');
+
+  await page.unroute('**/api/articles/*/chat');
+  await answerWith(page, [{ text: 'It ' }, { error: 'Could not answer (the answer got cut off partway)' }]);
+  await input.fill('And then?');
+  await panel(page).getByRole('button', { name: 'Send' }).click();
+  await expect(panel(page).getByText('Could not answer (the answer got cut off partway)')).toBeVisible();
+  await expect(input).toHaveValue('And then?');
+  await expect(panel(page).locator('.chat-message')).toHaveCount(3);
+});
+
+test('the full-text dialog opened from a Home tile has the chat icon at its top, and the panel opens inside the dialog and cannot be dragged out of it', async ({ page, app }) => {
+  saveChat(app, app.ids.weather, 'Will it rain?', 'On Sunday.');
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  const dialog = page.locator('dialog.reader');
+  await expect(dialog.locator('h1').first()).toHaveText('Weekend weather');
+
+  await chatIcon(dialog).click();
+  const chat = dialog.getByRole('complementary', { name: 'Chat' });
+  await expect(chat.locator('.chat-message')).toHaveText(['Ask me anything about "Weekend weather".', 'Will it rain?', 'On Sunday.']);
+  const [outer, inner] = [await dialog.boundingBox(), await chat.boundingBox()];
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+  const head = chat.locator('.chat-head');
+  const from = await head.boundingBox();
+  await page.mouse.move(from.x + 60, from.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 3000, from.y - 3000, { steps: 5 });
+  await page.mouse.up();
+  const moved = await chat.boundingBox();
+  expect(moved.x).toBeGreaterThanOrEqual(outer.x);
+  expect(moved.y).toBeGreaterThanOrEqual(outer.y);
+  expect(moved.x).toBeLessThan(outer.x + 5);
+  await expect(dialog).toBeVisible();
+  await chat.getByLabel('Question').fill('typing here does not trigger the shortcuts');
+  await shot(page, 'chat-dialog');
+});
+
+test('with no LLM model chosen there is no chat icon, in the preview or in the full-text dialog', async ({ page, app }) => {
+  chooseLlm(app.db, 'none', 'none');
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview').getByRole('button', { name: 'Add bookmark' })).toBeVisible();
+  await expect(chatIcon(page)).toHaveCount(0);
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(page.locator('dialog.reader').getByRole('button', { name: 'Add bookmark' })).toBeVisible();
+  await expect(chatIcon(page)).toHaveCount(0);
+});
+
+test('saved chats are deleted from the "…" menu of the LLM model section of the settings after a confirmation, for all articles at once', async ({ page, app }) => {
+  saveChat(app, app.ids.lambda, 'q', 'a');
+  saveChat(app, app.ids.weather, 'q', 'a');
+  const count = () => app.db.prepare('SELECT COUNT(*) AS n FROM chat_messages').get().n;
+  await page.goto('/settings');
+  const button = {
+    click: async () => {
+      await page.getByRole('button', { name: 'Saved summaries and chats' }).click();
+      await page.getByRole('menuitem', { name: 'Delete saved chats' }).click();
+    },
+  };
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await button.click();
+  expect(count()).toBe(4);
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await button.click();
+  await expect(page.getByText('Deleted saved chats. Articles that had one: 2.')).toBeVisible();
+  expect(count()).toBe(0);
+  expect(app.db.prepare('SELECT COUNT(*) AS n FROM articles').get().n).toBeGreaterThan(0);
+});
+
+test.describe('when the viewport is 720px wide or less', () => {
+  test.use({ viewport: { width: 390, height: 800 } });
+
+  test('the chat panel spans the bottom of the screen and does not move when dragged', async ({ page, app }) => {
+    await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+    await chatIcon(page.locator('.preview')).click();
+    const box = await panel(page).boundingBox();
+    expect([Math.round(box.x), Math.round(box.width), Math.round(box.y + box.height)]).toEqual([0, 390, 800]);
+    const head = panel(page).locator('.chat-head');
+    const at = await head.boundingBox();
+    await page.mouse.move(at.x + 60, at.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y - 200, { steps: 5 });
+    await page.mouse.up();
+    expect(Math.round((await panel(page).boundingBox()).y)).toBe(Math.round(box.y));
+    await shot(page, 'chat-narrow');
+  });
+});

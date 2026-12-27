@@ -620,6 +620,42 @@ test('an article with a short body is rejected with 400 without calling Bedrock'
   assert.deepEqual((await call('/summary/usage')).data.calls, []);
 });
 
+test('chat: the saved conversation of an article is returned in order; a question with no LLM model chosen, an empty one and one that is too long are refused with 400 without calling the LLM', async () => {
+  const saved = db.prepare("SELECT value FROM settings WHERE key = 'llm_model'").get().value;
+  const insertMessage = db.prepare('INSERT INTO chat_messages (article_id, role, content, at) VALUES (?, ?, ?, ?)');
+  try {
+    assert.deepEqual((await call(`/articles/${ids.english}/chat`)).data, { messages: [] });
+    insertMessage.run(ids.english, 'user', 'What is it about?', now);
+    insertMessage.run(ids.english, 'assistant', 'It is about reading.', now);
+    insertMessage.run(ids.lambda, 'user', 'Other article', now);
+    const { data } = await call(`/articles/${ids.english}/chat`);
+    assert.deepEqual(data.messages.map((m) => [m.role, m.content]), [['user', 'What is it about?'], ['assistant', 'It is about reading.']]);
+
+    const ask = (question, id = ids.english) => call(`/articles/${id}/chat`, { method: 'POST', json: { question } });
+    db.exec("UPDATE settings SET value = 'none' WHERE key = 'llm_model'");
+    const off = await ask('Why?');
+    assert.deepEqual([off.status, off.data.error], [400, 'No LLM model is chosen. Choose one in the settings']);
+    chooseLlm();
+    assert.deepEqual([(await ask('  ')).status, (await ask('a'.repeat(2001))).status], [400, 400]);
+    assert.equal((await ask('Why?', 999999)).status, 404);
+    const empty = article({ feed_id: ids.beta, title: 'No text at all', content_html: '', published_at: now });
+    const noText = await ask('Why?', empty);
+    assert.deepEqual([noText.status, noText.headers.get('content-type'), noText.data], [200, 'application/x-ndjson; charset=utf-8', { error: 'This article has no text to answer from' }]);
+    db.prepare('DELETE FROM articles WHERE id = ?').run(empty);
+    assert.equal((await call('/articles/999999/chat')).status, 404);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM summary_calls WHERE kind = 'chat'").get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_messages').get().n, 3);
+
+    const cleared = await call('/cache/chats', { method: 'DELETE' });
+    assert.deepEqual([cleared.status, cleared.data], [200, { deleted: 2 }]);
+    assert.deepEqual((await call(`/articles/${ids.english}/chat`)).data, { messages: [] });
+    assert.deepEqual((await call('/cache/chats', { method: 'DELETE' })).data, { deleted: 0 });
+  } finally {
+    db.exec('DELETE FROM chat_messages');
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'llm_model'").run(saved);
+  }
+});
+
 test('summary of a nonexistent article returns 404', async () => {
   assert.equal((await call('/articles/999999/summarize', { method: 'POST' })).status, 404);
 });
