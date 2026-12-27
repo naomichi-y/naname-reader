@@ -200,12 +200,13 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 
 ### Screenshots
 
-`README.md` shows two animations in `docs/images/`. They are captured by hand from the running app, with the theme set to Midnight. The display language is English and the translation language is Japanese. To replace one, save the new image under the same file name.
+`README.md` shows three animations in `docs/images/`. They are captured by hand from the running app, with the theme set to Midnight. The display language is English and the translation language is Japanese. To replace one, save the new image under the same file name.
 
 | File | Screen |
 |---|---|
-| `screenshot-translation.gif` | Animation: choosing a feed, opening an article in the full-text dialog, and showing the Japanese translation below the original |
+| `screenshot-chat.gif` | Animation: opening the chat on an article in the preview, sending a question, and showing the answer as it is written |
 | `screenshot-summary.gif` | Animation: opening an article from Home in the full-text dialog and creating its summary |
+| `screenshot-translation.gif` | Animation: choosing a feed, opening an article in the full-text dialog, and showing the Japanese translation below the original |
 
 ## Terms
 

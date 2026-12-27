@@ -1,19 +1,21 @@
 # Naname Reader
 
-A self-hosted RSS reader with AI summaries, translation, and chat built in. It summarizes articles with the LLM you choose, answers your questions about the article you are reading, and translates articles with an LLM or a translation service, showing the original next to the translation.
+A self-hosted RSS reader with AI chat, summaries, and translation built in. It answers your questions about the article you are reading, summarizes articles with the LLM you choose, and translates articles with an LLM or a translation service, showing the original next to the translation.
 
-![Opening an article from a feed and showing its Japanese translation below the original](docs/images/screenshot-translation.gif)
+![Asking a question about an article in the chat panel and watching the answer being written](docs/images/screenshot-chat.gif)
 
-**Reading and translation.** Pick a feed, open an article, and show the translation below the original. The two panes scroll together, and the boundary can be dragged to change the split.
+**Chat, the feature to try first.** Open the chat on any article and ask what a term means, what the numbers add up to, or what the author left out. The answer appears as it is written, in the language you asked in, with the article still in view. The conversation is saved with the article and is there when you come back.
 
 ![Opening an article from Home and summarizing it](docs/images/screenshot-summary.gif)
 
 **Summary.** One click summarizes an article with the LLM you chose, here in the full-text view opened from Home. The summary is saved and reused the next time the article is opened.
 
-## Why Naname Reader
+![Opening an article from a feed and showing its Japanese translation below the original](docs/images/screenshot-translation.gif)
 
-- **Original and translation, side by side.** Open an article in two stacked panes and read the translation with the source in view. Articles already in your language are detected and left alone.
-- **Ask the article.** Open the chat beside an article and ask what a term means, what the numbers add up to, or what the author left out. The answer is written as you watch, in the language you asked in, and the conversation is saved with the article and is there when you come back.
+**Reading and translation.** Pick a feed, open an article, and show the translation below the original. The two panes scroll together, and the boundary can be dragged to change the split. Articles already in your language are detected and left alone.
+
+## Other features
+
 - **Your choice of engine.** Translate with an LLM, Google Cloud Translation, or DeepL. Summarize and chat with any model on Amazon Bedrock (Anthropic, Amazon, OpenAI, and others), with the Anthropic API, or with the OpenAI API. Switch in the settings, and check a model or an engine with one click before you rely on it.
 - **Costs you can see.** Every translation, summary, and chat question is recorded. The analytics page shows usage and an estimated cost by month, engine, and model. Translations and summaries are saved and reused, so you pay for them once per article.
 - **One container, nothing to configure.** A Node.js server with SQLite inside, started by `docker compose up`. No required environment variables, no external database, no search service.
@@ -22,7 +24,7 @@ A self-hosted RSS reader with AI summaries, translation, and chat built in. It s
 - **Articles picked for you.** Home opens with the latest articles. Switch to "AI picks" and the LLM chooses, from your unread articles, the ones close to what you opened recently.
 - **A login that is safe from the first minute.** Creating the account needs a one-time code printed to the server log, so nobody else can claim a fresh install. After that, sign in with a password or a passkey; repeated failures are slowed down.
 
-It also has what you expect from a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old articles (bookmarks are kept).
+It also has the basics of a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old articles (bookmarks are kept).
 
 Naname Reader is built for one person. It has a single account.
 
