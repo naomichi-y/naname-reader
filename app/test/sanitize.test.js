@@ -129,3 +129,8 @@ test('iframes and comments that are never closed are read in linear time', () =>
 test('an image whose URL is not http or https is removed', () => {
   assert.equal(cleanHtml('<p>a</p><img src="data:image/gif;base64,R0lGOD" alt="x"><img src="cid:1" alt="y"><p>b</p>', BASE), '<p>a</p><p>b</p>');
 });
+
+test('what looks like a comment or a tag inside an attribute value does not remove text', () => {
+  const html = cleanHtml('<p>one</p><img alt="How <!-- works <iframe>" src="/a.png"><p>two</p><!-- ad --><p>three</p><iframe></iframe><p>four</p>', BASE);
+  assert.match(html, /^<p>one<\/p><img [^>]*src="https:\/\/example\.com\/a\.png"[^]*<p>two<\/p><p>three<\/p><p>four<\/p>$/);
+});

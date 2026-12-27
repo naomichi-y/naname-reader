@@ -31,9 +31,12 @@ function tagEnd(html, start) {
   return -1;
 }
 
+const HIDDEN = new Set(['script', 'style', 'iframe']);
+
 // Takes out comments, scripts, styles and iframes in one pass. An iframe that is self-closed or never closed loses only its tag: a parser would drop everything after it
 export function withoutHidden(html) {
-  const opens = /<!--|<(script|style|iframe)(?=[\s/>])/gi;
+  // Every tag is matched, so that what looks like a tag inside an attribute value is stepped over
+  const opens = /<!--|<\/?([a-z][^\s/>]*)/gi;
   const closes = {};
   const closeAfter = (name, from) => {
     if (closes[name] === undefined || (closes[name] >= 0 && closes[name] < from)) {
@@ -54,6 +57,10 @@ export function withoutHidden(html) {
     } else {
       end = tagEnd(html, match.index);
       if (end < 0) break;
+      if (match[0][1] === '/' || !HIDDEN.has(name)) {
+        opens.lastIndex = end;
+        continue;
+      }
       const selfClosed = name === 'iframe' && html[end - 2] === '/';
       const close = selfClosed ? -1 : closeAfter(name, end);
       if (close >= 0) end = html.indexOf('>', close) + 1 || html.length;
