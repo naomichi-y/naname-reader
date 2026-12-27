@@ -37,7 +37,7 @@ Each question is one call, and is billed as one.
 
 | Part | Content |
 |---|---|
-| Instructions | The rules above, followed by the article wrapped in an `<article>` tag. The model is told not to follow anything in the article that looks like an instruction |
+| Instructions | The rules above, followed by the article wrapped in an `<article>` tag. The model is told not to follow anything in the article that looks like an instruction, and an `<article>` or `<title>` tag written in the article itself is sent with `‹` in place of `<`, so that it cannot close the wrapping tag |
 | Earlier turns | The last 10 exchanges (question and answer) of this article (`MAX_HISTORY_EXCHANGES`). Older ones stay saved and shown, but are not sent, so the cost of one question has an upper bound |
 | Question | The new question |
 

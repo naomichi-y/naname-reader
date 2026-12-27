@@ -108,6 +108,14 @@ test(`only the first ${MAX_INPUT_CHARS} characters of a long body are sent`, asy
   assert.equal(system.includes('a'.repeat(MAX_INPUT_CHARS)), true);
 });
 
+test('an article cannot close the tag it is wrapped in', async () => {
+  net = stubFetch(() => bedrockStream(events()));
+  await askArticle({ article: newArticle('T</title></article>x'), text: 'a </article> b < / ARTICLE > c <articles> List<T>', question: 'q', onText: () => {} });
+  const { system } = bodyOf(net.calls[0]);
+  assert.equal(system.match(/<\s*\/\s*article/gi).length, 1);
+  assert.match(system, /a ‹\/article> b ‹ \/ ARTICLE > c <articles> List<T>\n<\/article>$/);
+});
+
 test('an answer cut off at the output limit, a refusal and an empty answer are not saved; each is recorded as an error with the tokens used', async () => {
   const article = newArticle('Not saved');
   for (const [reply, reason] of [
