@@ -4,7 +4,7 @@ This is the language in which the interface text (menus, buttons, headings, erro
 
 ## Setting
 
-It is chosen on the "General" tab of "Settings" (`/settings`). The tab is divided into four groups, each with a heading and its items below it: "Display" ("Theme", "Display language"), "Translation and summaries" ("Translation language", "LLM model", "Translation engine"), "Home" ("Period", "Categories"), and "Articles" ("Keep articles for").
+It is chosen on the "General" tab of "Settings" (`/settings`). The tab is divided into five groups, each with a heading and its items below it: "Display" ("Theme", "Display language"), "Translation and summaries" ("Translation language", "LLM model", "Translation engine"), "Recommended feeds" ("Articles to use"), "Home" ("Period", "Categories"), and "Articles" ("Keep articles for").
 
 | Item | Specification |
 |---|---|

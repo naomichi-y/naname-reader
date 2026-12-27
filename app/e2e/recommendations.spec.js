@@ -15,11 +15,11 @@ const RESULT = {
 const save = (db, result) => db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?)").run(JSON.stringify(result));
 const open = (db, n) => db.prepare("UPDATE articles SET read_at = id, read_by = 'article' WHERE id IN (SELECT id FROM articles ORDER BY id LIMIT ?)").run(n);
 
-test('"Recommended" in the sidebar opens the saved result with the reason of each feed; "Add" opens the add dialog with the URL filled in, and a feed already subscribed shows "Added"', async ({ page, app }) => {
+test('"Recommended feeds" in the sidebar opens the saved result with the reason of each feed; "Add" opens the add dialog with the URL filled in, and a feed already subscribed shows "Added"', async ({ page, app }) => {
   save(app.db, RESULT);
   open(app.db, 5);
   await page.goto('/');
-  await sidebar(page).getByRole('button', { name: 'Recommended' }).click();
+  await sidebar(page).getByRole('button', { name: 'Recommended feeds' }).click();
   await expect(page).toHaveURL('/recommendations');
   await expect(page.getByRole('heading', { level: 1, name: 'Recommended feeds' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
@@ -52,12 +52,12 @@ test('the search button is disabled until enough articles have been opened, and 
   await expect(page.getByText('You have opened 0 articles so far. At least 5 are needed.')).toBeVisible();
 });
 
-test('with no LLM model chosen, "Recommended" is not in the sidebar and the screen asks to choose a model', async ({ page, app }) => {
+test('with no LLM model chosen, "Recommended feeds" is not in the sidebar and the screen asks to choose a model', async ({ page, app }) => {
   chooseLlm(app.db, 'none', 'none');
   await page.goto('/recommendations');
   await expect(page.getByText('No LLM model is chosen. Choose one under "LLM model" in the settings')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Search for recommended feeds' })).toHaveCount(0);
-  await expect(sidebar(page).getByRole('button', { name: 'Recommended' })).toHaveCount(0);
+  await expect(sidebar(page).getByRole('button', { name: 'Recommended feeds' })).toHaveCount(0);
 });
 
 test('on a narrow screen the result fits the width', async ({ page, app }) => {
@@ -80,4 +80,84 @@ test('the number of articles to use is chosen in the General tab of settings; it
   await expect.poll(() => app.db.prepare("SELECT value FROM settings WHERE key = 'recommend_articles'").get()?.value).toBe('100');
   await page.reload();
   await expect(page.getByLabel('Opened articles used for recommended feeds')).toHaveValue('100');
+});
+
+test('a late response from before a feed was added does not turn "Added" back into "Add"', async ({ page, app }) => {
+  save(app.db, RESULT);
+  open(app.db, 5);
+  const answer = (subscribed) => ({ ...RESULT, opened: 5, min_opened: 5, running: false, feeds: [{ ...RESULT.feeds[0], subscribed }] });
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let added = 0;
+  const loads = [0, 0, 0];
+  await page.route('**/api/recommendations', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const after = added;
+    loads[after] += 1;
+    // What was asked for after the first feed was added is answered last
+    if (after === 1) await held;
+    await route.fulfill({ json: answer(after === 2) });
+  });
+  await page.route('**/api/feeds', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    added += 1;
+    app.db.prepare('INSERT INTO feeds (url, title, created_at) VALUES (?, ?, 0)').run(`http://127.0.0.1/added-${added}.xml`, `Added ${added}`);
+    await route.fulfill({ status: 201, json: { feed: { id: 0, title: `Added ${added}` }, added: 0 } });
+  });
+  await page.goto('/recommendations');
+  const row = page.locator('.recommendations .settings-row');
+  const addButton = row.getByRole('button', { name: 'Add "Suggested Blog"' });
+  for (const count of [1, 2]) {
+    await addButton.click();
+    await page.getByRole('dialog').getByLabel('Site or feed URL').press('Enter');
+    await expect.poll(() => loads[count]).toBeGreaterThan(0);
+  }
+  await expect(row).toContainText('Added');
+  const late = page.waitForResponse((res) => res.url().endsWith('/api/recommendations'));
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(addButton).toHaveCount(0);
+  await expect(row).toContainText('Added');
+});
+
+test('a late response of the wait for a running search does not turn "Added" back into "Add"', async ({ page, app }) => {
+  save(app.db, RESULT);
+  open(app.db, 5);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let hold = false;
+  let waiting = 0;
+  let added = false;
+  await page.route('**/api/recommendations', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const subscribed = added;
+    const late = hold && !added;
+    if (late) {
+      waiting += 1;
+      await held;
+    }
+    await route.fulfill({ json: { ...RESULT, opened: 5, min_opened: 5, running: !subscribed && !late, feeds: [{ ...RESULT.feeds[0], subscribed }] } });
+  });
+  await page.route('**/api/feeds', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    added = true;
+    app.db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('http://127.0.0.1/added.xml', 'Added', 0)").run();
+    await route.fulfill({ status: 201, json: { feed: { id: 0, title: 'Added' }, added: 0 } });
+  });
+  await page.goto('/recommendations');
+  const row = page.locator('.recommendations .settings-row');
+  const addButton = row.getByRole('button', { name: 'Add "Suggested Blog"' });
+  await expect(addButton).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  hold = true;
+  await expect.poll(() => waiting).toBeGreaterThan(0);
+  await addButton.click();
+  await page.getByRole('dialog').getByLabel('Site or feed URL').press('Enter');
+  await expect(row).toContainText('Added');
+  const late = page.waitForResponse((res) => res.url().endsWith('/api/recommendations'));
+  release();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(addButton).toHaveCount(0);
 });

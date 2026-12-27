@@ -46,6 +46,25 @@ test('items that need no work are skipped', async () => {
   assert.deepEqual((await parse('feed', [text, { feedUrl: HOST, skip: ['a'] }])).items.map((i) => i.guid), ['b']);
 });
 
+test('an empty entry does not stop an Atom feed', async () => {
+  for (const empty of ['<entry></entry>', '<entry/>', '<entry>\n</entry >', '<entry><!-- hidden --></entry>', '<entry> <!-- a --> <!-- b --> </entry>', '<entry>text</entry>', '<entry><![CDATA[]]></entry>', '<entry><?x y?></entry>']) {
+    const text = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>F</title>${empty}<entry><title>A</title><id>a</id><link href="${HOST}/a"/></entry></feed>`;
+    assert.deepEqual((await parse('feed', [text, { feedUrl: HOST }]))?.items.map((i) => i.guid), ['a']);
+  }
+});
+
+test('an empty entry is taken out without changing the same text inside CDATA or a comment', async () => {
+  const text = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>F</title><!-- <entry/> --><entry/><entry><title><![CDATA[Understanding <entry/> tags]]></title><id>a</id><link href="${HOST}/a"/></entry><entry></entry></feed>`;
+  assert.deepEqual((await parse('feed', [text, { feedUrl: HOST }]))?.items.map((i) => [i.guid, i.title]), [['a', 'Understanding <entry/> tags']]);
+});
+
+test('an empty item does not stop the feed', async () => {
+  for (const empty of ['<item></item>', '<item/>']) {
+    const text = rss('F', [{ title: 'A', guid: 'a' }]).replace('<item>', `${empty}<item>`);
+    assert.deepEqual((await parse('feed', [text, { feedUrl: HOST }])).items.map((i) => i.guid), ['a']);
+  }
+});
+
 const text = `<p>${'Some text of the article, long enough to be taken as its body. '.repeat(20)}</p>`;
 test('a long base address or a long title does not make the full text of a page expensive', async () => {
   const base = `<base href="https://a.example/${'A'.repeat(1_000_000)}/">`;

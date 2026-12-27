@@ -59,10 +59,10 @@ The places to touch are usually a combination of the following.
 
 | Change | Place |
 |---|---|
-| API | `app/server/index.js` |
+| API | `app/server/api-*.js` (by area) |
 | Adding a table or column | `app/server/db.js` (make it add itself automatically at startup. Do not break existing data) |
 | Functions that call the API from the screen | `app/web/src/api.js` |
-| Screen | `app/web/src/App.jsx` |
+| Screen | `app/web/src/*.jsx` (one file per part; the shared components are in `ui.jsx`) |
 | URL (`buildPath` / `parsePath`) | `app/web/src/routes.js` |
 | Styles | `app/web/src/styles.css` |
 
@@ -148,7 +148,7 @@ Found on 2026-12-27.
 - When you cannot actually open the screen to check it, write in the report that it was not checked.
 
 - **Do not narrow the width of components placed on the settings or Analytics pages.** Elements directly under `.page-body` are centered, so putting `max-width` or `margin` on the component itself shifts it away from the left edge of the heading. Narrow the input fields or rows inside it instead (2026-12-26: the account form and the passkey list were misaligned).
-- **Pages built by the server (login-related) have the same appearance as the app's screens.** Use `page()` in `auth.js`, and match the colors to the same values as `styles.css`.
+- **Pages built by the server (login-related) have the same appearance as the app's screens.** Use `page()` in `auth-page.js`, and match the colors to the same values as `styles.css`.
 - **When a screen is added, take a screenshot and check it by eye.** Even if the tests pass, a misalignment does not show.
 
 ## 5. Update the docs (always last)

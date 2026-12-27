@@ -75,6 +75,7 @@ export default {
   'display_language.name': 'English',
   'fetch.address_blocked': 'This address cannot be accessed',
   'fetch.connect_error': 'Could not connect ({code})',
+  'fetch.feed.guid_too_long': 'Not read, because the feed has an article ID that is too long',
   'fetch.feed.not_found': 'No feed was found at this URL',
   'fetch.feed.parse_error': 'Could not parse it as a feed',
   'fetch.feed.untitled': '(untitled)',

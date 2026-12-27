@@ -3,7 +3,7 @@ import { HttpError } from './net.js';
 import { parse } from './parse.js';
 import { db } from './db.js';
 import { prices, llmPrice, tokenCost } from './pricing.js';
-import { TRANSLATE_ENGINES, getTranslateEngine, getLlmModel, engineName, llmProviderName, savedIn, NONE } from './settings.js';
+import { getTranslateEngine, getLlmModel, engineName, llmProviderName, savedIn, NONE } from './settings.js';
 import { t } from './i18n.js';
 import { TranslateError } from './translate-error.js';
 import { llm } from './translate-llm.js';
@@ -70,17 +70,19 @@ export function translateTitle(text, meta, target = 'ja') {
 
 export function failureReason(err) {
   if (err instanceof TranslateError) return err.message;
-  const name = err.engine === 'llm' ? llmProviderName(getLlmModel()) : err.engine ? engineName(err.engine) : '';
+  const name = err.engine === 'llm' ? llmProviderName(err.model ?? getLlmModel()) : err.engine ? engineName(err.engine) : '';
   return [name, err.status ?? err.$metadata?.httpStatusCode ?? err.name].filter(Boolean).join(' ');
 }
 
 // Sanitize the translated HTML once more before saving
 export function translateHtml(html, baseUrl, meta, target = 'ja') {
   return recorded(meta, 'body', async (engine, use) => {
+    // Read before the wait for the split, during which the setting can change
+    const model = getLlmModel();
     const { pieces, cut } = await parse('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS]).catch((err) => {
       throw err instanceof HttpError ? new TranslateError(err.message) : err;
     });
-    const translated = await engine.html(pieces.filter((piece) => 'html' in piece).map((piece) => piece.html), target, use);
+    const translated = await engine.html(pieces.filter((piece) => 'html' in piece).map((piece) => piece.html), target, use, model);
     let index = 0;
     return { html: cleanHtml(pieces.map((piece) => ('html' in piece ? `${translated[index++]}\n` : piece.literal)).join(''), baseUrl), cut };
   });

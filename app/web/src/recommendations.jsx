@@ -1,0 +1,172 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { t } from './i18n.js';
+import { useLanguage } from './language.js';
+import { dateTime, timeAgo } from './format.js';
+import { Spinner } from './icons.jsx';
+import { Favicon, Loading, PageHeader } from './ui.jsx';
+
+const RECOMMENDATION_POLL_MS = 3000;
+
+export function useRecommendations(load, search, reloadKey, onError) {
+  const [data, setData] = useState(null);
+  const [finding, setFinding] = useState(false);
+  const findingRef = useRef(false);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    load().then((d) => current && setData(d)).catch(onError);
+    return () => {
+      current = false;
+    };
+  }, [load, reloadKey, onError]);
+
+  // A search started before this screen was opened again is still running on the server. Wait for it without starting another (each one is billed)
+  const running = Boolean(data?.running) && !finding;
+  useEffect(() => {
+    if (!running) return;
+    let current = true;
+    const timer = setInterval(() => load().then((d) => current && setData(d)).catch(() => {}), RECOMMENDATION_POLL_MS);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [load, reloadKey, running]);
+
+  const find = async () => {
+    if (findingRef.current) return;
+    findingRef.current = true;
+    setFinding(true);
+    try {
+      const d = await search();
+      if (shown.current) setData(d);
+    } catch (err) {
+      onError(err);
+    } finally {
+      findingRef.current = false;
+      if (shown.current) setFinding(false);
+    }
+  };
+
+  return { data, busy: finding || running, find };
+}
+
+export function RecommendActions({ busy, disabled, onFind, label, status, madeAt }) {
+  return (
+    <div className="recommend-actions">
+      <button className="primary" disabled={busy || disabled} onClick={onFind}>
+        {busy && <Spinner />}
+        {label}
+      </button>
+      <span className="hint">{status}</span>
+      {madeAt && <span className="hint home-lead-time">{madeAt}</span>}
+    </div>
+  );
+}
+
+function SampleThumbnail({ url }) {
+  const [failed, setFailed] = useState(false);
+  if (url && !failed) return <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  return (
+    <span className="recommend-noimage">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M3 16l5-5 4 4 3-3 6 6M4 4l16 16" />
+      </svg>
+      {url ? t('recommendations.image_failed') : t('recommendations.no_image')}
+    </span>
+  );
+}
+
+export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
+  const language = useLanguage();
+  // Reload when a feed is added or deleted, so that "Added" follows the feed list
+  const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, feeds.length, onError);
+  const enough = data && data.opened >= data.min_opened;
+
+  return (
+    <section className="page recommendations">
+      <PageHeader title={t('recommendations.title')} onMenu={onMenu} />
+      <div className="page-body">
+        <p className="hint settings-note">{t('recommendations.hint')}</p>
+        {!data ? (
+          <Loading />
+        ) : !language.canSummarize ? (
+          <p className="dialog-error settings-note">{t('recommendations.no_model')}</p>
+        ) : (
+          <>
+            <RecommendActions
+              busy={busy}
+              disabled={!enough}
+              onFind={find}
+              label={busy ? t('recommendations.finding') : data.at ? t('recommendations.find_again') : t('recommendations.find')}
+              status={enough ? t('recommendations.opened', { n: data.opened }) : t('recommendations.too_few', { n: data.opened, min: data.min_opened })}
+              madeAt={data.at && t('recommendations.made_at', { time: dateTime(data.at) })}
+            />
+            {data.at && !data.feeds.length && <p className="empty">{t('recommendations.none', { n: data.candidates })}</p>}
+            {data.feeds.length > 0 && (
+              <div className="settings-group">
+                {data.feeds.map((feed) => (
+                  <div key={feed.url} className="recommend-feed">
+                  <div className="settings-row">
+                    <Favicon feed={feed} />
+                    <span className="settings-label">
+                      {feed.site_url ? (
+                        <a href={feed.site_url} target="_blank" rel="noopener noreferrer">
+                          {feed.title}
+                        </a>
+                      ) : (
+                        <span>{feed.title}</span>
+                      )}
+                      <small>{feed.url}</small>
+                      {feed.reason && <small className="recommend-reason">{feed.reason}</small>}
+                    </span>
+                    {feed.subscribed ? (
+                      <span className="hint recommend-added">{t('recommendations.added')}</span>
+                    ) : (
+                      <button className="link" aria-label={t('recommendations.add_aria', { title: feed.title })} onClick={() => onAdd(feed.url)}>
+                        {t('recommendations.add')}
+                      </button>
+                    )}
+                  </div>
+                  {feed.articles?.length > 0 && (
+                    <ul className="recommend-samples" aria-label={t('recommendations.samples_aria', { title: feed.title })}>
+                      {feed.articles.map((sample, index) => {
+                        const content = (
+                          <>
+                            <SampleThumbnail url={sample.image_url} />
+                            <span className="recommend-sample-title">{sample.title}</span>
+                            {sample.published_at && <span className="recommend-sample-date">{timeAgo(sample.published_at)}</span>}
+                          </>
+                        );
+                        return (
+                          <li key={index}>
+                            {sample.url ? (
+                              <a href={sample.url} target="_blank" rel="noopener noreferrer">
+                                {content}
+                              </a>
+                            ) : (
+                              <div>{content}</div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

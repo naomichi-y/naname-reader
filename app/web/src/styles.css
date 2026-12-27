@@ -258,7 +258,6 @@ a { color: var(--accent); }
 .tile-image ~ .tile-text { -webkit-line-clamp: 3; }
 .tile-meta { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 2px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .tile-source { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.tile-badge { flex: none; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; font-size: 11px; font-weight: 700; }
 .tile.read .tile-title { color: var(--muted); font-weight: 400; }
 .tile.read .tile-image { opacity: 0.6; }
 .tiles-more { margin: 24px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
@@ -595,7 +594,6 @@ a { color: var(--accent); }
   color: var(--text);
   font-size: 14px;
 }
-.dialog-hint { margin: 0; color: var(--muted); font-size: 12px; }
 .dialog-error { margin: 0; color: var(--error); font-size: 13px; }
 .dialog-actions .import { margin-right: auto; }
 .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 16px; }

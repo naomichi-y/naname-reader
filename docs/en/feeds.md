@@ -29,7 +29,7 @@ An OPML file can be loaded from the add dialog.
 
 | Item | Specification |
 |---|---|
-| File name | `naname-reader-feeds.opml` (`OPML_FILE_NAME` in `index.js`) |
+| File name | `naname-reader-feeds.opml` (`OPML_FILE_NAME` in `api-feeds.js`) |
 | Format | OPML 2.0, UTF-8 |
 | Categories | One folder per category, holding its feeds. A category with no feeds is left out |
 | Uncategorized feeds | Placed at the top level, after the folders |
@@ -48,10 +48,11 @@ An OPML file can be loaded from the add dialog.
 | Manual fetch | "Refresh all" in the sidebar. Pressing it while fetching does not start another run on top |
 | Concurrency | 4 feeds at a time |
 | Articles imported per fetch | Up to the first 100 per feed |
-| Duplicate detection | Per feed, by the article's `guid` (if absent, `id`, URL, title, in that order) |
+| Duplicate detection | Per feed, by the article's `guid` (if absent, `id`, URL, title, in that order). An article saved by its title because its URL could not be resolved is not added again once the URL can be resolved: the saved article gets the URL and keeps its read state, bookmark, and so on. A title used in place of a `guid` is cut at 2,048 characters; an article saved or removed earlier under a longer title is still recognised and not added again. Relative links are resolved against the address the feed was read from, after any redirect |
+| `guid` that is too long | When an article to import has a `guid` (or `id`) longer than 2,048 characters (`GUID_MAX_CHARS` in `limits.js`), nothing of that fetch is imported and it counts as failed. Every `guid` is kept for duplicate detection, so a feed that sends huge ones could fill the database and the memory. Later fetches follow "After a failure", and the feed is imported again once the `guid` is corrected. Adding such a feed is refused with the same reason |
 | Article URL | Only `http` and `https` are saved (`javascript:` and the like are not made into a link to the original article). Anything else is imported as an article without a URL. The same goes for the address of the site (`site_url`) |
 | Deleted articles | Articles deleted after the period for keeping articles has passed ("Cleaning up old data" in [operations.md](operations.md)) are not imported again, even if they are still in the feed |
-| Already imported articles | Articles that have an image, or for which the image search has been completed as far as the original article's page, are left untouched on the next refresh (the body is not reprocessed on every refresh) |
+| Already imported articles | Articles that have an image, or for which the image search has been completed as far as the original article's page, are left untouched on the next refresh (the body is not reprocessed on every refresh). This holds for the newest 500 of these articles and the newest 500 deleted ones per feed (`MAX_SETTLED_GUIDS`, 1,000 in all). An older one that is still in the feed is processed again, but not added again |
 | Publication time | The date in the feed is used. For a future date, or when there is no date, the fetch time is used |
 | Article deletion | Deleted automatically after the period for keeping articles ("Cleaning up old data" in [operations.md](operations.md)). Deleting a feed deletes all of its articles too |
 
@@ -95,7 +96,7 @@ A failing feed gets a "!" in the sidebar, and the reason is shown on the setting
 A feed row shows the following depending on the situation.
 
 - **Fetch failed: <reason>** — when the last fetch failed.
-- **No new articles for 6+ months (latest: <date>)** — when the newest publication date among the imported articles is more than 6 months ago. The number of months is set by `STALE_MONTHS` (`App.jsx`). Feeds without a single article are excluded.
+- **No new articles for 6+ months (latest: <date>)** — when the newest publication date among the imported articles is more than 6 months ago. The number of months is set by `STALE_MONTHS` (`settings.jsx`). Feeds without a single article are excluded.
 
 ## API
 

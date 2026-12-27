@@ -5,7 +5,7 @@ import { parseHTML } from 'linkedom';
 import { XMLParser } from 'fast-xml-parser';
 import { cleanHtml, toText, toTitle, httpLink } from './sanitize.js';
 import { splitHtml } from './split-html.js';
-import { MAX_URL_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS } from './limits.js';
+import { MAX_URL_CHARS, GUID_MAX_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS } from './limits.js';
 
 const FEED_OPTIONS = {
   customFields: {
@@ -18,6 +18,8 @@ const FEED_OPTIONS = {
   },
 };
 const MAX_ITEMS_PER_FETCH = 100;
+// CDATA and comments are matched too, to be kept as they are
+const EMPTY_ENTRY = /<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<!--[\s\S]*?(?:-->|$)|<entry\s*(?:\/>|>(?:[^<]|<!--(?:(?!-->)[\s\S])*-->|<!\[CDATA\[(?:(?!\]\]>)[\s\S])*\]\]>|<\?(?:(?!\?>)[\s\S])*\?>)*<\/entry\s*>)/g;
 const SNIPPET_CHARS = 300;
 
 const isImageFile = (url) => /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(url || '');
@@ -51,10 +53,12 @@ const authorOf = (item) => {
   return typeof author === 'string' ? author.slice(0, AUTHOR_MAX_CHARS) : null;
 };
 
-// skip: the guids that need no work, so that their bodies are not sanitized again on every fetch. Returns null when the text is not a feed
+// skip: the guids that need no work, so that their bodies are not sanitized again on every fetch. Returns null when the text is not a feed, and guidTooLong when it must not be stored
 export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   // A new parser for each document: after some broken documents, a reused one never answers for the next
-  const parsed = await new Parser(FEED_OPTIONS).parseString(text).catch(() => null);
+  const read = (xml) => new Parser(FEED_OPTIONS).parseString(xml);
+  // The parser fails on an entry of an Atom feed that has no element in it
+  const parsed = await read(text).catch(() => read(text.replace(EMPTY_ENTRY, (match) => (match.startsWith('<!') ? match : '')))).catch(() => null);
   if (!parsed) return null;
   const link = httpLink(parsed.link, feedUrl);
   const base = link || siteUrl || feedUrl;
@@ -62,12 +66,20 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   const items = [];
   for (const item of (parsed.items || []).slice(0, MAX_ITEMS_PER_FETCH)) {
     const url = httpLink(item.link, base);
-    const guid = firstText(item.guid, item.id, url, item.title).trim();
-    if (skipped.has(guid)) continue;
+    const ownId = firstText(item.guid, item.id);
+    if (ownId.length > GUID_MAX_CHARS) return { guidTooLong: true };
+    // A long title is no sign of a broken feed (posts without a title of their own), so it is only cut
+    const fullTitle = firstText(item.title).trim();
+    const titleAsGuid = fullTitle.slice(0, GUID_MAX_CHARS).trim();
+    const guid = firstText(ownId, url, titleAsGuid).trim();
+    // Nothing can be saved without a guid, and an empty item ("") would read methods of String as its fields
+    if (!guid || skipped.has(guid)) continue;
     const content = cleanHtml(firstText(item['content:encoded'], item.content, item.summary), url || base);
     const published = Date.parse(firstText(item.isoDate, item.pubDate));
     items.push({
       guid,
+      // What the article can have been saved under before: its title when its URL could not be resolved, and the whole title when titles were not cut
+      formerGuids: ownId ? [] : [...new Set([titleAsGuid, fullTitle])].filter((former) => former && former !== guid),
       url,
       title: toTitle(firstText(item.title)),
       author: authorOf(item),

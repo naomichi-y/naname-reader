@@ -1,0 +1,176 @@
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+import { sameScope } from './routes.js';
+import { t } from './i18n.js';
+import { useLanguage } from './language.js';
+import { useFeedSorting } from './feed-sorting.js';
+import { BrandMark } from './icons.jsx';
+import { AccountPhoto, Count, Favicon } from './ui.jsx';
+import { SearchForm } from './home.jsx';
+
+function NavRow({ type, label, count, scope, onSelect }) {
+  return (
+    <button className={`nav-row ${scope.type === type ? 'active' : ''}`} onClick={() => onSelect({ type })}>
+      <span className="nav-label">{label}</span>
+      <Count value={count} />
+    </button>
+  );
+}
+
+function AccountMenu({ me, scope, onSelect, onError }) {
+  const [accountMenu, setAccountMenu] = useState(false);
+
+  useEffect(() => {
+    if (!accountMenu) return;
+    const onKey = (e) => e.key === 'Escape' && setAccountMenu(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [accountMenu]);
+
+  const logout = async () => {
+    setAccountMenu(false);
+    const res = await api.logout().catch(() => null);
+    if (!res?.ok) return onError(new Error(t('nav.log_out_error')));
+    window.location.href = '/auth/logged-out';
+  };
+
+  return (
+    <div className="account">
+      {accountMenu && (
+        <>
+          <div className="account-backdrop" onClick={() => setAccountMenu(false)} />
+          <div className="account-menu" role="menu">
+            <p className="account-email">{me.login}</p>
+            <button
+              role="menuitem"
+              className={scope.type === 'analytics' ? 'current' : ''}
+              onClick={() => {
+                setAccountMenu(false);
+                onSelect({ type: 'analytics', id: null });
+              }}
+            >
+              {t('analytics.title')}
+            </button>
+            <button
+              role="menuitem"
+              className={scope.type === 'settings' ? 'current' : ''}
+              onClick={() => {
+                setAccountMenu(false);
+                onSelect({ type: 'settings', id: null });
+              }}
+            >
+              {t('settings.title')}
+            </button>
+            <button role="menuitem" onClick={logout}>
+              {t('nav.log_out')}
+            </button>
+          </div>
+        </>
+      )}
+      <button
+        className="account-button"
+        aria-haspopup="menu"
+        aria-expanded={accountMenu}
+        onClick={() => setAccountMenu((open) => !open)}
+      >
+        <AccountPhoto me={me} />
+        <span className="account-name">{me.login}</span>
+        <span className="account-caret" aria-hidden="true">
+          ⋯
+        </span>
+      </button>
+    </div>
+  );
+}
+
+export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onError }) {
+  const language = useLanguage();
+  const totalUnread = feeds.reduce((sum, f) => sum + f.unread, 0);
+  const { sortable, groupSortable, dropClass, scrollWhileDragging } = useFeedSorting({
+    feeds,
+    categories,
+    setFeeds,
+    setCategories,
+    onFailed: (err) => {
+      onError(err);
+      onReload().catch(() => {});
+    },
+  });
+
+  return (
+    <aside className="sidebar">
+      <a
+        className="brand"
+        href="/"
+        aria-label={t('nav.logo_home')}
+        onClick={(e) => {
+          e.preventDefault();
+          onSelect({ type: 'home' });
+        }}
+      >
+        <BrandMark />
+        <span className="brand-name">
+          Naname <strong>Reader</strong>
+        </span>
+      </a>
+
+      <SearchForm
+        query={scope.type === 'search' ? scope.id : ''}
+        onSearch={(query) => onSelect({ type: 'search', id: query })}
+      />
+
+      <nav className="nav" onDragOver={scrollWhileDragging}>
+        <NavRow type="home" label={t('nav.home')} scope={scope} onSelect={onSelect} />
+        <NavRow type="all" label={t('nav.all_articles')} count={totalUnread} scope={scope} onSelect={onSelect} />
+        <NavRow type="bookmarks" label={t('nav.bookmarks')} count={bookmarkCount} scope={scope} onSelect={onSelect} />
+        {language.canSummarize && <NavRow type="recommendations" label={t('nav.recommendations')} scope={scope} onSelect={onSelect} />}
+
+        {groups.map((group) => (
+          <div key={group.id ?? 'none'} className={`group${dropClass('group', group.id)}`} {...groupSortable(group.id)}>
+            <div
+              className={`nav-row category ${sameScope(scope, { type: 'category', id: group.id }) ? 'active' : ''}${dropClass('category', group.id)}`}
+              title={group.id == null ? undefined : t('nav.reorder_hint')}
+              {...sortable('category', group.id, group.id != null)}
+            >
+              <button className="nav-main" onClick={() => onSelect({ type: 'category', id: group.id })}>
+                <span className="nav-label">{group.name}</span>
+                <Count value={group.unread} />
+              </button>
+            </div>
+            {group.items.map((feed) => (
+              <div
+                key={feed.id}
+                className={`nav-row feed ${sameScope(scope, { type: 'feed', id: feed.id }) ? 'active' : ''}${dropClass('feed', feed.id)}`}
+                title={t('nav.reorder_hint')}
+                {...sortable('feed', feed.id)}
+              >
+                <button className="nav-main" onClick={() => onSelect({ type: 'feed', id: feed.id })}>
+                  <Favicon feed={feed} />
+                  <span className="nav-label">{feed.title || feed.url}</span>
+                  {feed.last_error && (
+                    <span className="warn" title={t('feeds.fetch_failed', { error: feed.last_error })}>
+                      !
+                    </span>
+                  )}
+                  <Count value={feed.unread} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ))}
+        {!feeds.length && <p className="hint">{t('nav.empty')}</p>}
+      </nav>
+
+      <div className="sidebar-foot">
+        <button
+          className="link"
+          disabled={refreshing}
+          onClick={() => api.refreshAll().then(onReload).catch(onError)}
+        >
+          {refreshing ? t('nav.refreshing') : t('nav.refresh_all')}
+        </button>
+      </div>
+      {me?.login && <AccountMenu me={me} scope={scope} onSelect={onSelect} onError={onError} />}
+    </aside>
+  );
+}

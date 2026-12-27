@@ -33,8 +33,8 @@ Only Match system follows the device setting. The other themes keep their own co
 - Sky, Violet, and Midnight each have one block, `:root[data-theme="<value>"]`, that sets every color variable and `color-scheme`. These blocks come after the dark media query, because they have the same specificity and must win over it on a dark device.
 - In every theme, the text and accent colors keep a contrast ratio of at least 4.5 against the background and the panel.
 - A sample takes its colors from the same block as the theme: each block also applies to `.theme-chip[data-theme="<value>"]`, so the colors are written once and a sample never shows the colors of the theme in use.
-- To add a theme, change 5 places: `THEMES` in `settings.js`, the block in `styles.css` (with the `.theme-chip` selector), `COLOR_SCHEMES` and `PAGE_STYLE` in `auth.js`, `themeNames` in `App.jsx`, and the name in both language tables.
-- The login-related pages (pages built by the server) cannot read the app's CSS, so `auth.js` holds the same colors for every theme, and `<meta name="color-scheme">` makes the browser's default color scheme (light or dark) follow the theme.
+- To add a theme, change 5 places: `THEMES` in `settings.js`, the block in `styles.css` (with the `.theme-chip` selector), `COLOR_SCHEMES` and `PAGE_STYLE` in `auth-page.js`, `themeNames` in `general-settings.jsx`, and the name in both language tables.
+- The login-related pages (pages built by the server) cannot read the app's CSS, so `auth-page.js` holds the same colors for every theme, and `<meta name="color-scheme">` makes the browser's default color scheme (light or dark) follow the theme.
 
 ## API
 

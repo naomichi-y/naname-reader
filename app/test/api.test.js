@@ -119,13 +119,13 @@ test('returns 401 when not logged in', async () => {
   assert.equal(res.status, 401);
 });
 
-test('responses carry security headers and are not stored, except for pages', async () => {
+test('responses carry security headers and are not kept by the browser', async () => {
   const { headers } = await call('/feeds');
   assert.match(headers.get('content-security-policy'), /default-src 'self'/);
   assert.match(headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal(headers.get('x-content-type-options'), 'nosniff');
   assert.equal(headers.get('referrer-policy'), 'no-referrer');
-  assert.equal(headers.get('cache-control'), 'no-cache');
+  assert.equal(headers.get('cache-control'), 'no-store');
   assert.equal(headers.get('strict-transport-security'), 'max-age=31536000');
   assert.equal(headers.get('x-robots-tag'), 'noindex');
 });
@@ -258,7 +258,7 @@ test('translation language can be changed; an unsupported language is rejected w
   await call('/settings', { method: 'PUT', json: { language: 'ja' } });
 });
 
-test('retention period for read articles is chosen in settings; it starts at 90 days and unsupported values are rejected', async () => {
+test('retention period for articles is chosen in settings; it starts at 90 days and unsupported values are rejected', async () => {
   const before = (await call('/settings')).data;
   assert.deepEqual([before.article_retention_days, before.article_retention_choices], [90, [30, 60, 90, 180, 365, 0]]);
   const saved = await call('/settings', { method: 'PUT', json: { article_retention_days: 0 } });
@@ -831,17 +831,7 @@ test('a login redirect or a page under /assets/ is not kept in a cache', async (
   const at = (path, headers) => fetch(new URL(path, base), { headers, redirect: 'manual' });
   const redirect = await at('/assets/index-old.js');
   assert.equal(redirect.status, 302);
-  assert.equal(redirect.headers.get('cache-control'), 'no-cache');
-});
-
-test('marking an article as unread records when, so that it is kept for the whole period again', async () => {
-  const id = article({ feed_id: ids.beta, title: 'Unread again', published_at: now, created_at: now - 200 * DAY });
-  await call(`/articles/${id}/read`, { method: 'POST', json: { read: true } });
-  await call(`/articles/${id}/read`, { method: 'POST', json: { read: false } });
-  const row = db.prepare('SELECT read_at, unread_at FROM articles WHERE id = ?').get(id);
-  assert.equal(row.read_at, null);
-  assert.ok(row.unread_at >= now);
-  db.prepare('DELETE FROM articles WHERE id = ?').run(id);
+  assert.equal(redirect.headers.get('cache-control'), 'no-store');
 });
 
 test('importing OPML skips a feed that was saved with its URL as written in the file', async () => {

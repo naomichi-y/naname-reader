@@ -2,6 +2,33 @@ import { db } from './db.js';
 import en from './locales/en.js';
 import ja from './locales/ja.js';
 
+const selectSetting = db.prepare('SELECT value FROM settings WHERE key = ?');
+const upsertSetting = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
+export const readSetting = (key) => selectSetting.get(key)?.value;
+export const writeSetting = (key, value) => {
+  upsertSetting.run(key, String(value));
+};
+export function readJsonSetting(key) {
+  try {
+    return JSON.parse(readSetting(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+
+// A saved value that is no longer among the choices is read as the initial value
+const choiceSetting = (key, choices, initial) => ({
+  get() {
+    const saved = readSetting(key);
+    return choices.find((choice) => String(choice) === saved) ?? initial;
+  },
+  set(value) {
+    if (!choices.includes(value)) return false;
+    writeSetting(key, value);
+    return true;
+  },
+});
+
 export const LANGUAGES = ['ja', 'en'].map((code) => ({ code }));
 export const languageId = (code) => `language.${String(code).toLowerCase().replace('-', '_')}`;
 const FALLBACK_LANGUAGE = 'en';
@@ -10,94 +37,48 @@ const LANGUAGE_BEFORE_RECORDED = 'ja';
 const isSupported = (code) => LANGUAGES.some((l) => l.code === code);
 
 export function getLanguage() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'language'").get();
-  if (row && isSupported(row.value)) return row.value;
+  const saved = readSetting('language');
+  if (isSupported(saved)) return saved;
   const display = getDisplayLanguage();
   return isSupported(display) ? display : FALLBACK_LANGUAGE;
 }
 
 export function setLanguage(code) {
   if (!isSupported(code)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('language', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(code);
+  writeSetting('language', code);
   return true;
 }
 
 export const THEMES = ['system', 'light', 'dark', 'sky', 'violet', 'midnight'];
 const DEFAULT_THEME = 'system';
 
-export function getTheme() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'theme'").get();
-  return row && THEMES.includes(row.value) ? row.value : DEFAULT_THEME;
-}
-
-export function setTheme(theme) {
-  if (!THEMES.includes(theme)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('theme', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(theme);
-  return true;
-}
+export const { get: getTheme, set: setTheme } = choiceSetting('theme', THEMES, DEFAULT_THEME);
 
 export const HOME_DAYS_CHOICES = [1, 2, 3, 7];
-export const DEFAULT_HOME_DAYS = 1;
+const DEFAULT_HOME_DAYS = 1;
 
-export function getHomeDays() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'home_days'").get();
-  const days = row ? Number(row.value) : NaN;
-  return HOME_DAYS_CHOICES.includes(days) ? days : DEFAULT_HOME_DAYS;
-}
-
-export function setHomeDays(days) {
-  if (!HOME_DAYS_CHOICES.includes(days)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('home_days', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(String(days));
-  return true;
-}
+export const { get: getHomeDays, set: setHomeDays } = choiceSetting('home_days', HOME_DAYS_CHOICES, DEFAULT_HOME_DAYS);
 
 export const RECOMMEND_ARTICLES_CHOICES = [20, 50, 100, 200];
 export const DEFAULT_RECOMMEND_ARTICLES = 50;
 
-export function getRecommendArticles() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'recommend_articles'").get();
-  const count = row ? Number(row.value) : NaN;
-  return RECOMMEND_ARTICLES_CHOICES.includes(count) ? count : DEFAULT_RECOMMEND_ARTICLES;
-}
-
-export function setRecommendArticles(count) {
-  if (!RECOMMEND_ARTICLES_CHOICES.includes(count)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('recommend_articles', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(String(count));
-  return true;
-}
+export const { get: getRecommendArticles, set: setRecommendArticles } = choiceSetting('recommend_articles', RECOMMEND_ARTICLES_CHOICES, DEFAULT_RECOMMEND_ARTICLES);
 
 export const UNCATEGORIZED = 'none';
 
 // The hidden categories are kept, not the shown ones, so that a category added later is shown on Home
 export function getHomeHiddenCategories() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'home_hidden_categories'").get();
-  try {
-    const ids = JSON.parse(row?.value ?? '[]');
-    return Array.isArray(ids) ? ids : [];
-  } catch {
-    return [];
-  }
+  const ids = readJsonSetting('home_hidden_categories');
+  return Array.isArray(ids) ? ids : [];
 }
 
-export function setHomeHiddenCategories(ids) {
-  db.prepare("INSERT INTO settings (key, value) VALUES ('home_hidden_categories', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify([...new Set(ids)]));
-}
+export const setHomeHiddenCategories = (ids) => writeSetting('home_hidden_categories', JSON.stringify([...new Set(ids)]));
 
 // Number of days to keep articles. 0 means never remove
 export const ARTICLE_RETENTION_CHOICES = [30, 60, 90, 180, 365, 0];
 export const DEFAULT_ARTICLE_RETENTION_DAYS = 90;
 
-export function getArticleRetentionDays() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'article_retention_days'").get();
-  const days = row ? Number(row.value) : NaN;
-  return ARTICLE_RETENTION_CHOICES.includes(days) ? days : DEFAULT_ARTICLE_RETENTION_DAYS;
-}
-
-export function setArticleRetentionDays(days) {
-  if (!ARTICLE_RETENTION_CHOICES.includes(days)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('article_retention_days', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(String(days));
-  return true;
-}
+export const { get: getArticleRetentionDays, set: setArticleRetentionDays } = choiceSetting('article_retention_days', ARTICLE_RETENTION_CHOICES, DEFAULT_ARTICLE_RETENTION_DAYS);
 
 // Each name is what the language calls itself. When adding one, add its translations too (server/locales/ and web/src/locales/)
 export const DISPLAY_LANGUAGES = [
@@ -106,18 +87,11 @@ export const DISPLAY_LANGUAGES = [
 ];
 const DEFAULT_DISPLAY_LANGUAGE = 'en';
 
-const isDisplayLanguage = (code) => DISPLAY_LANGUAGES.some((l) => l.code === code);
-
-export function getDisplayLanguage() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'display_language'").get();
-  return row && isDisplayLanguage(row.value) ? row.value : DEFAULT_DISPLAY_LANGUAGE;
-}
-
-export function setDisplayLanguage(code) {
-  if (!isDisplayLanguage(code)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('display_language', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(code);
-  return true;
-}
+export const { get: getDisplayLanguage, set: setDisplayLanguage } = choiceSetting(
+  'display_language',
+  DISPLAY_LANGUAGES.map((l) => l.code),
+  DEFAULT_DISPLAY_LANGUAGE,
+);
 
 export const LLM_PROVIDERS = [
   { id: 'bedrock', name: 'Amazon Bedrock' },
@@ -215,14 +189,9 @@ const toModel = {
 
 const savedKey = (provider) => `${provider}_models`;
 function savedModels(provider) {
-  try {
-    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(savedKey(provider));
-    const saved = row ? JSON.parse(row.value) : null;
-    const ok = Array.isArray(saved?.models) && saved.models.length && saved.models.every((m) => typeof m?.id === 'string' && typeof m?.name === 'string');
-    return ok ? saved : null;
-  } catch {
-    return null;
-  }
+  const saved = readJsonSetting(savedKey(provider));
+  const ok = Array.isArray(saved?.models) && saved.models.length && saved.models.every((m) => typeof m?.id === 'string' && typeof m?.name === 'string');
+  return ok ? saved : null;
 }
 
 const build = () => LLM_PROVIDERS.flatMap((p) => (savedModels(p.id)?.models ?? FALLBACK_MODELS[p.id]).map(toModel[p.id]));
@@ -232,8 +201,7 @@ export let LLM_MODELS = build();
 
 export function setProviderModels(provider, models) {
   if (models) {
-    const value = JSON.stringify({ at: Date.now(), models: models.map(({ id, name }) => ({ id, name })) });
-    db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(savedKey(provider), value);
+    writeSetting(savedKey(provider), JSON.stringify({ at: Date.now(), models: models.map(({ id, name }) => ({ id, name })) }));
   } else {
     db.prepare('DELETE FROM settings WHERE key = ?').run(savedKey(provider));
   }
@@ -256,7 +224,7 @@ export const llmProviderName = (id) => {
   return LLM_PROVIDERS.find((p) => p.id === model?.provider)?.name ?? '';
 };
 
-const savedLlmModel = () => db.prepare("SELECT value FROM settings WHERE key = 'llm_model'").get()?.value ?? NONE;
+const savedLlmModel = () => readSetting('llm_model') ?? NONE;
 
 export function getLlmModel() {
   const id = savedLlmModel();
@@ -280,9 +248,9 @@ export function usesBedrock() {
 
 export function setLlmModel(id) {
   if (!isLlmModelAvailable(id)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('llm_model', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(id);
+  writeSetting('llm_model', id);
   // Otherwise choosing a model later, for summaries only, would quietly turn LLM translation back on
-  if (id === NONE) db.prepare("UPDATE settings SET value = ? WHERE key = 'translate_engine' AND value = 'llm'").run(NONE);
+  if (id === NONE && readSetting('translate_engine') === 'llm') writeSetting('translate_engine', NONE);
   return true;
 }
 
@@ -309,13 +277,13 @@ const RETIRED_ENGINES = { amazon: 'Amazon Translate' };
 export const engineName = (id) => TRANSLATE_ENGINES.find((e) => e.id === id)?.name ?? RETIRED_ENGINES[id] ?? id;
 
 export function getTranslateEngine() {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'translate_engine'").get();
-  return row && isEngineAvailable(row.value) ? row.value : NONE;
+  const saved = readSetting('translate_engine');
+  return isEngineAvailable(saved) ? saved : NONE;
 }
 
 export function setTranslateEngine(id) {
   if (!isEngineAvailable(id)) return false;
-  db.prepare("INSERT INTO settings (key, value) VALUES ('translate_engine', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(id);
+  writeSetting('translate_engine', id);
   return true;
 }
 

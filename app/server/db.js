@@ -7,6 +7,19 @@ mkdirSync(dirname(path), { recursive: true });
 
 export const db = new DatabaseSync(path);
 
+export function transaction(run) {
+  db.exec('BEGIN');
+  try {
+    const result = run();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    // SQLite rolls back by itself after some errors (a full disk), and a second ROLLBACK would hide them
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -104,6 +117,10 @@ if (!db.prepare('PRAGMA table_info(passkeys)').all().some((column) => column.nam
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 db.exec("UPDATE OR IGNORE settings SET key = 'llm_model' WHERE key = 'summary_model'");
+db.exec(`
+  INSERT OR IGNORE INTO settings (key, value) SELECT 'last_article_id', COALESCE(MAX(id), 0) FROM articles;
+  INSERT OR IGNORE INTO settings (key, value) SELECT 'last_feed_id', COALESCE(MAX(id), 0) FROM feeds;
+`);
 
 // "none" became the initial value later. An install that already has feeds keeps the model and engine it was using without having chosen them
 const inUse = Boolean(db.prepare('SELECT 1 FROM feeds LIMIT 1').get());
@@ -111,7 +128,7 @@ for (const [key, former] of [['llm_model', 'global.anthropic.claude-sonnet-5-6']
   db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, inUse ? former : 'none');
 }
 
-for (const name of ['unread_at', 'translated_cut', 'translated_full_cut']) {
+for (const name of ['translated_cut', 'translated_full_cut']) {
   if (!columns.includes(name)) db.exec(`ALTER TABLE articles ADD COLUMN ${name} INTEGER`);
 }
 if (!columns.includes('bookmarked_at')) db.exec('ALTER TABLE articles ADD COLUMN bookmarked_at INTEGER');
@@ -145,17 +162,12 @@ db.exec(`
 `);
 
 if (feedColumns.includes('category')) {
-  db.exec('BEGIN');
-  try {
+  transaction(() => {
     db.prepare("INSERT OR IGNORE INTO categories (name, created_at) SELECT DISTINCT category, ? FROM feeds WHERE category <> ''").run(Date.now());
     db.exec('ALTER TABLE feeds ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL');
     db.exec('UPDATE feeds SET category_id = (SELECT id FROM categories WHERE name = feeds.category)');
     db.exec('ALTER TABLE feeds DROP COLUMN category');
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
 db.exec(`

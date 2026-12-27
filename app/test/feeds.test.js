@@ -2,7 +2,9 @@ import './helpers/env.js';
 import test, { afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
-import { discoverFeed, refreshFeed, refreshAll } from '../server/feeds.js';
+import { Hono } from 'hono';
+import { discoverFeed, refreshFeed, refreshAll, isRefreshing, settledGuids } from '../server/feeds.js';
+import { installFeedApi } from '../server/api-feeds.js';
 import { HttpError } from '../server/net.js';
 import { stubFetch, HOST, rss, atom, xmlResponse, htmlResponse } from './helpers/fetch.js';
 
@@ -353,4 +355,125 @@ test('the first feed link that can be used is taken, and an & that is not escape
   const page = `<html><head>${link('feed:https://a.example/rss')}${link('/feed?type=rss&section=news')}</head></html>`;
   stub = stubFetch((url) => (url === `${HOST}/` ? htmlResponse(page) : url === `${HOST}/feed?type=rss&section=news` ? xmlResponse(rss('News', [])) : null));
   assert.equal((await discoverFeed(`${HOST}/`)).parsed.title, 'News');
+});
+
+test('an article saved by its title, before its relative URL could be resolved, gets the URL instead of being added again', async () => {
+  const { id } = addFeed();
+  const published = Date.parse('2026-01-02T00:00:00Z');
+  const save = db.prepare('INSERT INTO articles (feed_id, guid, url, title, published_at, read_at, bookmarked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  save.run(id, 'First', null, 'First', published, 5, 6, 1);
+  save.run(id, 'Weekly', null, 'Weekly', published, 5, null, 1);
+  db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, ?)').run(id, 'Removed', 1);
+  const item = (title, path, date) => `<item><title>${title}</title><link>${path}</link><pubDate>${date}</pubDate></item>`;
+  const old = 'Fri, 02 Jan 2026 00:00:00 GMT';
+  const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>Relative</title><link>/</link>
+    ${item('First', '/first', old)}${item('Weekly', '/weekly-2', 'Fri, 09 Jan 2026 00:00:00 GMT')}${item('Weekly', '/weekly-1', old)}${item('Removed', '/removed', old)}
+    </channel></rss>`;
+  stub = stubFetch(() => xmlResponse(xml));
+  for (let i = 0; i < 2; i++) {
+    await refreshFeed(getFeed(id));
+    assert.deepEqual(
+      articlesOf(id).map((a) => [a.title, new URL(a.url).pathname, a.read_at, a.bookmarked_at]),
+      [['First', '/first', 5, 6], ['Weekly', '/weekly-1', 5, null], ['Weekly', '/weekly-2', null, null]],
+    );
+  }
+});
+
+test('a new article is not taken for an old one of the same title that was saved without a date', async () => {
+  const { id } = addFeed();
+  const takenIn = Date.now() - 3 * 60 * 60 * 1000;
+  db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, read_at, created_at) VALUES (?, ?, ?, ?, 5, ?)').run(id, 'Weekly', 'Weekly', takenIn, takenIn);
+  const date = new Date(Date.now() - 60 * 60 * 1000).toUTCString();
+  stub = stubFetch(() => xmlResponse(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>/</link><item><title>Weekly</title><link>/weekly-2</link><pubDate>${date}</pubDate></item></channel></rss>`));
+  await refreshFeed(getFeed(id));
+  assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]).sort(), [['Weekly', 5], [`${HOST}/weekly-2`, null]]);
+});
+
+test('a feed with a guid longer than 2,048 characters is a failed fetch that saves nothing, and is taken in again once it is corrected', async () => {
+  const feed = addFeed({ last_fetched_at: 1 });
+  const items = (length) => [{ title: 'A', guid: 'a' }, { title: 'B', guid: 'b'.repeat(length) }];
+  stub = stubFetch(() => xmlResponse(rss('F', items(2049))));
+  await refreshFeed(feed);
+  const failed = getFeed(feed.id);
+  assert.match(failed.last_error, /article ID that is too long/);
+  assert.equal(failed.fail_count, 1);
+  assert.ok(failed.next_fetch_at > Date.now());
+  assert.equal(articlesOf(feed.id).length, 0);
+  await assert.rejects(discoverFeed(feed.url), (err) => err instanceof HttpError && err.status === 422);
+  stub.restore();
+  stub = stubFetch(() => xmlResponse(rss('F', items(2048))));
+  await refreshFeed(failed);
+  assert.equal(getFeed(feed.id).last_error, null);
+  assert.equal(articlesOf(feed.id).length, 2);
+});
+
+test('a long title used in place of a guid is cut and does not fail the feed', async () => {
+  const feed = addFeed();
+  stub = stubFetch(() => xmlResponse(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>${HOST}/</link><item><title>${'t'.repeat(5000)}</title></item></channel></rss>`));
+  for (let i = 0; i < 2; i++) await refreshFeed(getFeed(feed.id));
+  assert.deepEqual(articlesOf(feed.id).map((a) => a.guid.length), [2048]);
+});
+
+test('at most 1,000 guids are loaded for a fetch, and an older article still in the feed is not added again', async () => {
+  const { id } = addFeed();
+  const save = db.prepare('INSERT INTO articles (feed_id, guid, title, image_url, published_at, created_at) VALUES (?, ?, ?, ?, 1, 1)');
+  const remove = db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, ?)');
+  for (let i = 0; i < 600; i++) {
+    save.run(id, `saved-${i}`, 'S', `${HOST}/i.png`);
+    remove.run(id, `removed-${i}`, i);
+  }
+  const guids = settledGuids(id);
+  assert.equal(guids.length, 1000);
+  assert.deepEqual(['saved-99', 'saved-100', 'removed-99', 'removed-100'].map((guid) => guids.includes(guid)), [false, true, false, true]);
+  stub = stubFetch(() => xmlResponse(rss('F', [{ title: 'S', guid: 'saved-0' }, { title: 'R', guid: 'removed-0' }])));
+  await refreshFeed(getFeed(id));
+  assert.equal(getFeed(id).last_error, null);
+  assert.equal(articlesOf(id).length, 600);
+});
+
+test('relative links of a feed that redirects are resolved against the address it was read from', async () => {
+  const moved = 'http://203.0.113.20/new/feed.xml';
+  stub = stubFetch((url) =>
+    url === moved
+      ? xmlResponse('<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>/</link><item><title>A</title><link>/a</link></item></channel></rss>')
+      : new Response(null, { status: 301, headers: { location: moved } }),
+  );
+  const feed = addFeed();
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).site_url, 'http://203.0.113.20/');
+  assert.deepEqual(articlesOf(feed.id).map((a) => a.url), ['http://203.0.113.20/a']);
+});
+
+test('an article saved or removed under a title longer than 2,048 characters is not added again', async () => {
+  const { id } = addFeed();
+  const saved = 's'.repeat(5000);
+  const removed = 'r'.repeat(5000);
+  db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, read_at, created_at) VALUES (?, ?, ?, 1, 5, 1)').run(id, saved, 'S');
+  db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, 1)').run(id, removed);
+  const feedOf = (link) => `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>${HOST}/</link>${[saved, removed].map((title) => `<item><title>${title}</title>${link(title[0])}</item>`).join('')}</channel></rss>`;
+  stub = stubFetch(() => xmlResponse(feedOf(() => '')));
+  for (let i = 0; i < 2; i++) await refreshFeed(getFeed(id));
+  assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]), [[saved, 5]]);
+  stub.restore();
+  stub = stubFetch(() => xmlResponse(feedOf((name) => `<link>/${name}</link>`)));
+  for (let i = 0; i < 2; i++) await refreshFeed(getFeed(id));
+  assert.deepEqual(articlesOf(id).map((a) => [a.guid, a.read_at]), [[`${HOST}/s`, 5]]);
+});
+
+test('articles of a feed deleted while it was being fetched are not added to a feed registered meanwhile', async () => {
+  const api = new Hono();
+  installFeedApi(api);
+  const register = (name) => api.request('/opml', { method: 'POST', body: `<opml version="2.0"><body><outline type="rss" text="${name}" xmlUrl="${HOST}/${name}.xml"/></body></opml>` });
+  stub = stubFetch(async (url) => {
+    if (url === `${HOST}/new.xml`) return xmlResponse(rss('New', []));
+    if (url !== `${HOST}/old.xml`) return null;
+    db.exec('DELETE FROM feeds');
+    await register('new');
+    return xmlResponse(rss('Old', [{ title: 'Of the deleted feed', link: `${HOST}/1`, guid: '1' }]));
+  });
+  await register('old');
+  while (isRefreshing()) await new Promise((resolve) => setTimeout(resolve, 5));
+
+  assert.deepEqual(db.prepare('SELECT url FROM feeds').all().map((feed) => feed.url), [`${HOST}/new.xml`]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM articles').get().n, 0);
 });

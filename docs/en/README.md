@@ -37,7 +37,11 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 
 | Path | Role |
 |---|---|
-| `app/server/index.js` | Definition of the API, starting the scheduled jobs |
+| `app/server/index.js` | Startup, serving the screen, starting the scheduled jobs |
+| `app/server/api-feeds.js` | API: feeds, categories, OPML |
+| `app/server/api-articles.js` | API: articles, Home, search, bookmarks |
+| `app/server/api-ai.js` | API: summaries, chat, translation, recommendations, usage, deleting saved translations, summaries, and chats |
+| `app/server/api-settings.js` | API: settings, model lists, connection tests |
 | `app/server/db.js` | Definition of the tables, and the migration that adds columns |
 | `app/server/feeds.js` | Discovering and fetching feeds, saving articles |
 | `app/server/fulltext.js` | Fetches the page of the original article for its body text |
@@ -59,11 +63,24 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/chat.js` | Chat about an article: asking the LLM as a stream, saving the conversation, recording usage |
 | `app/server/recommend.js` | Recommended feeds: asking the LLM, checking the suggested feeds, saving the result |
 | `app/server/recommend-articles.js` | AI picks on Home: choosing the unread articles to send, asking the LLM, saving the result |
+| `app/server/llm-usage.js` | Recording the LLM calls |
 | `app/server/auth.js` | Login (ID and password, passkeys) |
+| `app/server/auth-page.js` | The look of the pages built by the server (login and so on) |
 | `app/server/reset-account.js` | The command that deletes the account (when you forget the password) |
 | `app/server/net.js` | The shared code for fetching external URLs safely |
 | `app/server/sanitize.js` | Sanitizing the HTML taken in |
-| `app/web/src/App.jsx` | The whole UI (one file) |
+| `app/web/src/App.jsx` | The app as a whole: the location shown, and loading and updating the data |
+| `app/web/src/sidebar.jsx`, `app/web/src/feed-sorting.js` | The sidebar, and reordering feeds and categories |
+| `app/web/src/article-list.jsx`, `app/web/src/article-preview.jsx`, `app/web/src/reader-dialog.jsx` | The article list, the preview, and the full-text dialog |
+| `app/web/src/panes.jsx`, `app/web/src/article-actions.jsx` | The panes of the original and the translation, and the buttons of an article (summary, bookmark, and so on), shared by the preview and the dialog |
+| `app/web/src/chat.jsx` | Chat about an article |
+| `app/web/src/home.jsx` | Home, the AI picks, and the search results |
+| `app/web/src/recommendations.jsx` | Recommended feeds |
+| `app/web/src/analytics.jsx` | Analytics |
+| `app/web/src/settings.jsx`, `app/web/src/general-settings.jsx`, `app/web/src/account.jsx` | Settings: the tabs and Feeds, General, and Account |
+| `app/web/src/feed-dialogs.jsx` | The dialogs that add and edit a feed |
+| `app/web/src/ui.jsx`, `app/web/src/icons.jsx` | The components and icons shared by the screens |
+| `app/web/src/store.js`, `app/web/src/language.js`, `app/web/src/format.js` | The state shared by the screens, the settings of the translation language, and the formatting of values |
 | `app/web/src/routes.js` | The mapping between the location shown and the URL (building and parsing) |
 | `app/web/src/api.js` | The functions that call the API from the UI |
 | `app/web/src/i18n.js`, `app/web/src/locales/` | UI text, by message ID, one table per language (`en.js`, `ja.js`) |
@@ -94,7 +111,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 
 ## Sidebar
 
-From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recommended (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
+From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recommended feeds (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
 The footer has "Refresh all" and the account menu (Analytics, Settings, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
 
 - Feeds and categories can be reordered by dragging. Dropping a feed onto another category moves it to that category.
@@ -156,7 +173,9 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview | "Sidebar" in this document |
 | `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, renaming, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
-| `fixtures.js` | Shared preparation (the test server, the data, a logged-in page) | — |
+| `server.spec.js` | That the test server starts on another port when the chosen one was taken in the meantime | — |
+| `fixtures.js` | Shared preparation (the data, a logged-in page) | — |
+| `server.js` | Starts the test server on a free port | — |
 
 | Item | Rule |
 |---|---|
@@ -169,7 +188,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 
 - When you change the operation or the text of the UI, fix the corresponding E2E tests as well.
 - For pull requests, GitHub Actions (`.github/workflows/test.yml`) runs both the unit tests and the E2E tests.
-- The actions the workflow uses are pinned to commits in the lockfile `.github/workflows/actions.lock`. Do not edit it by hand. When you add, remove, or upgrade a `uses:` line, run `gh actions-lock` at the repository root (install it once with `gh extension install github/gh-actions-lock`) and commit the workflow and the lockfile together. `gh actions-lock --verify` checks that the lockfile is up to date, and the `Verify actions.lock` job runs the same check on every pull request. Dependabot (`.github/dependabot.yml`) opens a pull request once a week when an action has a new version, and updates the lockfile in it.
+- The actions the workflow uses are pinned to commits in the lockfile `.github/workflows/actions.lock`. Do not edit it by hand. When you add, remove, or upgrade a `uses:` line, run `gh actions-lock` at the repository root (install it once with `gh extension install github/gh-actions-lock`) and commit the workflow and the lockfile together. `gh actions-lock --verify` checks that the lockfile is up to date, and the `Verify actions.lock` job runs the same check on every pull request. The unit tests and the E2E tests start only after it passes. Dependabot (`.github/dependabot.yml`) opens a pull request once a week when an action has a new version, and updates the lockfile in it.
 - "Engineering" in the data has 40 feeds, long enough not to fit on one screen (`ENGINEERING_FEEDS`). This is to check reordering when the drop target is off screen.
 
 - A server is started for each test, and fixed data is put into a database in a temporary directory. The live app and its data are not touched.

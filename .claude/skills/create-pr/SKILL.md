@@ -54,20 +54,40 @@ The commands copy a fixed list of files and directories of `app/` into the conta
 
 ## 3. Run the reviews
 
-**When the branch changes no code, the reviews are not needed: skip them.** Decide from `git diff --no-renames origin/develop...HEAD --name-only`: no code changes when every file in it is a Markdown file (`*.md`, including `CLAUDE.md` and the skills) or is under `docs/`. Any other file counts as code, including tests, styles, UI text (`locales/`), `compose.yaml`, `app/Dockerfile`, `.env.example` and everything under `.github/` that is not Markdown; one such file is enough to need both reviews over the whole diff. When unsure, run them.
+### The range to review
 
-Reviews skipped for this reason are not "not run": give no warning and do not ask whether to go ahead without them. The tests of step 2 are run all the same. In step 4, report the test results and one line saying that the reviews were skipped because no code changes, then go on to step 5.
+Only what has not been reviewed yet is reviewed. `<range>` in this step is one of these two.
+
+- **This run creates a pull request**: the whole branch, `origin/develop...HEAD`.
+- **This run updates an open pull request**: what was added after the last review, `<reviewed>..HEAD`. `<reviewed>` is the commit that the sentence "Both reviews (code-review and security-review) were run on `<commit>`." names in "Testing" of the pull request body (step 5 writes it). The fixes that an earlier run made after its reviews come after that commit, so they are reviewed now.
+
+When updating, review the whole branch, `origin/develop...HEAD`, if any of these applies, and say why in the report of step 4:
+
+- The body has no such sentence, or it names more than one commit, or the body says that one of the reviews was not run.
+- The commit is not an ancestor of HEAD (`git merge-base --is-ancestor <reviewed> HEAD` fails), because the history was rewritten.
+- `git log --merges --oneline <reviewed>..HEAD` prints anything: the range would mix in the changes of `develop`.
+- The user asks for a review of the whole branch.
+
+If `<reviewed>` is HEAD itself, nothing is left to review: skip the reviews.
+
+The range limits the changes to review, not the code to read: a review follows a change into its callers and the code around it.
+
+### Run them
+
+**When the range changes no code, the reviews are not needed: skip them.** Decide from `git diff --no-renames <range> --name-only`: no code changes when every file in it is a Markdown file (`*.md`, including `CLAUDE.md` and the skills) or is under `docs/`. Any other file counts as code, including tests, styles, UI text (`locales/`), `compose.yaml`, `app/Dockerfile`, `.env.example` and everything under `.github/` that is not Markdown; one such file is enough to need both reviews over the whole range. When unsure, run them.
+
+Reviews skipped for this reason are not "not run": give no warning and do not ask whether to go ahead without them. The tests of step 2 are run all the same. In step 4, report the test results and one line saying that the reviews were skipped because no code changes (or because nothing is left to review), then go on to step 5.
 
 Otherwise, run both as follows.
 
-Run both through the Skill tool, against the whole diff of the branch from `origin/develop` (`git diff origin/develop...HEAD`). Tell each review that this is the range, so that it does not compare with `main`. Review the whole diff also when updating an open pull request, not only the commits that are new.
+Run both through the Skill tool, against `git diff <range>`. Tell each review that this is the range, so that it does not compare with `main` or go over what was reviewed before.
 
-1. `code-review` with the arguments `medium --include-nits --include-pre-existing --max-findings all`, followed by the target: `<branch>` and the sentence "the diff to review is `git diff origin/develop...HEAD`" with the files of `git diff origin/develop...HEAD --name-only`. If its findings or its report show that it reviewed another diff, stop and report instead of using its result.
+1. `code-review` with the arguments `medium --include-nits --include-pre-existing --max-findings all`, followed by the target: `<branch>` and the sentence "the diff to review is `git diff <range>`" with the files of `git diff <range> --name-only`. If its findings or its report show that it reviewed another diff, stop and report instead of using its result.
    - Always pass `medium`: without a level it reuses the level typed last, and the result would differ from run to run. Do not raise the level on your own judgment: `high` and above report many problems that arise only under rare conditions, and they hold back pull requests that are fine to merge.
    - Always pass the two `--include` flags: without them small points and bugs that were there before the change are left out, and the Suggestion and IMO classes of step 4 would stay empty.
    - Always pass `--max-findings all`: the number of findings is also kept from the last time it was typed, and a small number would cut findings before they are classified here.
    - Do not pass `--fix` or `--comment`.
-2. `security-review`. Compare the list of changed files it was given with `git diff origin/develop...HEAD --name-only`: the two must be the same. If they differ, it compared with the wrong branch: stop and report instead of using its result.
+2. `security-review`. It always builds the list and the diff of the whole branch by itself. Compare that list of changed files with `git diff origin/develop...HEAD --name-only`: the two must be the same. If they differ, it compared with the wrong branch: stop and report instead of using its result. When `<range>` is not the whole branch, have only `git diff <range>` reviewed: give the subagent it starts that diff instead of the whole one.
 
 A review that is not offered in this session, fails, or ends without a result counts as not run, as written at the top of this skill: carry on and keep the name of that review for the warnings.
 
@@ -113,7 +133,7 @@ Report in one table, Must first, in the language the user is writing in:
 - The ID is a link to the place of the finding (the path from the root of the repository, with `#L` and the line). There is no separate column for the location.
 - Source is `code-review` or `security-review`.
 - If the same problem comes from both, write it once and name both sources.
-- Above the table, write the test results (unit, E2E), which reviews ran to the end, and the number of findings per class, fixed and not fixed. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
+- Above the table, write the test results (unit, E2E), which reviews ran to the end and over which range, and the number of findings per class, fixed and not fixed. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
 - If there is no finding, say so in one line and leave out the table.
 
 Then:
@@ -136,9 +156,10 @@ Then:
 3. Write the body by following `.github/pull_request_template.md`. Read the template every time and keep its sections and their order; fill in each section as its comment says, and remove the comments. Do not write a body in any other shape.
    - Delete a section only where the template says it may be deleted. Where it says to write "No change", write that.
    - In "Testing", write what was run in step 2 and the result, the tests the branch adds, and what was not tested.
+   - Write the commit the reviews ran on (the one recorded in step 1, not a fix added after them) in exactly this sentence: "Both reviews (code-review and security-review) were run on `<commit>`." The next run starts its review from that commit, so keep only one such sentence. When the reviews were skipped in an update, leave the sentence as it is. When only one review ran, do not write it: the next run then reviews the whole branch.
    - If a review was not run, write a warning as the first line of "Testing", so that the reviewer knows to look more closely: `> **Warning:** security-review was not run before this pull request (the skill is not available in this environment).` with the name and the reason that apply. Also name it under "Not tested".
-   - If findings were fixed in this run (step 4), name in "Testing" the commits added after the reviews and say that the reviews did not cover them. A fix that touches security is named by its commit only.
-   - If the reviews were skipped because no code changes (step 3), write that in one line in "Testing", without a warning.
+   - If findings were fixed in this run (step 4), name in "Testing" the commits added after the reviews and say that the reviews did not cover them (the next run reviews them, if there is one). A fix that touches security is named by its commit only.
+   - If the reviews were skipped because no code changes or because nothing is left to review (step 3), write that in one line in "Testing", without a warning.
    - If the user chose to go ahead with Suggestion or IMO findings left as they are, list them under "Other changes" as known points, so that the reviewer sees them. Write each one as its ID and a sentence that says what the finding is: the reviewer has not seen the table, so an ID alone says nothing. Leave out every finding that touches security (anything from `security-review`, and anything about authentication, access, secrets, injection or data sent outside): the repository is public, and a weakness is not described there before it is fixed. Report those to the user only, and write in the body just that some review points are left for a follow-up.
 4. Write the title and the body in English, as with commit messages. The title is one line that says what the change makes possible.
 5. Pass the body from a file in the scratchpad directory.
@@ -150,4 +171,4 @@ Then:
 
 Report the URL of the pull request, whether it was created or updated, the test results, and the findings that were left as they are (if any). Do not merge.
 
-If `code-review` ran to the end, also say in one line that it was run with `medium` and `--max-findings all`: it keeps the level and the number typed last, so the next `/code-review` typed without them may use these values. For each review that was not run, say that instead, with the reason. If the reviews were skipped because no code changes, say so in one line.
+If `code-review` ran to the end, also say in one line that it was run with `medium` and `--max-findings all`: it keeps the level and the number typed last, so the next `/code-review` typed without them may use these values. For each review that was not run, say that instead, with the reason. If the reviews were skipped because no code changes or because nothing is left to review, say so in one line.

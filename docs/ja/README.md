@@ -37,7 +37,11 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 
 | パス | 役割 |
 |---|---|
-| `app/server/index.js` | API の定義、定期実行の開始 |
+| `app/server/index.js` | 起動、画面の配信、定期実行の開始 |
+| `app/server/api-feeds.js` | API: フィード、カテゴリ、OPML |
+| `app/server/api-articles.js` | API: 記事、ホーム、検索、ブックマーク |
+| `app/server/api-ai.js` | API: 要約、チャット、翻訳、おすすめ、利用量、保存済みの訳・要約・チャットの削除 |
+| `app/server/api-settings.js` | API: 設定、モデルの一覧、接続テスト |
 | `app/server/db.js` | テーブルの定義と、列を足すときの移行処理 |
 | `app/server/feeds.js` | フィードの発見・取得・記事の保存 |
 | `app/server/fulltext.js` | 本文を取るために、元記事のページを取得する |
@@ -59,11 +63,24 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `app/server/chat.js` | 記事のチャット。LLM へのストリーミングでの質問、会話の保存、使用量の記録 |
 | `app/server/recommend.js` | おすすめフィード。LLM への依頼、提案されたフィードの確認、結果の保存 |
 | `app/server/recommend-articles.js` | ホームの AI のおすすめ。送る未読の記事の選択、LLM への依頼、結果の保存 |
+| `app/server/llm-usage.js` | LLM の呼び出しの記録 |
 | `app/server/auth.js` | ログイン（ID とパスワード、パスキー） |
+| `app/server/auth-page.js` | サーバーが作るページ（ログインなど）の見た目 |
 | `app/server/reset-account.js` | アカウントを消すコマンド（パスワードを忘れたとき） |
 | `app/server/net.js` | 外部 URL を安全に取得する共通処理 |
 | `app/server/sanitize.js` | 取り込んだ HTML の無害化 |
-| `app/web/src/App.jsx` | 画面全体（1 ファイル） |
+| `app/web/src/App.jsx` | アプリの全体: 表示中の場所、データの読み込みと更新 |
+| `app/web/src/sidebar.jsx`、`app/web/src/feed-sorting.js` | サイドバーと、フィードとカテゴリの並べ替え |
+| `app/web/src/article-list.jsx`、`app/web/src/article-preview.jsx`、`app/web/src/reader-dialog.jsx` | 記事の一覧、プレビュー、全文のダイアログ |
+| `app/web/src/panes.jsx`、`app/web/src/article-actions.jsx` | 原文と翻訳のペインと、記事のボタン（要約、ブックマークなど）。プレビューとダイアログで共有する |
+| `app/web/src/chat.jsx` | 記事についてのチャット |
+| `app/web/src/home.jsx` | ホーム、AI のおすすめ、検索結果 |
+| `app/web/src/recommendations.jsx` | おすすめフィード |
+| `app/web/src/analytics.jsx` | アナリティクス |
+| `app/web/src/settings.jsx`、`app/web/src/general-settings.jsx`、`app/web/src/account.jsx` | 設定: タブとフィード、全般、アカウント |
+| `app/web/src/feed-dialogs.jsx` | フィードの追加と編集のダイアログ |
+| `app/web/src/ui.jsx`、`app/web/src/icons.jsx` | 画面で共有する部品とアイコン |
+| `app/web/src/store.js`、`app/web/src/language.js`、`app/web/src/format.js` | 画面で共有する状態、翻訳の言語の設定、値の書式 |
 | `app/web/src/routes.js` | 表示中の場所と URL の対応（組み立てと解釈） |
 | `app/web/src/api.js` | 画面から API を呼ぶ関数 |
 | `app/web/src/i18n.js`、`app/web/src/locales/` | 画面の文言。メッセージ ID ごとに、言語ごとの表（`en.js`、`ja.js`）で持つ |
@@ -94,7 +111,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 
 ## サイドバー
 
-上から順に、ロゴ（押すとホーム）、検索の入力欄、ホーム、すべての記事、ブックマーク、おすすめ（LLM のモデルを選んでいるあいだだけ。[recommendations.md](recommendations.md)）、カテゴリとフィードが並びます。
+上から順に、ロゴ（押すとホーム）、検索の入力欄、ホーム、すべての記事、ブックマーク、おすすめフィード（LLM のモデルを選んでいるあいだだけ。[recommendations.md](recommendations.md)）、カテゴリとフィードが並びます。
 フッターには「すべて更新」と、アカウントのメニュー（アナリティクス、設定、ログアウト）があります。アカウントのメニューのボタンには、プロフィールアイコンを表示し、登録していなければ ID の頭文字を表示します（[operations.md](operations.md)）。
 
 - フィードとカテゴリは、ドラッグで並べ替えられます。フィードを別のカテゴリの上に落とすと、そのカテゴリへ移ります。
@@ -156,7 +173,9 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
 | `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え | この文書の「サイドバー」 |
 | `auth-password.spec.js` | セットアップ、ログイン、ログアウト、ID とパスワードの変更（アカウントのない状態でサーバーを起動し、ログに出たコードで登録する）。パスキーの登録、ログイン、名前の変更、削除（ブラウザに仮想の認証器を付け、`localhost` で開く） | [operations.md](operations.md) |
-| `fixtures.js` | 共通の準備（テスト用のサーバー、データ、ログイン済みのページ） | — |
+| `server.spec.js` | 選んだポートが起動までのあいだに使われたとき、テスト用のサーバーが別のポートで起動すること | — |
+| `fixtures.js` | 共通の準備（データ、ログイン済みのページ） | — |
+| `server.js` | 空いているポートでテスト用のサーバーを起動する | — |
 
 | 項目 | 決まり |
 |---|---|
@@ -169,7 +188,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 
 - 画面の操作や文言を変えたら、対応する E2E テストも直してください。
 - プルリクエストでは、GitHub Actions（`.github/workflows/test.yml`）が単体テストと E2E テストの両方を走らせます。
-- ワークフローが使うアクションは、ロックファイル `.github/workflows/actions.lock` でコミットに固定しています。手で編集しません。`uses:` の行を追加、削除、またはバージョンアップしたときは、リポジトリのルートで `gh actions-lock` を実行し（最初に一度 `gh extension install github/gh-actions-lock` で入れます）、ワークフローとロックファイルを一緒にコミットします。`gh actions-lock --verify` で、ロックファイルが最新かどうかを確かめられます。プルリクエストごとに、`Verify actions.lock` ジョブが同じ確認をします。アクションに新しいバージョンが出ると、Dependabot（`.github/dependabot.yml`）が週に 1 回プルリクエストを作り、その中でロックファイルも更新します。
+- ワークフローが使うアクションは、ロックファイル `.github/workflows/actions.lock` でコミットに固定しています。手で編集しません。`uses:` の行を追加、削除、またはバージョンアップしたときは、リポジトリのルートで `gh actions-lock` を実行し（最初に一度 `gh extension install github/gh-actions-lock` で入れます）、ワークフローとロックファイルを一緒にコミットします。`gh actions-lock --verify` で、ロックファイルが最新かどうかを確かめられます。プルリクエストごとに、`Verify actions.lock` ジョブが同じ確認をします。単体テストと E2E テストは、この確認が通ってから始まります。アクションに新しいバージョンが出ると、Dependabot（`.github/dependabot.yml`）が週に 1 回プルリクエストを作り、その中でロックファイルも更新します。
 - 入れるデータの「Engineering」は、フィードを 40 件にして 1 画面に収まらない長さにしています（`ENGINEERING_FEEDS`）。落とす先が画面の外にある並べ替えを確かめるためです。
 
 - テストごとにサーバーを起動し、一時ディレクトリのデータベースに決まったデータを入れます。稼働中のアプリとデータには触れません。

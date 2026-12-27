@@ -4,7 +4,11 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
-import { stubFetch } from './helpers/fetch.js';
+import { Hono } from 'hono';
+import { stubFetch, HOST, htmlResponse } from './helpers/fetch.js';
+import { installAiApi } from '../server/api-ai.js';
+import { saveParsed } from '../server/feeds.js';
+import { t } from '../server/i18n.js';
 import { summarize, usageReport, SummaryError, MAX_INPUT_CHARS } from '../server/summarize.js';
 import { llmPrice } from '../server/pricing.js';
 import { LLM_MODELS, LLM_PROVIDERS, NONE, getLlmModel, setLlmModel, unavailableLlmModel, usesBedrock, isLlmModelAvailable, setProviderModels, providerModelsFetchedAt } from '../server/settings.js';
@@ -497,4 +501,54 @@ test('family and version are read from the model ID, and the date is not counted
   assert.deepEqual(read('anthropic.claude-opus-4-20250514-v1:0'), ['opus', 4, 0, 'Claude Opus 4']);
   assert.deepEqual(read('anthropic.claude-haiku-4-5-20251001-v1:0'), ['haiku', 4, 5, 'Claude Haiku 4.5']);
   assert.equal(read('anthropic.claude-3-5-sonnet-20241022-v2:0'), null);
+});
+
+const api = new Hono();
+installAiApi(api);
+api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
+
+test('the model is the one chosen when the summary was asked for, even if it changes while the full text is fetched or the LLM answers', async () => {
+  const feedId = Number(db.prepare("INSERT INTO feeds (url, created_at) VALUES ('http://203.0.113.20/model.xml', 0)").run().lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO articles (feed_id, guid, title, url, published_at, created_at) VALUES (?, 'm', 'M', ?, 0, 0)").run(feedId, `${HOST}/page`).lastInsertRowid);
+  const page = `<html><body><article><h1>M</h1><p>${'Some text of the article, long enough to be taken as its body. '.repeat(20)}</p></article></body></html>`;
+  let status = 403;
+  net = stubFetch((url) => {
+    setLlmModel(NONE);
+    if (url === `${HOST}/page`) return htmlResponse(page);
+    return status === 200 ? json(message()) : json({ message: 'not authorized' }, status);
+  });
+  try {
+    chooseLlm();
+    const refused = await api.request(`/articles/${id}/summarize`, { method: 'POST' });
+    assert.equal(refused.status, 502);
+    assert.equal((await refused.json()).error, t('summary.bedrock_permission_error'));
+    status = 200;
+    chooseLlm();
+    db.prepare('UPDATE articles SET full_html = NULL WHERE id = ?').run(id);
+    assert.equal((await api.request(`/articles/${id}/summarize`, { method: 'POST' })).status, 200);
+    assert.deepEqual(rows().map((row) => row.model), [MODEL, MODEL]);
+  } finally {
+    chooseLlm();
+    db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+  }
+});
+
+test('a summary that arrives after its article was deleted is not saved to an article taken in meanwhile', async () => {
+  const addFeed = (url) => ({ id: Number(db.prepare('INSERT INTO feeds (url, created_at) VALUES (?, 0)').run(url).lastInsertRowid), url });
+  const take = (feed, guid) => {
+    saveParsed(feed, { title: 'F', link: null, items: [{ guid, formerGuids: [], url: null, title: guid, author: null, snippet: '', content: `<p>${'text '.repeat(100)}</p>`, image: null, published: null }] });
+    return db.prepare('SELECT id FROM articles WHERE feed_id = ? AND guid = ?').get(feed.id, guid).id;
+  };
+  const [deleted, kept] = [addFeed('http://127.0.0.1/deleted.xml'), addFeed('http://127.0.0.1/kept.xml')];
+  const id = take(deleted, 'old');
+  let next;
+  net = stubFetch(() => {
+    db.prepare('DELETE FROM feeds WHERE id = ?').run(deleted.id);
+    next = take(kept, 'new');
+    return json(message());
+  });
+
+  assert.equal((await api.request(`/articles/${id}/summarize`, { method: 'POST' })).status, 404);
+  assert.notEqual(next, id);
+  assert.equal(db.prepare('SELECT summary FROM articles WHERE id = ?').get(next).summary, null);
 });
