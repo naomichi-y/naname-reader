@@ -127,6 +127,35 @@ test('an answer cut off at the output limit, a refusal and an empty answer are n
   ]);
 });
 
+test('an answer whose stream ends without a stop reason is not saved, on the Messages API, OpenAI and Converse', async () => {
+  const article = newArticle('Ended early');
+  const ask = () => assert.rejects(askArticle({ article, text: 'body', question: 'q', onText: () => {} }), (err) => err instanceof ChatError && err.message === 'the answer ended before it was complete');
+  const original = BedrockRuntimeClient.prototype.send;
+  process.env.OPENAI_API_KEY = 'sk-openai-test';
+  try {
+    net = stubFetch(() => bedrockStream(events().slice(0, -2)));
+    await ask();
+    net.restore();
+    setLlmModel('gpt-6.2-sol');
+    net = stubFetch(() => openAiStream([chunk({ content: 'It ships' })]));
+    await ask();
+    const NOVA = 'global.amazon.nova-pro-v1:0';
+    setProviderModels('bedrock', [{ id: MODEL, name: 'Claude Sonnet 5.6' }, { id: NOVA, name: 'Nova Pro' }]);
+    setLlmModel(NOVA);
+    BedrockRuntimeClient.prototype.send = async () => ({
+      stream: (async function* () {
+        yield { contentBlockDelta: { contentBlockIndex: 0, delta: { text: 'Nova ' } } };
+      })(),
+    });
+    await ask();
+  } finally {
+    BedrockRuntimeClient.prototype.send = original;
+    delete process.env.OPENAI_API_KEY;
+    chooseLlm();
+  }
+  assert.deepEqual(saved(article), []);
+});
+
 test('a permission error from Bedrock fails with its status code, saves nothing and is recorded with 0 tokens', async () => {
   const article = newArticle('Denied');
   net = stubFetch(() => new Response(JSON.stringify({ message: 'not authorized to perform bedrock:InvokeModelWithResponseStream' }), { status: 403, headers: { 'content-type': 'application/json' } }));

@@ -83,7 +83,7 @@ async function converseStream({ onText, ...request }) {
     err.status ??= err.$metadata?.httpStatusCode;
     throw err;
   }
-  return { text: text.trim(), stop: converseStop(stopReason), model: request.model, usage: converseUsage(usage) };
+  return { text: text.trim(), stop: stopReason ? converseStop(stopReason) : 'incomplete', model: request.model, usage: converseUsage(usage) };
 }
 
 const fromMessage = (message, model) => {
@@ -113,7 +113,8 @@ async function messages(client, { model, system, content, maxTokens, timeout }) 
 async function messagesStream(client, { model, system, messages: turns, maxTokens, onText }) {
   const stream = client.messages.stream({ model, max_tokens: maxTokens, output_config: { effort: 'low' }, system, messages: turns });
   stream.on('text', (delta) => onText(delta));
-  return fromMessage(await stream.finalMessage(), model);
+  const message = await stream.finalMessage();
+  return { ...fromMessage(message, model), ...(message.stop_reason ? {} : { stop: 'incomplete' }) };
 }
 
 const OPENAI_URL = 'https://api.openai.com/v1';
@@ -194,7 +195,7 @@ async function chatStream({ onText, timeout, ...request }) {
       }
     }
   }
-  return { text: text.trim(), stop: chatStop(finish, refused), model: request.model, usage: chatUsage(usage) };
+  return { text: text.trim(), stop: finish || refused ? chatStop(finish, refused) : 'incomplete', model: request.model, usage: chatUsage(usage) };
 }
 
 function routeOf(id) {
@@ -211,7 +212,8 @@ export function complete(request) {
   return route === 'converse' ? converse(request) : messages(bedrock, request);
 }
 
-// Takes the turns of a conversation in messages and hands each piece of the answer to onText as it arrives
+// Takes the turns of a conversation in messages and hands each piece of the answer to onText as it arrives.
+// stop is 'incomplete' when the stream ended without saying why
 export function stream(request) {
   const route = routeOf(request.model);
   if (route === 'anthropic') return messagesStream(anthropicClient(), request);

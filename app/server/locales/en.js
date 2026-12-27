@@ -65,6 +65,7 @@ export default {
   'chat.busy': 'An answer for this article is still being written. Wait for it to finish',
   'chat.empty': 'the answer was empty',
   'chat.error': 'Could not answer ({reason})',
+  'chat.incomplete': 'the answer ended before it was complete',
   'chat.no_model': 'No LLM model is chosen. Choose one in the settings',
   'chat.no_question': 'Enter a question',
   'chat.no_text': 'This article has no text to answer from',

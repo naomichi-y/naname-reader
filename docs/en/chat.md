@@ -72,7 +72,7 @@ On a failure the reason is shown in the panel in the error color, nothing is sav
 | The article has no text | This article has no text to answer from |
 | On Bedrock, no permission (403) | Could not answer (no permission to use Amazon Bedrock. Answers are streamed, which needs bedrock:InvokeModelWithResponseStream) |
 | Other LLM errors | Could not answer (provider name status code) |
-| Refused, cut off at the output limit, or empty | Could not answer (a sentence saying which) |
+| Refused, cut off at the output limit, ended by the provider without a reason to stop, or empty | Could not answer (a sentence saying which) |
 | The connection ended before the answer was complete | The answer was interrupted. Open the chat again to see whether it was saved |
 
 ## Usage records

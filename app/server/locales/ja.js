@@ -65,6 +65,7 @@ export default {
   'chat.busy': 'この記事への回答を作成中です。終わるまでお待ちください',
   'chat.empty': '回答が空でした',
   'chat.error': '回答できませんでした ({reason})',
+  'chat.incomplete': '回答が最後まで届きませんでした',
   'chat.no_model': 'LLM のモデルが選ばれていません。設定で選んでください',
   'chat.no_question': '質問を入力してください',
   'chat.no_text': 'この記事には、回答のもとにする本文がありません',

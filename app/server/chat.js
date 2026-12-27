@@ -68,6 +68,7 @@ export async function askArticle({ article, text, question, onText }) {
     usage = result.usage;
     if (result.stop === 'refusal') throw new ChatError(t('chat.refused'));
     if (result.stop === 'max_tokens') throw new ChatError(t('chat.truncated'));
+    if (result.stop === 'incomplete') throw new ChatError(t('chat.incomplete'));
     if (!result.text) throw new ChatError(t('chat.empty'));
     const now = Date.now();
     db.exec('BEGIN');
