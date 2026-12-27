@@ -73,7 +73,7 @@ A failing feed gets a "!" in the sidebar, and the reason is shown on the setting
 
 - A thumbnail is looked for in this order: the image information the feed has (Hatena's image, an Atom `<link rel="enclosure">` of an image type, `media:thumbnail`, `media:content`, an `enclosure` whose type is an image or whose URL ends in an image extension), then the first image in the body.
 - Articles for which none is found even so are filled in with the OGP image of the original article's page (`og:image`, `twitter:image`). Only the first 512 KB of the page is read, and a `meta` tag longer than 4,096 characters is skipped (`html-tags.js`; the same goes for the `link` tags read for a feed icon). The tags are found by one pass over the text, so that a page crafted with tags that are never closed cannot stall the server. Up to 500 articles per fetch, newest first; even if nothing is found, the article is treated as checked and is not fetched a second time.
-- For a feed's icon, the site page's `<link rel="icon">` (if absent, `apple-touch-icon`; if that is absent too, `/favicon.ico`) is checked only once and saved. When it cannot be loaded, the screen switches to showing the initial letter.
+- For a feed's icon, the site page's `<link rel="icon">` (if absent, `apple-touch-icon`; if that is absent too, `/favicon.ico`) is checked only once and saved. An icon whose address is not `http` or `https` (some sites put a `data:` placeholder first) is passed over for the next one; one saved that way before is looked for again at the next fetch. When it cannot be loaded, the screen switches to showing the initial letter.
 
 ## Categories
 

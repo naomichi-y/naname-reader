@@ -5,12 +5,22 @@ import { tagsOf } from './html-tags.js';
 const attr = (tag, name) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined);
 
+// Some sites put a data: placeholder first and the real icon after it
+function httpUrl(href, baseUrl) {
+  try {
+    const url = new URL(String(href || '').replace(/&amp;/g, '&'), baseUrl);
+    return href && /^https?:$/.test(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function findIcon(html, baseUrl) {
   const links = [...tagsOf(html, 'link')]
-    .map((tag) => ({ rel: (attr(tag, 'rel') || '').toLowerCase().split(/\s+/), href: attr(tag, 'href') }))
+    .map((tag) => ({ rel: (attr(tag, 'rel') || '').toLowerCase().split(/\s+/), href: httpUrl(attr(tag, 'href'), baseUrl) }))
     .filter((l) => l.href);
   const link = links.find((l) => l.rel.includes('icon')) || links.find((l) => l.rel.includes('apple-touch-icon'));
-  return new URL(link ? link.href.replace(/&amp;/g, '&') : '/favicon.ico', baseUrl).href;
+  return link ? link.href : new URL('/favicon.ico', baseUrl).href;
 }
 
 export async function iconFor(feed) {

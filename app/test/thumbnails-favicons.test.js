@@ -70,3 +70,9 @@ test('a tag longer than the limit is skipped and the tags after it are read', ()
   const long = `<meta property="og:image" content="/${'a'.repeat(5000)}.png">`;
   assert.equal(findOgImage(`${long}<meta name="twitter:image" content="/img/tw.png">`, BASE), 'https://example.com/img/tw.png');
 });
+
+test('an icon given as data: or with another scheme is passed over for the next one, and /favicon.ico is used when none is left', () => {
+  const placeholder = '<link rel="shortcut icon" type=image/png href="data:image/png;base64,iVBORw0KGgo=">';
+  assert.equal(findIcon(`${placeholder}<link rel=icon href=https://example.com/real.ico>`, BASE), 'https://example.com/real.ico');
+  assert.equal(findIcon(`${placeholder}<link rel="icon" href="javascript:alert(1)">`, BASE), 'https://example.com/favicon.ico');
+});
