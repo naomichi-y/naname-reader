@@ -487,3 +487,16 @@ test('a feed is not registered when its ID cannot be recorded', () => {
   }
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM feeds').get().n, 0);
 });
+
+test('a feed listed twice in an OPML file is registered in its first folder, and no empty category is left', async () => {
+  const api = new Hono();
+  installFeedApi(api);
+  stub = stubFetch(() => xmlResponse(rss('Twice', [])));
+  db.exec('DELETE FROM categories');
+  const folder = (name) => `<outline text="${name}"><outline type="rss" text="Twice" xmlUrl="${HOST}/twice.xml"/></outline>`;
+  const res = await api.request('/opml', { method: 'POST', body: `<opml version="2.0"><body>${folder('News')}${folder('Tech')}</body></opml>` });
+  while (isRefreshing()) await new Promise((resolve) => setTimeout(resolve, 5));
+
+  assert.deepEqual(await res.json(), { total: 2, added: 1 });
+  assert.deepEqual(db.prepare('SELECT c.name, COUNT(f.id) AS feeds FROM categories c LEFT JOIN feeds f ON f.category_id = c.id GROUP BY c.id').all().map((row) => ({ ...row })), [{ name: 'News', feeds: 1 }]);
+});

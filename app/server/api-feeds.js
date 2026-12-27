@@ -164,6 +164,7 @@ export function installFeedApi(api) {
     const added = [];
     for (const e of entries) {
       if (registered.has(e.url)) continue;
+      registered.add(e.url);
       const id = addFeed({ url: e.url, title: e.title, siteUrl: e.siteUrl, categoryId: categoryIdFor(e.category) });
       if (id) added.push(getFeed(id));
     }
