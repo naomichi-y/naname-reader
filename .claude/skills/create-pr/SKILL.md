@@ -94,7 +94,7 @@ Then:
 - **One or more Must**: stop. Do not push and do not create the pull request. When the user has the fixes made and committed, report that they are committed and ask the user to type `/create-pr` again. Do not start the tests and the reviews again on your own: a run ends in a push, so the user starts each one.
 - **Suggestion or IMO only**: show the table and ask whether to go ahead as is. Go on to step 5 only after the user says yes.
 - **No finding**: go on to step 5.
-- **A review was not run**, whatever the findings of the other: never go on without asking. Show the warning and ask whether to go ahead without that review; go on to step 5 only after the user says yes. This holds also when neither review ran.
+- **A review was not run and there is no Must**: never go on without asking, even when there is no finding or neither review ran. Show the warning and ask whether to go ahead without that review; go on to step 5 only after the user says yes. When the other review found a Must, the first rule applies: stop.
 
 ## 5. Push, and create or update the pull request
 
@@ -111,10 +111,10 @@ Then:
 5. Pass the body from a file in the scratchpad directory.
    - No open pull request: create it with `gh pr create --base develop --head <branch>`. Always pass `--head`: after a push over HTTPS, `gh` cannot tell from the local branch where it was pushed.
    - An open pull request: keep its title. Start from the `body` read in step 1.7, not from an empty template, and change only the parts that no longer match the branch (the new commits in "Summary" or "Other changes", the results in "Testing", "Docs"). Everything else stays word for word, including what the user or a reviewer added by hand (a checklist, a note, an image). Then pass the whole text with `gh pr edit <number> --body-file`, which replaces the body.
-     - If the body does not follow the template (it was written by hand, or by Dependabot), keep it as it is and add the "Testing" section of the template below it, with the results and any warning. Do not reshape the rest.
+     - If the body does not follow the template (it was written by hand, or by Dependabot), keep it as it is and write only the "Testing" section of the template, with the results and any warning. If the body already has a "Testing" section (an earlier run added one), update that section in place, so that no old result or warning is left; add the section at the end only when there is none. Do not reshape the rest.
 
 ## 6. Report
 
 Report the URL of the pull request, whether it was created or updated, the test results, and the findings that were left as they are (if any). Do not merge.
 
-Also say in one line that `code-review` was run with `medium` and `--max-findings all`: it keeps the level and the number typed last, so the next `/code-review` typed without them may use these values.
+If `code-review` ran to the end, also say in one line that it was run with `medium` and `--max-findings all`: it keeps the level and the number typed last, so the next `/code-review` typed without them may use these values. For each review that was not run, say that instead, with the reason.
