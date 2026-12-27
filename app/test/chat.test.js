@@ -142,7 +142,7 @@ test('an answer whose stream ends without a stop reason is not saved, on the Mes
   process.env.OPENAI_API_KEY = 'sk-openai-test';
   try {
     net = stubFetch(() => bedrockStream(events().slice(0, -2)));
-    await ask();
+    await assert.rejects(askArticle({ article, text: 'body', question: 'q', onText: () => {} }));
     net.restore();
     setLlmModel('gpt-6.2-sol');
     net = stubFetch(() => openAiStream([chunk({ content: 'It ships' })]));

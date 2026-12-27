@@ -119,8 +119,7 @@ async function messagesStream(client, { model, system, messages: turns, maxToken
     usage = snapshot.usage;
   });
   try {
-    const message = await stream.finalMessage();
-    return { ...fromMessage(message, model), ...(message.stop_reason ? {} : { stop: 'incomplete' }) };
+    return fromMessage(await stream.finalMessage(), model);
   } catch (err) {
     err.usage = { input_tokens: usage?.input_tokens ?? 0, output_tokens: usage?.output_tokens ?? 0 };
     throw err;
@@ -228,7 +227,7 @@ export function complete(request) {
 }
 
 // Takes the turns of a conversation in messages and hands each piece of the answer to onText as it arrives.
-// stop is 'incomplete' when the stream ended without saying why. An error partway carries the usage known so far
+// stop is 'incomplete' when the stream ended without saying why (the Anthropic SDK throws in that case). An error partway carries the usage known so far
 export function stream(request) {
   const route = routeOf(request.model);
   if (route === 'anthropic') return messagesStream(anthropicClient(), request);
