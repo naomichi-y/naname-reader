@@ -7,6 +7,7 @@ import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
 import { Hono } from 'hono';
 import { stubFetch, HOST, htmlResponse } from './helpers/fetch.js';
 import { installAiApi } from '../server/api-ai.js';
+import { saveParsed } from '../server/feeds.js';
 import { t } from '../server/i18n.js';
 import { summarize, usageReport, SummaryError, MAX_INPUT_CHARS } from '../server/summarize.js';
 import { llmPrice } from '../server/pricing.js';
@@ -530,4 +531,27 @@ test('the model is the one chosen when the summary was asked for, even if it cha
     chooseLlm();
     db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
   }
+});
+
+test('a summary that arrives after its article was deleted is not saved to an article taken in meanwhile', async () => {
+  const addFeed = (url) => ({ id: Number(db.prepare('INSERT INTO feeds (url, created_at) VALUES (?, 0)').run(url).lastInsertRowid), url });
+  const take = (feed, guid) => {
+    saveParsed(feed, { title: 'F', link: null, items: [{ guid, formerGuids: [], url: null, title: guid, author: null, snippet: '', content: `<p>${'text '.repeat(100)}</p>`, image: null, published: null }] });
+    return db.prepare('SELECT id FROM articles WHERE feed_id = ? AND guid = ?').get(feed.id, guid).id;
+  };
+  const [deleted, kept] = [addFeed('http://127.0.0.1/deleted.xml'), addFeed('http://127.0.0.1/kept.xml')];
+  const id = take(deleted, 'old');
+  let next;
+  net = stubFetch(() => {
+    db.prepare('DELETE FROM feeds WHERE id = ?').run(deleted.id);
+    next = take(kept, 'new');
+    return json(message());
+  });
+  const api = new Hono();
+  installAiApi(api);
+  api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
+
+  assert.equal((await api.request(`/articles/${id}/summarize`, { method: 'POST' })).status, 404);
+  assert.notEqual(next, id);
+  assert.equal(db.prepare('SELECT summary FROM articles WHERE id = ?').get(next).summary, null);
 });

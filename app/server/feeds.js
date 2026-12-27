@@ -5,6 +5,7 @@ import { tagsOf, attrOf, withoutHidden } from './html-tags.js';
 import { httpLink } from './sanitize.js';
 import { fillMissingThumbnails } from './thumbnails.js';
 import { fillMissingIcons } from './favicons.js';
+import { readSetting, writeSetting } from './settings.js';
 import { t } from './i18n.js';
 
 const FEED_ACCEPT =
@@ -68,9 +69,10 @@ const adoptArticle = db.prepare(`
 const adoptRemoved = db.prepare('UPDATE removed_articles SET guid = :guid WHERE feed_id = :feedId AND guid = :titleGuid');
 const setImage = db.prepare('UPDATE articles SET image_url = ? WHERE id = ?');
 const insertArticle = db.prepare(`
-  INSERT OR IGNORE INTO articles (feed_id, guid, url, title, author, snippet, content_html, image_url, published_at, created_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, author, snippet, content_html, image_url, published_at, created_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
+const highestId = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM articles');
 
 // The guids of a feed for which another fetch changes nothing: already saved with the image looked up, or removed after the retention period (cleanup.js).
 // Only the newest: the list grows for as long as the feed is kept, and storeItems checks every article again anyway
@@ -92,6 +94,8 @@ function storeItems(feed, parsed) {
   let added = 0;
 
   transaction(() => {
+    // SQLite would give the ID of a deleted article to the next one, and a summary or full text still being made for the deleted one would be saved to it
+    let lastId = Math.max(highestId.get().id, Number(readSetting('last_article_id') ?? 0));
     for (const { guid, formerGuids, url, title, author, snippet, content, image, published } of parsed.items) {
       if (!guid) continue;
       let existing = findArticle.get(feed.id, guid);
@@ -115,9 +119,10 @@ function storeItems(feed, parsed) {
         continue;
       }
       const publishedAt = published === null ? now : Math.min(published, now);
-      insertArticle.run(feed.id, guid, url, title || t('fetch.feed.untitled'), author, snippet, content, image, publishedAt, now);
+      insertArticle.run(++lastId, feed.id, guid, url, title || t('fetch.feed.untitled'), author, snippet, content, image, publishedAt, now);
       added++;
     }
+    if (added) writeSetting('last_article_id', lastId);
   });
   return added;
 }
