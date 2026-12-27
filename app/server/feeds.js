@@ -60,11 +60,10 @@ export const sampleItems = (parsed, limit) =>
 
 const findArticle = db.prepare('SELECT id, image_url, image_checked_at FROM articles WHERE feed_id = ? AND guid = ?');
 const wasRemoved = db.prepare('SELECT 1 FROM removed_articles WHERE feed_id = ? AND guid = ?');
-// published_at tells apart articles that share a title. A date in the future (a wrong time zone, so by a day at most) was saved as the time the article was taken in
-const FUTURE_DATE_MAX_MS = 24 * 60 * 60 * 1000;
+// published_at tells apart articles that share a title. A date in the future was saved as the time the article was taken in, like a missing one, so it does not match: a duplicate is better than a new article lost in an old one
 const adoptArticle = db.prepare(`
   UPDATE articles SET guid = :guid, url = :url
-  WHERE feed_id = :feedId AND guid = :titleGuid AND url IS NULL AND (:published IS NULL OR published_at = :published OR (published_at = created_at AND :published > created_at AND :published <= created_at + ${FUTURE_DATE_MAX_MS}))
+  WHERE feed_id = :feedId AND guid = :titleGuid AND url IS NULL AND (:published IS NULL OR published_at = :published)
 `);
 const adoptRemoved = db.prepare('UPDATE removed_articles SET guid = :guid WHERE feed_id = :feedId AND guid = :titleGuid');
 const setImage = db.prepare('UPDATE articles SET image_url = ? WHERE id = ?');
