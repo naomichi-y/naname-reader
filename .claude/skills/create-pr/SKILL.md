@@ -1,12 +1,12 @@
 ---
 name: create-pr
-description: Create a pull request for the current branch of Naname Reader, or add commits to its open pull request, after the local unit and E2E tests pass and /code-review and /security-review have been run, reporting the findings as a Must / Suggestion / IMO table before anything is pushed.
+description: Create a pull request for the current branch of Naname Reader, or add commits to its open pull request, after the local unit and E2E tests pass and /code-review and /security-review have been run (the reviews are skipped when no code changes), reporting the findings as a Must / Suggestion / IMO table before anything is pushed.
 disable-model-invocation: true
 ---
 
 # How to create a pull request
 
-This skill pushes a branch only after it has passed the tests on this machine and the findings of both reviews have been reported (a review that could not be run is handled as written below). Pushes made outside this skill follow `CLAUDE.md`. This holds for a new pull request and for commits added to a pull request that is already open. Go through the steps in order. When a step says to stop, do not go on to the later steps: report and wait for the user.
+This skill pushes a branch only after it has passed the tests on this machine and the findings of both reviews have been reported (a review that could not be run is handled as written below, and a branch that changes no code needs no review: step 3). Pushes made outside this skill follow `CLAUDE.md`. This holds for a new pull request and for commits added to a pull request that is already open. Go through the steps in order. When a step says to stop, do not go on to the later steps: report and wait for the user.
 
 Do not fix anything on your own in this skill. When a test fails or a review finds a problem, report it and let the user decide what to fix.
 
@@ -53,6 +53,12 @@ If any of them fails, **stop here and do not go on to the reviews**. Report the 
 The commands copy a fixed list of files and directories of `app/` into the container. If a suite fails because a file or directory the branch adds directly under `app/` is missing there (a module that cannot be found), say in the report that the commands in `README.md` and the list need that entry: CI checks out the whole tree and would pass.
 
 ## 3. Run the reviews
+
+**When the branch changes no code, the reviews are not needed: skip them.** Decide from `git diff --no-renames origin/develop...HEAD --name-only`: no code changes when every file in it is a Markdown file (`*.md`, including `CLAUDE.md` and the skills) or is under `docs/`. Any other file counts as code, including tests, styles, UI text (`locales/`), `compose.yaml`, `app/Dockerfile`, `.env.example` and everything under `.github/` that is not Markdown; one such file is enough to need both reviews over the whole diff. When unsure, run them.
+
+Reviews skipped for this reason are not "not run": give no warning and do not ask whether to go ahead without them. The tests of step 2 are run all the same. In step 4, report the test results and one line saying that the reviews were skipped because no code changes, then go on to step 5.
+
+Otherwise, run both as follows.
 
 Run both through the Skill tool, against the whole diff of the branch from `origin/develop` (`git diff origin/develop...HEAD`). Tell each review that this is the range, so that it does not compare with `main`. Review the whole diff also when updating an open pull request, not only the commits that are new.
 
@@ -109,6 +115,7 @@ Then:
    - Delete a section only where the template says it may be deleted. Where it says to write "No change", write that.
    - In "Testing", write what was run in step 2 and the result, the tests the branch adds, and what was not tested.
    - If a review was not run, write a warning as the first line of "Testing", so that the reviewer knows to look more closely: `> **Warning:** security-review was not run before this pull request (the skill is not available in this environment).` with the name and the reason that apply. Also name it under "Not tested".
+   - If the reviews were skipped because no code changes (step 3), write that in one line in "Testing", without a warning.
    - If the user chose to go ahead with Suggestion or IMO findings left as they are, list them under "Other changes" as known points, so that the reviewer sees them. Write each one as its ID and a sentence that says what the finding is: the reviewer has not seen the table, so an ID alone says nothing. Leave out every finding that touches security (anything from `security-review`, and anything about authentication, access, secrets, injection or data sent outside): the repository is public, and a weakness is not described there before it is fixed. Report those to the user only, and write in the body just that some review points are left for a follow-up.
 4. Write the title and the body in English, as with commit messages. The title is one line that says what the change makes possible.
 5. Pass the body from a file in the scratchpad directory.
@@ -120,4 +127,4 @@ Then:
 
 Report the URL of the pull request, whether it was created or updated, the test results, and the findings that were left as they are (if any). Do not merge.
 
-If `code-review` ran to the end, also say in one line that it was run with `medium` and `--max-findings all`: it keeps the level and the number typed last, so the next `/code-review` typed without them may use these values. For each review that was not run, say that instead, with the reason.
+If `code-review` ran to the end, also say in one line that it was run with `medium` and `--max-findings all`: it keeps the level and the number typed last, so the next `/code-review` typed without them may use these values. For each review that was not run, say that instead, with the reason. If the reviews were skipped because no code changes, say so in one line.
