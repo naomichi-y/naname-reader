@@ -1,8 +1,8 @@
 import { db } from './db.js';
 import { safeFetch, HttpError } from './net.js';
 import { parse } from './parse.js';
-import { tagsOf, attrOf } from './html-tags.js';
-import { httpLink } from './sanitize.js';
+import { tagsOf, attrOf, withoutHidden } from './html-tags.js';
+import { httpLink, toText } from './sanitize.js';
 import { fillMissingThumbnails } from './thumbnails.js';
 import { fillMissingIcons } from './favicons.js';
 import { t } from './i18n.js';
@@ -18,10 +18,10 @@ const DUE_SLACK_MS = 60 * 1000;
 const parseFeed = (text, options) => parse('feed', [text, options]);
 
 function feedLinkIn(html, baseUrl) {
-  for (const tag of tagsOf(html.slice(0, FEED_LINK_MAX_CHARS), 'link')) {
+  for (const tag of tagsOf(withoutHidden(html.slice(0, FEED_LINK_MAX_CHARS)), 'link')) {
     const rel = (attrOf(tag, 'rel') || '').toLowerCase().split(/\s+/);
     if (!rel.includes('alternate') || !/(rss|atom|rdf)\+xml/i.test(attrOf(tag, 'type') || '')) continue;
-    return httpLink((attrOf(tag, 'href') || '').replace(/&amp;/g, '&') || null, baseUrl);
+    return httpLink(toText(attrOf(tag, 'href')) || null, baseUrl);
   }
   return null;
 }

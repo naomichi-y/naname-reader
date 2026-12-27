@@ -329,3 +329,10 @@ test('broken documents in a row do not stop the fetching of other feeds', { time
   await refreshFeed(fine);
   assert.equal(getFeed(fine.id).title, 'Fine');
 });
+
+test('a feed link inside a comment or a script is not used, and the character references in the link are decoded', async () => {
+  const link = (href) => `<link rel="alternate" type="application/rss+xml" href="${href}">`;
+  const page = `<html><head><!-- ${link('/old.xml')} --><script>var a = '${link('/script.xml')}'</script>${link('/feed?a=1&#38;b=2&amp;c=3')}</head></html>`;
+  stub = stubFetch((url) => (url === `${HOST}/` ? htmlResponse(page) : url === `${HOST}/feed?a=1&b=2&c=3` ? xmlResponse(rss('Live', [])) : null));
+  assert.equal((await discoverFeed(`${HOST}/`)).parsed.title, 'Live');
+});
