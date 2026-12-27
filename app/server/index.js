@@ -7,6 +7,7 @@ import { db } from './db.js';
 import { HttpError } from './net.js';
 import { discoverFeed, saveParsed, refreshFeed, refreshAll, isRefreshing } from './feeds.js';
 import { parseOpml, buildOpml } from './opml.js';
+import { httpLink } from './sanitize.js';
 import { extractFullText } from './fulltext.js';
 import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
 import { testLlm, testTranslate } from './connection-test.js';
@@ -239,8 +240,11 @@ api.post('/opml', async (c) => {
     db.prepare('INSERT OR IGNORE INTO categories (name, created_at) VALUES (?, ?)').run(name, Date.now());
     return db.prepare('SELECT id FROM categories WHERE name = ?').get(name).id;
   };
+  // Feeds imported earlier were saved with the URL as written in the file
+  const registered = new Set(db.prepare('SELECT url FROM feeds').all().map(({ url }) => httpLink(url) ?? url));
   const added = [];
   for (const e of entries) {
+    if (registered.has(e.url)) continue;
     const { changes, lastInsertRowid } = insert.run(e.url, e.title, e.siteUrl, categoryIdFor(e.category), Date.now());
     if (changes) added.push(getFeed(lastInsertRowid));
   }

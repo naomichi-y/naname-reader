@@ -807,3 +807,12 @@ test('marking an article as unread records when, so that it is kept for the whol
   assert.ok(row.unread_at >= now);
   db.prepare('DELETE FROM articles WHERE id = ?').run(id);
 });
+
+test('importing OPML skips a feed that was saved with its URL as written in the file', async () => {
+  const url = 'http://127.0.0.1/カテゴリ/feed.xml';
+  const { lastInsertRowid } = db.prepare("INSERT INTO feeds (url, title, created_at) VALUES (?, 'As written', 0)").run(url);
+  const body = `<opml version="2.0"><body><outline text="Again" xmlUrl="${url}"/></body></opml>`;
+  const { data } = await call('/opml', { method: 'POST', body, headers: { 'content-type': 'text/xml' } });
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(lastInsertRowid);
+  assert.deepEqual(data, { total: 1, added: 0 });
+});
