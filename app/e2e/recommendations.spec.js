@@ -73,7 +73,10 @@ test('the number of articles to use is chosen in the General tab of settings; it
   const select = page.getByLabel('Opened articles used for recommended feeds');
   await expect(select).toHaveValue('50');
   expect(await select.locator('option').allTextContents()).toEqual(['Latest 20 articles', 'Latest 50 articles', 'Latest 100 articles', 'Latest 200 articles']);
+  // The app reloads the page itself after saving, and a reload of the test at the same time is aborted
+  const reloaded = page.waitForEvent('load');
   await select.selectOption('100');
+  await reloaded;
   await expect.poll(() => app.db.prepare("SELECT value FROM settings WHERE key = 'recommend_articles'").get()?.value).toBe('100');
   await page.reload();
   await expect(page.getByLabel('Opened articles used for recommended feeds')).toHaveValue('100');
