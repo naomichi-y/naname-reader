@@ -18,6 +18,14 @@ test('a page that the browser brings back after logout goes to the login page at
   await expect(page).toHaveURL(/\/auth\/login\?next=%2Ffeeds$/);
 });
 
+test('a search for only dots is opened again after logging in when the session has ended', async ({ page, context }) => {
+  await page.goto('/search?q=..');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  await context.clearCookies();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page).toHaveURL(/\/auth\/login\?next=%2Fsearch%3Fq%3D\.\.$/);
+});
+
 test('home shows recent articles as tiles', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');

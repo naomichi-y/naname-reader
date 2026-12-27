@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 
 async function checked(res) {
   if (res.status === 401) {
-    window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
+    window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     return new Promise(() => {});
   }
   if (res.ok) return res;
