@@ -72,7 +72,7 @@ export function refreshArticleRecommendations() {
 
 export function articleRecommendations(columns) {
   const saved = readJsonSetting(SAVED_KEY);
-  // SQLite reuses the ID of a deleted article, so an article taken in after the choice is not one that was chosen
+  // A choice saved before article IDs stopped being reused (last_article_id) can hold the ID of a later article, which was not chosen
   const articles = db
     .prepare(`
       SELECT ${columns}

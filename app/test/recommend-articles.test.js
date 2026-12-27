@@ -92,7 +92,7 @@ test('a chosen article stays after it is read; a deleted one, one whose category
   assert.deepEqual(picked(), ['Kept', 'Gone']);
 
   db.prepare('DELETE FROM articles WHERE id = ?').run(gone);
-  assert.equal(article('Taken in later', { createdAt: Date.now() + 1000 }), gone, 'SQLite reuses the ID');
+  assert.equal(article('Taken in later', { createdAt: Date.now() + 1000 }), gone, 'the ID is reused, as it was before last_article_id');
   assert.deepEqual(picked(), ['Kept']);
 
   setHomeHiddenCategories(['none']);
