@@ -47,7 +47,7 @@ test('items that need no work are skipped', async () => {
 });
 
 test('an empty entry does not stop an Atom feed', async () => {
-  for (const empty of ['<entry></entry>', '<entry/>', '<entry>\n</entry >', '<entry><!-- hidden --></entry>', '<entry> <!-- a --> <!-- b --> </entry>']) {
+  for (const empty of ['<entry></entry>', '<entry/>', '<entry>\n</entry >', '<entry><!-- hidden --></entry>', '<entry> <!-- a --> <!-- b --> </entry>', '<entry>text</entry>', '<entry><![CDATA[]]></entry>', '<entry><?x y?></entry>']) {
     const text = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>F</title>${empty}<entry><title>A</title><id>a</id><link href="${HOST}/a"/></entry></feed>`;
     assert.deepEqual((await parse('feed', [text, { feedUrl: HOST }]))?.items.map((i) => i.guid), ['a']);
   }

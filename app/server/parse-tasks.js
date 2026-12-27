@@ -19,7 +19,7 @@ const FEED_OPTIONS = {
 };
 const MAX_ITEMS_PER_FETCH = 100;
 // CDATA and comments are matched too, to be kept as they are
-const EMPTY_ENTRY = /<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<!--[\s\S]*?(?:-->|$)|<entry\s*(?:\/>|>(?:\s|<!--(?:(?!-->)[\s\S])*-->)*<\/entry\s*>)/g;
+const EMPTY_ENTRY = /<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<!--[\s\S]*?(?:-->|$)|<entry\s*(?:\/>|>(?:[^<]|<!--(?:(?!-->)[\s\S])*-->|<!\[CDATA\[(?:(?!\]\]>)[\s\S])*\]\]>|<\?(?:(?!\?>)[\s\S])*\?>)*<\/entry\s*>)/g;
 const SNIPPET_CHARS = 300;
 
 const isImageFile = (url) => /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(url || '');
@@ -57,7 +57,7 @@ const authorOf = (item) => {
 export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   // A new parser for each document: after some broken documents, a reused one never answers for the next
   const read = (xml) => new Parser(FEED_OPTIONS).parseString(xml);
-  // The parser fails on an empty entry of an Atom feed
+  // The parser fails on an entry of an Atom feed that has no element in it
   const parsed = await read(text).catch(() => read(text.replace(EMPTY_ENTRY, (match) => (match.startsWith('<!') ? match : '')))).catch(() => null);
   if (!parsed) return null;
   const link = httpLink(parsed.link, feedUrl);
