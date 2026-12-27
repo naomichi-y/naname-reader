@@ -49,6 +49,8 @@ test('when the chosen model can no longer be used, the settings say so until ano
   const alert = page.getByText('The model that was chosen (global.anthropic.claude-gone) can no longer be used');
   await expect(alert).toBeVisible();
   await expect(page.getByLabel('Provider')).toHaveValue('none');
+  const left = async (locator) => (await locator.boundingBox()).x;
+  expect(await left(alert), 'the message lines up with the choices above it').toBeCloseTo(await left(page.getByLabel('Provider')), 0);
 
   await page.getByLabel('Provider').selectOption('bedrock');
   await page.getByLabel('LLM model').selectOption('global.anthropic.claude-sonnet-5-6');

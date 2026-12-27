@@ -594,7 +594,7 @@ a { color: var(--accent); }
   color: var(--text);
   font-size: 14px;
 }
-.dialog-error { margin: 0; color: var(--error); font-size: 13px; }
+.dialog-error { margin-top: 0; margin-bottom: 0; color: var(--error); font-size: 13px; }
 .dialog-actions .import { margin-right: auto; }
 .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 16px; }
 
