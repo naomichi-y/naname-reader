@@ -251,3 +251,14 @@ test('the answer of a search that was made before a feed was hidden does not bri
   await expect(page.locator('.recommend-feed')).toHaveCount(0);
   await expect(page.getByText('Hidden feeds (1)')).toBeVisible();
 });
+
+test('with the keyboard, hiding the second of two feeds of one site, which removes both, moves the focus to the feed after them', async ({ page, app }) => {
+  const feed = (path, title, site) => ({ ...RESULT.feeds[0], url: `http://127.0.0.1/${path}.xml`, title, site_url: `http://127.0.0.1/${site}/`, articles: [] });
+  save(app.db, { ...RESULT, feeds: [feed('a-rss', 'Blog A', 'a'), feed('a-atom', 'Blog A', 'a'), feed('b', 'Blog B', 'b'), feed('c', 'Blog C', 'c')] });
+  open(app.db, 5);
+  await page.goto('/recommendations');
+  await page.getByRole('button', { name: 'Hide "Blog A"' }).nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.recommend-feed')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Hide "Blog B"' })).toBeFocused();
+});

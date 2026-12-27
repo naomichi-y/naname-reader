@@ -139,15 +139,17 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
   // The pressed button goes away with its row. Without this, the next Tab starts from the top of the page
   useEffect(() => {
     if (!pressed.current || pressed.current.button.isConnected) return;
-    const { selector, index } = pressed.current;
+    const { selector, after, before } = pressed.current;
     pressed.current = null;
     if (document.activeElement !== document.body) return;
-    const buttons = body.current.querySelectorAll(selector);
-    (buttons[Math.min(index, buttons.length - 1)] ?? body.current.querySelector('.recommend-hidden summary') ?? body.current).focus();
+    const left = (button) => button.isConnected;
+    (after.find(left) ?? before.findLast(left) ?? body.current.querySelector(selector) ?? body.current.querySelector('.recommend-hidden summary') ?? body.current).focus();
   }, [data]);
   const press = (selector, request) => (event, url) => {
     const button = event.currentTarget;
-    pressed.current = { button, selector, index: [...body.current.querySelectorAll(selector)].indexOf(button) };
+    const buttons = [...body.current.querySelectorAll(selector)];
+    const index = buttons.indexOf(button);
+    pressed.current = { button, selector, after: buttons.slice(index + 1), before: buttons.slice(0, index) };
     request(url).catch(onError).then(() => setChanges((n) => n + 1));
   };
   const enough = data && data.opened >= data.min_opened;
