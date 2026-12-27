@@ -359,7 +359,7 @@ export default function App() {
     clearingBookmarks.current = true;
     try {
       await api.clearBookmarks();
-      setSelectedId(null);
+      closeArticle();
       await Promise.all([loadFeeds(), loadArticles()]);
     } catch (err) {
       fail(err);

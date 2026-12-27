@@ -154,6 +154,7 @@ test('"Remove all" on the Bookmarks screen asks for confirmation and removes eve
   await page.getByRole('button', { name: 'Remove all' }).click();
   await expect(page.locator('.list .empty')).toContainText('No bookmarked articles.');
   await expect(page).toHaveURL('/bookmarks');
+  await expect(page.locator('.preview h1')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Remove all' })).toBeDisabled();
   const kept = app.db.prepare('SELECT COUNT(*) AS n FROM articles WHERE id IN (?, ?) AND bookmarked_at IS NULL').get(app.ids.budget, app.ids.weather);
   expect(kept.n).toBe(2);
