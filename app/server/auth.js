@@ -55,7 +55,7 @@ const safeNext = (value) => {
   } catch {
     return '/';
   }
-  if (url.origin !== NEXT_BASE || url.pathname.startsWith('/auth/')) return '/';
+  if (url.origin !== NEXT_BASE || url.pathname.startsWith('//') || url.pathname.startsWith('/auth/')) return '/';
   return url.pathname + url.search + url.hash;
 };
 
@@ -282,6 +282,9 @@ const originIn = (response) => {
     return null;
   }
 };
+// A body of null is valid JSON too, and reading a property of it would throw before the failure is counted
+const jsonBody = async (c) => (await c.req.json().catch(() => null)) ?? {};
+const sessionEnded = (c) => c.json({ error: t('auth.login.required') }, 401);
 export const MAX_PASSKEYS = 10;
 export const PASSKEY_NAME_MAX_CHARS = 50;
 const CHALLENGE_COOKIE = 'naname_webauthn';
@@ -332,12 +335,11 @@ function installPasskeys(app) {
 
   app.post('/auth/passkey', async (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403);
-    const user = getUser();
     const client = clientOf(c);
     const refuse = (status = 401) => c.json({ error: t('auth.passkey.sign_in_error') }, status);
-    if (!user) return refuse();
+    if (!getUser()) return refuse();
     if (waitFor(client)) return c.json({ error: waitMessage(waitFor(client)) }, 429);
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonBody(c);
     const challenge = takeChallenge(c, 'login');
     const row = typeof body.response?.id === 'string' ? db.prepare('SELECT * FROM passkeys WHERE credential_id = ?').get(body.response.id) : null;
     let verified = false;
@@ -362,6 +364,9 @@ function installPasskeys(app) {
       failed(client);
       return refuse();
     }
+    // The key or the account can have been removed while the signature was checked
+    const user = getUser();
+    if (!user || !db.prepare('SELECT 1 FROM passkeys WHERE id = ?').get(row.id)) return refuse();
     db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ?, origin = COALESCE(origin, ?) WHERE id = ?').run(newCounter, Date.now(), originIn(body.response), row.id);
     attempts.delete(client);
     startSession(c, user);
@@ -372,9 +377,10 @@ function installPasskeys(app) {
 
   // The password is required so that someone who merely gets to use a logged-in screen cannot add another way in
   app.post('/api/account/passkeys/options', async (c) => {
-    const user = getUser();
     const client = clientOf(c);
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonBody(c);
+    if (!currentSession(c)) return sessionEnded(c);
+    const user = getUser();
     const wait = beginAttempt(client);
     if (wait) return c.json({ error: waitMessage(wait) }, 429);
     if (!(await verifyPassword(String(body.current ?? ''), user.password_hash))) {
@@ -397,7 +403,7 @@ function installPasskeys(app) {
   });
 
   app.post('/api/account/passkeys', async (c) => {
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonBody(c);
     const challenge = takeChallenge(c, 'register');
     if (!challenge) return c.json({ error: t('api.account.passkey_register_error') }, 400);
     let info = null;
@@ -414,6 +420,8 @@ function installPasskeys(app) {
       info = null;
     }
     if (!info) return c.json({ error: t('api.account.passkey_register_error') }, 400);
+    // The request can have been held open while the account was reset or its password changed
+    if (!currentSession(c)) return sessionEnded(c);
     const name = String(body.name ?? '').trim().slice(0, PASSKEY_NAME_MAX_CHARS) || t('api.account.passkey_default_name');
     const { changes } = db
       .prepare('INSERT OR IGNORE INTO passkeys (credential_id, public_key, counter, transports, name, created_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -423,7 +431,7 @@ function installPasskeys(app) {
   });
 
   app.patch('/api/account/passkeys/:id', async (c) => {
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonBody(c);
     const name = String(body.name ?? '').trim().slice(0, PASSKEY_NAME_MAX_CHARS);
     if (!name) return c.json({ error: t('api.account.passkey_name_required') }, 400);
     const { changes } = db.prepare('UPDATE passkeys SET name = ? WHERE id = ?').run(name, Number(c.req.param('id')));
@@ -434,6 +442,9 @@ function installPasskeys(app) {
   app.delete('/api/account/passkeys/:id', (c) => {
     const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
     if (!changes) return c.json({ error: t('api.account.passkey_not_found') }, 404);
+    // A lost device may hold a session started with this key, so end every session except this one
+    db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = 1').run();
+    startSession(c, getUser());
     return c.json(passkeyList());
   });
 }
@@ -458,9 +469,11 @@ function installPassword(app) {
   app.post('/auth/setup', async (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403);
     if (getUser()) return c.redirect('/auth/login', 303);
-    ensureSetupCode();
     const client = clientOf(c);
     const form = await c.req.parseBody().catch(() => ({}));
+    // After reading the body: another registration can finish while this request sends it
+    if (getUser()) return c.redirect('/auth/login', 303);
+    ensureSetupCode();
     const login = String(form.login ?? '').trim();
     if (waitFor(client)) return setupPage(c, 429, { error: waitMessage(waitFor(client)), login });
     if (!sameText(String(form.code ?? '').trim(), setupCode)) {
@@ -512,9 +525,10 @@ function installPassword(app) {
   });
 
   app.post('/api/account/password', async (c) => {
-    const user = getUser();
     const client = clientOf(c);
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonBody(c);
+    if (!currentSession(c)) return sessionEnded(c);
+    const user = getUser();
     const wait = beginAttempt(client);
     if (wait) return c.json({ error: waitMessage(wait) }, 429);
     if (!(await verifyPassword(String(body.current ?? ''), user.password_hash))) {
@@ -523,16 +537,19 @@ function installPassword(app) {
     attempts.delete(client);
     const problem = passwordProblem(body.next);
     if (problem) return c.json({ error: problem }, 400);
-    db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = 1').run(await hashPassword(body.next));
+    const hash = await hashPassword(body.next);
+    if (!currentSession(c)) return sessionEnded(c);
+    db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = 1').run(hash);
     attempts.delete(client);
     startSession(c, getUser());
     return c.json({ ok: true });
   });
 
   app.post('/api/account/login', async (c) => {
-    const user = getUser();
     const client = clientOf(c);
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonBody(c);
+    if (!currentSession(c)) return sessionEnded(c);
+    const user = getUser();
     const wait = beginAttempt(client);
     if (wait) return c.json({ error: waitMessage(wait) }, 429);
     if (!(await verifyPassword(String(body.current ?? ''), user.password_hash))) {
@@ -541,6 +558,7 @@ function installPassword(app) {
     attempts.delete(client);
     const login = String(body.login ?? '').trim();
     if (!login || login.length > LOGIN_MAX_CHARS) return c.json({ error: t('auth.id_invalid', { n: LOGIN_MAX_CHARS }) }, 400);
+    if (!currentSession(c)) return sessionEnded(c);
     db.prepare('UPDATE users SET login = ?, token_version = token_version + 1 WHERE id = 1').run(login);
     attempts.delete(client);
     startSession(c, getUser());

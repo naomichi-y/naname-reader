@@ -39,16 +39,19 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/index.js` | Definition of the API, starting the scheduled jobs |
 | `app/server/db.js` | Definition of the tables, and the migration that adds columns |
 | `app/server/feeds.js` | Discovering and fetching feeds, saving articles |
-| `app/server/fulltext.js` | Extracts the body text from the page of the original article |
+| `app/server/fulltext.js` | Fetches the page of the original article for its body text |
+| `app/server/parse.js`, `parse-worker.js`, `parse-tasks.js` | Parsing feeds, pages, and OPML files in a worker thread, with limits on the time and the memory ([operations.md](operations.md)) |
+| `app/server/split-html.js` | Splitting the body text for translation (runs in the worker) |
+| `app/server/limits.js` | The limits on the length of a URL, a title, and an author |
 | `app/server/thumbnails.js` / `favicons.js` | Filling in thumbnails and feed icons |
-| `app/server/html-tags.js` | Finding the tags of one kind in a fetched page, in one pass (used by the two above) |
+| `app/server/html-tags.js` | Finding the tags of one kind in a fetched page, in one pass (used by the two above and to find the feed of a site) |
 | `app/server/cleanup.js` | Cleaning up old articles and usage records |
 | `app/server/opml.js` | Reading and writing OPML |
-| `app/server/translate.js` | Choosing the translation engine, splitting the body text, recording and aggregating usage |
+| `app/server/translate.js` | Choosing the translation engine, recording and aggregating usage |
 | `app/server/translate-llm.js`, `translate-google.js`, `translate-deepl.js` | The call for each translation engine |
 | `app/server/llm-client.js` | The client for the LLM (Amazon Bedrock, the Anthropic API, the OpenAI API). Shared by summarization and translation by an LLM. Bedrock is called in the form of the Messages API or with the Converse API, depending on the model. The list of models is also fetched here, from Bedrock and the Anthropic API |
 | `app/server/connection-test.js` | "Test" in the settings (checks the LLM model and the translation engine by actually calling them once) |
-| `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping read articles) |
+| `app/server/settings.js` | The settings that can be changed in the UI (display language, translation language, translation engine, LLM model, the period of Home, the categories left out of Home, the number of articles used for recommended feeds, the period for keeping articles) |
 | `app/server/i18n.js`, `app/server/locales/` | Text the server returns, by message ID, one table per language (`en.js`, `ja.js`) |
 | `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
 | `app/server/summarize.js` | Summarization by an LLM and recording usage |
@@ -121,6 +124,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `i18n.test.js` | Message IDs missing from or unused in the language tables, and tables that do not match each other, the display language setting | [display-language.md](display-language.md) |
 | `auth-password.test.js` | Login (the handling when not logged in, the setup code, registration, verification of the cookie, the return destination, protection against brute force, changing the ID and the password, the profile icon, deleting the account, missing configuration) | [operations.md](operations.md) |
 | `passkey.test.js` | Passkeys (registration and verification, login, rejecting a reused response, required user verification, the limit, renaming, deletion). Instead of a device, the test creates a key and signs with it | [operations.md](operations.md) |
+| `parse.test.js` | That a document that takes too long is given up on without stopping the server, and that the next one is read | [operations.md](operations.md) |
 | `net.test.js` | Fetching external URLs (rejecting internal networks, redirects, limits) | [operations.md](operations.md) |
 | `sanitize.test.js` | Sanitizing the HTML taken in | [operations.md](operations.md) |
 
@@ -140,7 +144,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `sidebar-sort.spec.js` | Reordering in the sidebar (categories, feeds, moving to a category, automatic scrolling while dragging, reordering with the keyboard) | "Sidebar" in this document |
 | `reading.spec.js` | Home, the lists of categories and feeds, opening an article, read state, bookmarks, search, URLs | [articles.md](articles.md), [home-search.md](home-search.md) |
 | `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
-| `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, and the close button of the translation pane | [translation.md](translation.md) |
+| `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, the close button of the translation pane, and the note on a translation that was cut partway | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
 | `recommendations.spec.js` | The recommended feeds screen: the saved result, "Add", the disabled search button, the screen with no LLM model chosen, a narrow screen | [recommendations.md](recommendations.md) |
 | `home-recommended.spec.js` | AI picks on Home: the switch and its URL, the saved result, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |

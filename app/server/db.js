@@ -111,6 +111,9 @@ for (const [key, former] of [['llm_model', 'global.anthropic.claude-sonnet-5-6']
   db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, inUse ? former : 'none');
 }
 
+for (const name of ['unread_at', 'translated_cut', 'translated_full_cut']) {
+  if (!columns.includes(name)) db.exec(`ALTER TABLE articles ADD COLUMN ${name} INTEGER`);
+}
 if (!columns.includes('bookmarked_at')) db.exec('ALTER TABLE articles ADD COLUMN bookmarked_at INTEGER');
 
 // article: read one at a time, list: "mark all as read". For rows read before this column existed, "mark all as read" is told apart by its rows sharing one read_at
@@ -127,6 +130,8 @@ const feedColumns = db.prepare('PRAGMA table_info(feeds)').all().map((c) => c.na
 if (!feedColumns.includes('icon_url')) db.exec('ALTER TABLE feeds ADD COLUMN icon_url TEXT');
 // An icon saved as data: (a placeholder some sites put first) is looked for again at the next fetch
 db.exec("UPDATE feeds SET icon_url = NULL WHERE icon_url IS NOT NULL AND icon_url NOT LIKE 'http://%' AND icon_url NOT LIKE 'https://%'");
+// Filled in again at the next fetch
+db.exec("UPDATE feeds SET site_url = NULL WHERE site_url IS NOT NULL AND site_url NOT LIKE 'http://%' AND site_url NOT LIKE 'https://%'");
 if (!feedColumns.includes('etag')) {
   db.exec(`
     ALTER TABLE feeds ADD COLUMN etag TEXT;

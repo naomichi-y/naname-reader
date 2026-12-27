@@ -44,12 +44,13 @@ async function ask(model, system, content, maxTokens, use) {
 }
 
 // Strip the code fence and <source> tag that the model sometimes adds without being asked
-const unwrap = (text) =>
-  text
+const unwrap = (text) => {
+  const inner = text
     .replace(/^```[a-z]*\s*\n/i, '')
     .replace(/\n```\s*$/, '')
-    .replace(/^<source>\s*/i, '')
-    .replace(/\s*<\/source>$/i, '');
+    .replace(/^<source>\s*/i, '');
+  return /<\/source>$/i.test(inner) ? inner.slice(0, -'</source>'.length).trimEnd() : inner;
+};
 
 export const llm = {
   maxChunkBytes: 8 * 1024,

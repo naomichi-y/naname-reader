@@ -125,6 +125,7 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 - Tables, list items, quotations, and figures that exceed the limit are split at the boundaries of the elements inside them (rows, paragraphs, and so on). A part that still cannot be split and exceeds the limit (a very long paragraph, for example) is put back as the original without translation. This is because sending it would cut the response off partway and leave the whole article untranslated.
 - An element that contains a `pre` of 1KB or more (`LITERAL_PRE_MIN_BYTES`) is split even if it fits within the limit, and the `pre` is not sent (so as not to be billed for sending something that is not translated). An element is not split for a small `pre`; the `pre` gets `translate="no"` and is sent together with the rest.
 - Chunks that are only whitespace are not sent.
+- At most 100,000 characters of one body are sent, counted with the HTML tags (`MAX_BODY_CHARS` in `translate.js`). What is not sent, such as `pre`, does not count. A longer body is translated up to there, never stopping inside a paragraph, and the rest is left out of the translation pane. "This article is long, so only its first part was translated" is shown above the translation and again where it ends. Whether it was cut is saved with the translation (`translated_cut`, `translated_full_cut`). Translations saved before 2026-12-27 are complete.
 - The translated HTML is sanitized once more before it is saved.
 
 The engines differ as follows.

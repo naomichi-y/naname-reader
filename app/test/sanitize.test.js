@@ -85,3 +85,31 @@ test('a srcset with a very long run of commas is read in a short time', () => {
   assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
   assert.match(html, /http:\/\/203\.0\.113\.1\/x\.png 2x/);
 });
+
+const within = (ms, run) => {
+  const start = performance.now();
+  const result = run();
+  const took = performance.now() - start;
+  assert.ok(took < ms, `took ${took} ms`);
+  return result;
+};
+
+test('a URL over 2,048 characters is dropped, and so is a base that long', () => {
+  const long = 'x'.repeat(3000);
+  assert.equal(cleanHtml(`<a href="https://a.example/${long}">t</a>`), '<a>t</a>');
+  assert.equal(cleanHtml(`<img src="https://a.example/${long}">`), '');
+  assert.equal(cleanHtml('<a href="x">t</a>', `https://a.example/${long}/`), '<a>t</a>');
+});
+
+test('many images without a source or many iframes are dropped in linear time', () => {
+  const body = 'a'.repeat(1_000_000);
+  assert.equal(within(5000, () => cleanHtml(`${body}${'<img>'.repeat(100_000)}`)), body);
+  assert.equal(within(5000, () => cleanHtml(`${'<b>'.repeat(900)}${'<iframe>x</iframe>'.repeat(50_000)}`)).includes('x'), false);
+});
+
+test('a srcset candidate with a descriptor that cannot be read is dropped, and nothing is written to the log', (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  const html = cleanHtml('<picture><source srcset="https://a.example/1.png foo, https://a.example/2.png 2x, https://a.example/3.png 300w"></picture>');
+  assert.match(html, /srcset="https:\/\/a\.example\/2\.png 2x, https:\/\/a\.example\/3\.png 300w"/);
+  assert.equal(log.mock.callCount(), 0);
+});

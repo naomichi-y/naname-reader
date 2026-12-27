@@ -307,3 +307,25 @@ test('an RSS enclosure whose type is not a media type is still used as the thumb
   await refreshFeed(feed);
   assert.deepEqual(articlesOf(feed.id).map((a) => [a.title, a.image_url]), [['a', `${HOST}/og/a.png?_a=1`], ['b', null]]);
 });
+
+test('a site address that is not http or https is not saved, and a long author is cut', async () => {
+  const xml = rss('F', [{ title: 'A', guid: 'a', html: '<p>x</p>' }])
+    .replace(`<link>${HOST}/</link>`, '<link>javascript:alert(1)</link>')
+    .replace('<guid>a</guid>', `<guid>a</guid><author>${'n'.repeat(5000)}</author>`);
+  stub = stubFetch(() => xmlResponse(xml));
+  const feed = addFeed();
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).site_url, null);
+  assert.equal(articlesOf(feed.id)[0].author.length, 200);
+});
+
+// The first leaves an error behind in a parser that is used again, and the second then never gets an answer
+test('broken documents in a row do not stop the fetching of other feeds', { timeout: 8000 }, async () => {
+  const broken = ['<a></b></a>', '<a><_>x</_></a>', '<a><_>x</_></a>'];
+  stub = stubFetch(() => xmlResponse(broken.shift() ?? rss('Fine', [])));
+  await refreshFeed(addFeed({ last_fetched_at: 1 }));
+  await refreshFeed(addFeed({ url: `${HOST}/other.xml`, last_fetched_at: 1 }));
+  const fine = addFeed({ url: `${HOST}/fine.xml` });
+  await refreshFeed(fine);
+  assert.equal(getFeed(fine.id).title, 'Fine');
+});

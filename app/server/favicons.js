@@ -1,9 +1,6 @@
 import { db } from './db.js';
 import { safeFetch } from './net.js';
-import { tagsOf } from './html-tags.js';
-
-const attr = (tag, name) =>
-  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined);
+import { tagsOf, attrOf as attr } from './html-tags.js';
 
 // Some sites put a data: placeholder first and the real icon after it
 function httpUrl(href, baseUrl) {

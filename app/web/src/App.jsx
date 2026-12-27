@@ -134,6 +134,18 @@ function OriginalOnlyToggle({ value, target }) {
   );
 }
 
+// Shown before the translation and again where it stops
+function CutNotice({ show, children }) {
+  const notice = show && <p className="hint">{t('translation.cut_notice')}</p>;
+  return (
+    <>
+      {notice}
+      {children}
+      {notice}
+    </>
+  );
+}
+
 function TranslationPaneClose() {
   const language = useLanguage();
   const label = t('translation.close_pane', { language: language.name });
@@ -203,7 +215,9 @@ export default function App() {
   }, [accountMenu]);
 
   const logout = async () => {
-    await api.logout().catch(() => {});
+    setAccountMenu(false);
+    const res = await api.logout().catch(() => null);
+    if (!res?.ok) return notify(t('nav.log_out_error'), 'error');
     window.location.href = '/auth/logged-out';
   };
 
@@ -400,6 +414,7 @@ export default function App() {
 
   const body = article && (article.full_html || article.content_html);
   const translation = article && (article.full_html ? article.translated_full_html : article.translated_html);
+  const translationCut = Boolean(article && (article.full_html ? article.translated_full_cut : article.translated_cut));
   // Do not translate while the full text is being fetched (so both the feed content and the full text are not translated and billed twice)
   const shownTarget = article ? `article-${article.id}` : null;
   const originalOnly = useOriginalOnly(shownTarget);
@@ -421,8 +436,8 @@ export default function App() {
         const data = await api.translate(articleId, translatingFull);
         if (cancelled) return;
         // same_language: an article that turned out to be in the translation language already. Do not show the translation pane
-        const { translated_title, translated_html, translated_full_html, same_language } = data.article;
-        setArticle((a) => (a && a.id === articleId ? { ...a, translated_title, translated_html, translated_full_html, same_language } : a));
+        const { translated_title, translated_html, translated_full_html, translated_cut, translated_full_cut, same_language } = data.article;
+        setArticle((a) => (a && a.id === articleId ? { ...a, translated_title, translated_html, translated_full_html, translated_cut, translated_full_cut, same_language } : a));
       } catch (err) {
         if (!cancelled) setTranslateError(err.message);
       }
@@ -1102,7 +1117,11 @@ export default function App() {
                 <article>
                   <p className="pane-label">{t('translation.pane_label', { language: language.name })}</p>
                   {article.translated_title && <h1>{article.translated_title}</h1>}
-                  {translation && <div className="content" dangerouslySetInnerHTML={{ __html: translation }} />}
+                  {translation && (
+                    <CutNotice show={translationCut}>
+                      <div className="content" dangerouslySetInnerHTML={{ __html: translation }} />
+                    </CutNotice>
+                  )}
                   {translateError && <p className="dialog-error">{translateError}</p>}
                   {needsTranslation && !translateError && <p className="hint"><Spinner />{t('translation.loading')}</p>}
                 </article>
@@ -1443,7 +1462,9 @@ function ReaderDialog({ article, onClose, onLoaded, onBookmark }) {
             <p className="pane-label">{t('translation.pane_label', { language: language.name })}</p>
             {doc.translated_title && <h1>{doc.translated_title}</h1>}
             {doc.translated_full_html && (
-              <div className="content" dangerouslySetInnerHTML={{ __html: doc.translated_full_html }} />
+              <CutNotice show={Boolean(doc.translated_full_cut)}>
+                <div className="content" dangerouslySetInnerHTML={{ __html: doc.translated_full_html }} />
+              </CutNotice>
             )}
             {translateError && <p className="dialog-error">{translateError}</p>}
             {!doc.translated_full_html && !translateError && <p className="hint"><Spinner />{t('translation.loading')}</p>}

@@ -720,7 +720,7 @@ test('exporting OPML returns a file to download with every feed under its catego
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /^text\/xml/);
   assert.equal(res.headers.get('content-disposition'), 'attachment; filename="naname-reader-feeds.opml"');
-  const exported = parseOpml(await res.text());
+  const exported = await parseOpml(await res.text());
   const stored = db.prepare('SELECT f.url, c.name FROM feeds f LEFT JOIN categories c ON c.id = f.category_id').all();
   assert.deepEqual(
     exported.map((f) => [f.url, f.category]).sort(),
@@ -783,10 +783,27 @@ test('saved translations and saved summaries are deleted separately on every art
   db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
 });
 
-test('character references in an OPML file are read as the characters they stand for, once', () => {
-  const [feed] = parseOpml(
+test('character references in an OPML file are read as the characters they stand for, once', async () => {
+  const [feed] = await parseOpml(
     '<opml version="2.0"><body><outline text="Tom&#39;s &#x201C;Blog&#x201D; &amp; News &amp;#39;" xmlUrl="http://127.0.0.1/feed?a=1&amp;b=2"/></body></opml>',
   );
   assert.equal(feed.title, 'Tom\'s \u201CBlog\u201D & News &#39;');
   assert.equal(feed.url, 'http://127.0.0.1/feed?a=1&b=2');
+});
+
+test('a login redirect or a page under /assets/ is not kept in a cache', async () => {
+  const at = (path, headers) => fetch(new URL(path, base), { headers, redirect: 'manual' });
+  const redirect = await at('/assets/index-old.js');
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('cache-control'), 'no-cache');
+});
+
+test('marking an article as unread records when, so that it is kept for the whole period again', async () => {
+  const id = article({ feed_id: ids.beta, title: 'Unread again', published_at: now, created_at: now - 200 * DAY });
+  await call(`/articles/${id}/read`, { method: 'POST', json: { read: true } });
+  await call(`/articles/${id}/read`, { method: 'POST', json: { read: false } });
+  const row = db.prepare('SELECT read_at, unread_at FROM articles WHERE id = ?').get(id);
+  assert.equal(row.read_at, null);
+  assert.ok(row.unread_at >= now);
+  db.prepare('DELETE FROM articles WHERE id = ?').run(id);
 });

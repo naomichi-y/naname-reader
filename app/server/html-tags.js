@@ -12,3 +12,6 @@ export function* tagsOf(html, name) {
     open.lastIndex = close + 1;
   }
 }
+
+export const attrOf = (tag, name) =>
+  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined);

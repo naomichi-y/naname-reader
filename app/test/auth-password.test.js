@@ -175,6 +175,10 @@ test('login succeeds when ID and password match and returns to the original loca
     '/\n/evil.example/',
     '/\r\\evil.example/',
     '/feeds/../auth/logout',
+    // The host used for parsing is known from the source, and leaves "//evil.example" behind when it is written in the path
+    '/.//evil.example/',
+    '//next.invalid//evil.example/',
+    '//next.invalid//next.invalid//evil.example/',
   ]) {
     assert.equal((await login({ next })).headers.get('location'), '/', next);
   }
@@ -337,4 +341,24 @@ test('every page, including login, is stopped with 503 when SESSION_SECRET is to
   } finally {
     delete process.env.SESSION_SECRET;
   }
+});
+
+test('the text "null" is not accepted as the setup code when another registration finishes while the body is sent', async () => {
+  await resetAccount();
+  let send;
+  const { headers, body } = form({ code: 'null', login: 'intruder', password: PASSWORD, confirm: PASSWORD });
+  const stream = new ReadableStream({
+    start(controller) {
+      send = () => {
+        controller.enqueue(new TextEncoder().encode(String(body)));
+        controller.close();
+      };
+    },
+  });
+  const request = app.request('/auth/setup', { method: 'POST', headers, body: stream, duplex: 'half' });
+  assert.equal((await setup()).status, 303);
+  db.exec('DELETE FROM users');
+  send();
+  assert.equal((await request).status, 403);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
 });

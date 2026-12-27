@@ -7,7 +7,7 @@ This is the specification of adding and managing feeds, and of importing article
 From "+ Add feed", a feed is added by specifying the URL of a site or feed and a category.
 
 1. The entered URL is fetched, and if it can be read as a feed, it is used as is. If it does not start with `http://` or `https://`, `https://` is prepended.
-2. If it cannot be read, it is treated as HTML, and the RSS/Atom/RDF URL indicated by `<link rel="alternate">` is looked up and fetched.
+2. If it cannot be read, it is treated as HTML, and the RSS/Atom/RDF URL indicated by `<link rel="alternate">` in the first 512 KB is looked up and fetched.
 3. If none is found, the result is "No feed was found at this URL".
 
 - A feed with the same URL cannot be added twice.
@@ -18,7 +18,7 @@ From "+ Add feed", a feed is added by specifying the URL of a site or feed and a
 
 An OPML file can be loaded from the add dialog.
 
-- Items that have `xmlUrl` are added as feeds. URLs that are already added are skipped.
+- Items that have `xmlUrl` are added as feeds. URLs that are already added are skipped. An item whose `xmlUrl` is not `http` or `https`, or is longer than 2,048 characters, is left out and not counted.
 - Folder names are used as category names. If no category with the same name exists, it is created.
 - Character references in a name or URL (`&#39;`, `&amp;`) are read as the characters they stand for.
 - Articles are fetched in the background. The screen shows "Added M of N feeds".
@@ -49,15 +49,15 @@ An OPML file can be loaded from the add dialog.
 | Concurrency | 4 feeds at a time |
 | Articles imported per fetch | Up to the first 100 per feed |
 | Duplicate detection | Per feed, by the article's `guid` (if absent, `id`, URL, title, in that order) |
-| Article URL | Only `http` and `https` are saved (`javascript:` and the like are not made into a link to the original article). Anything else is imported as an article without a URL |
-| Deleted articles | Articles deleted after the period for keeping read articles has passed ("Cleaning up old data" in [operations.md](operations.md)) are not imported again, even if they are still in the feed |
+| Article URL | Only `http` and `https` are saved (`javascript:` and the like are not made into a link to the original article). Anything else is imported as an article without a URL. The same goes for the address of the site (`site_url`) |
+| Deleted articles | Articles deleted after the period for keeping articles has passed ("Cleaning up old data" in [operations.md](operations.md)) are not imported again, even if they are still in the feed |
 | Already imported articles | Articles that have an image, or for which the image search has been completed as far as the original article's page, are left untouched on the next refresh (the body is not reprocessed on every refresh) |
 | Publication time | The date in the feed is used. For a future date, or when there is no date, the fetch time is used |
-| Article deletion | Not deleted automatically. Deleting a feed deletes all of its articles too |
+| Article deletion | Deleted automatically after the period for keeping articles ("Cleaning up old data" in [operations.md](operations.md)). Deleting a feed deletes all of its articles too |
 
 - A title is treated as text: angle brackets written in it, such as `Vec<T>` or `<div>`, are kept. Only a pair of formatting tags (`<b>…</b>`, `<em>…</em>`, `<code>…</code>` and the like) is taken off, and the title is cut at 1,000 characters before that. Titles saved before 2026-12-27 are not corrected.
 - The body is sanitized before it is saved (see [operations.md](operations.md)). About the first 300 characters are kept separately as an excerpt. In the excerpt, and in the text sent for a summary, the end of a paragraph, line, or list item becomes a space, so two sentences do not run together.
-- Fetch requests time out after 15 seconds, and responses over 5MB are not accepted.
+- Fetch requests time out after 15 seconds, and responses over 5MB are not accepted. A feed that takes more than 10 seconds or too much memory to read counts as failed ("Parsing what was fetched" in [operations.md](operations.md)).
 
 ### When a fetch fails
 

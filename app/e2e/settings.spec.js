@@ -103,15 +103,15 @@ test('deleting a feed asks for confirmation and removes it from the sidebar too'
   await expect(feedNames(page, 'News')).toHaveText(['Alpha News']);
 });
 
-test('retention period for read articles is chosen in the General tab of settings; it starts at 90 days and is saved as soon as it is chosen', async ({ page, app }) => {
+test('retention period for articles is chosen in the General tab of settings; it starts at 90 days and is saved as soon as it is chosen', async ({ page, app }) => {
   await page.goto('/settings');
-  const select = page.getByLabel('Keep read articles for');
+  const select = page.getByLabel('Keep articles for');
   await expect(select).toHaveValue('90');
   await select.selectOption({ label: 'Never delete' });
   await expect(select).toHaveValue('0');
   await expect.poll(() => app.db.prepare("SELECT value FROM settings WHERE key = 'article_retention_days'").get()?.value).toBe('0');
   await page.reload();
-  await expect(page.getByLabel('Keep read articles for')).toHaveValue('0');
+  await expect(page.getByLabel('Keep articles for')).toHaveValue('0');
 });
 
 test('"Export OPML" downloads a file that lists the feeds under their categories', async ({ page }) => {

@@ -14,7 +14,7 @@ This is the specification of the "All articles", category, feed, and bookmark sc
 
 When a feed fetch finishes, newly added articles are added to the list. The list is not replaced, so the articles added with "Load more" and the reading position remain.
 
-Articles are deleted automatically once the "Keep read articles for" period in the settings (90 days at first) has passed since they were marked as read. Unread articles and bookmarked articles are not deleted ("Cleaning up old data" in [operations.md](operations.md)).
+Articles are deleted automatically once the "Keep articles for" period in the settings (90 days at first) has passed. A read article counts from when it was marked as read, and an unread one from when it was taken in, or from when it was marked as unread again. Bookmarked articles are not deleted ("Cleaning up old data" in [operations.md](operations.md)).
 
 When articles are selected one after another, only the last selected article is shown (even if the response for an earlier selection arrives later, it does not replace it). "Load more" does not add twice even if it is pressed again while loading.
 
@@ -24,7 +24,7 @@ Pressing an article in the list opens it in the preview on the right.
 
 1. The article is marked as read.
 2. If there is a URL of the original page and the full text has not been fetched yet, the text is extracted from the original page and saved (using Readability). While fetching, "Fetching full text…" is shown.
-3. If the full text could not be fetched, the content that was in the feed is shown.
+3. If the full text could not be fetched, or the page takes too long to read ("Parsing what was fetched" in [operations.md](operations.md)), the content that was in the feed is shown.
 4. At first, only the original is shown. Choosing "Show {language} translation" with the icon below the title splits the view into top and bottom panes and shows the translation in the translation language (see [translation.md](translation.md)).
 
 The fetched full text is saved, and the saved copy is used from then on.
@@ -57,7 +57,7 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens, "← Back to
 - `/bookmarks` lists the bookmarked articles, whether read or unread.
 - Removing a bookmark on the bookmark screen does not remove the article from the list on the spot. This is so that it can be added back after a mis-press.
 - "Remove all" in the heading of the bookmark screen removes every bookmark at once, after a confirmation that shows the count. The articles themselves are kept. The list becomes empty and the open article is closed. It cannot be pressed when there are no bookmarks.
-- An article whose bookmark was removed is again subject to the automatic deletion of read articles ([operations.md](operations.md), "Cleaning up old data").
+- An article whose bookmark was removed is again subject to the automatic deletion of old articles ([operations.md](operations.md), "Cleaning up old data").
 
 ## Keyboard shortcuts
 

@@ -1,0 +1,69 @@
+import './helpers/env.js';
+import test from 'node:test';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import assert from 'node:assert/strict';
+import { parse, ParseLimitError, PARSE_TIMEOUT_MS, PARSE_MEMORY_MB } from '../server/parse.js';
+import { rss, HOST } from './helpers/fetch.js';
+
+// The longest time the main thread did not answer while work() ran
+async function longestBlock(work) {
+  let last = performance.now();
+  let longest = 0;
+  const timer = setInterval(() => {
+    const now = performance.now();
+    longest = Math.max(longest, now - last);
+    last = now;
+  }, 10);
+  try {
+    await work();
+  } finally {
+    clearInterval(timer);
+  }
+  return longest;
+}
+const feedOf = (html) => rss('F', [{ title: 'A', guid: 'a', html }]);
+
+test('parsing is stopped at 10 seconds or 512 MB', () => {
+  assert.deepEqual([PARSE_TIMEOUT_MS, PARSE_MEMORY_MB], [10_000, 512]);
+});
+
+test('a feed that keeps the parser busy is given up on at the time limit, without blocking the server, and the next feed is read', async () => {
+  const text = feedOf('<'.repeat(300_000));
+  const blocked = await longestBlock(() => assert.rejects(parse('feed', [text, { feedUrl: HOST }], { timeoutMs: 1000 }), ParseLimitError));
+  assert.ok(blocked < 500, `blocked for ${blocked} ms`);
+  const next = await parse('feed', [feedOf('<p>ok</p>'), { feedUrl: HOST }]);
+  assert.equal(next.items[0].content, '<p>ok</p>');
+});
+
+test('more documents than workers are all answered', async () => {
+  const results = await Promise.all(Array.from({ length: 8 }, (_, i) => parse('feed', [rss(`F${i}`, []), { feedUrl: HOST }])));
+  assert.deepEqual(results.map((r) => r.title), Array.from({ length: 8 }, (_, i) => `F${i}`));
+});
+
+test('items that need no work are skipped', async () => {
+  const text = rss('F', [{ title: 'A', guid: 'a' }, { title: 'B', guid: 'b' }]);
+  assert.deepEqual((await parse('feed', [text, { feedUrl: HOST, skip: ['a'] }])).items.map((i) => i.guid), ['b']);
+});
+
+const text = `<p>${'Some text of the article, long enough to be taken as its body. '.repeat(20)}</p>`;
+test('a long base address or a long title does not make the full text of a page expensive', async () => {
+  const base = `<base href="https://a.example/${'A'.repeat(1_000_000)}/">`;
+  const links = '<a href=x></a>'.repeat(3000);
+  const page = `<!doctype html><html><head>${base}<title>${'a '.repeat(300_000)}</title></head><body><article><h1>${'b '.repeat(300_000)}</h1>${text}<p>${links}</p></article></body></html>`;
+  const html = await parse('fullText', [page, 'https://site.example/']);
+  assert.match(html, /Some text of the article/);
+  assert.ok(html.length < 2_000_000);
+});
+
+test('a server started with node --watch reads feeds too', async () => {
+  const code = `
+    const { parse } = await import(${JSON.stringify(new URL('../server/parse.js', import.meta.url).href)});
+    const feed = await parse('feed', [${JSON.stringify(rss('Watched', []))}, { feedUrl: '${HOST}' }]);
+    console.log('title:', feed?.title);
+    process.exit(0);
+  `;
+  // What node --watch sets in the process it starts
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, WATCH_REPORT_DEPENDENCIES: '1' } });
+  assert.match(stdout, /title: Watched/);
+});

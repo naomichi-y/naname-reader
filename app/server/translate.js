@@ -1,5 +1,6 @@
-import { parseHTML } from 'linkedom';
 import { cleanHtml } from './sanitize.js';
+import { HttpError } from './net.js';
+import { parse } from './parse.js';
 import { db } from './db.js';
 import { prices, llmPrice, tokenCost } from './pricing.js';
 import { TRANSLATE_ENGINES, getTranslateEngine, getLlmModel, engineName, llmProviderName, savedIn, NONE } from './settings.js';
@@ -12,13 +13,15 @@ import { deepl } from './translate-deepl.js';
 export { TranslateError } from './translate-error.js';
 
 const ENGINES = { llm, google, deepl };
+// Only what is sent counts. A longer body is translated up to here, and the screen says so
+export const MAX_BODY_CHARS = 100_000;
 
 // A body whose translation finishes after the row moved to another language is dropped, so one row never holds two languages
-export function saveTranslatedBody(articleId, full, html, language) {
-  const column = full ? 'translated_full_html' : 'translated_html';
+export function saveTranslatedBody(articleId, full, { html, cut }, language) {
+  const [column, cutColumn] = full ? ['translated_full_html', 'translated_full_cut'] : ['translated_html', 'translated_cut'];
   const { changes } = db
-    .prepare(`UPDATE articles SET ${column} = ? WHERE id = ? AND COALESCE(translation_lang, ?) = ?`)
-    .run(html, articleId, savedIn(null), language);
+    .prepare(`UPDATE articles SET ${column} = ?, ${cutColumn} = ? WHERE id = ? AND COALESCE(translation_lang, ?) = ?`)
+    .run(html, cut ? 1 : 0, articleId, savedIn(null), language);
   return changes > 0;
 }
 
@@ -71,61 +74,15 @@ export function failureReason(err) {
   return [name, err.status ?? err.$metadata?.httpStatusCode ?? err.name].filter(Boolean).join(' ');
 }
 
-const escapeText = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const KEEP_WHOLE = new Set(['PRE', 'CODE', 'TABLE', 'P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'FIGURE']);
-const SPLIT_WHEN_OVERSIZED = new Set(['TABLE', 'LI', 'BLOCKQUOTE', 'FIGURE']);
-// Split elements containing a pre of this size or larger and do not send the pre to the engine (splitting for small pre elements only adds requests)
-const LITERAL_PRE_MIN_BYTES = 1024;
-
-// Parts that cannot be split yet exceed the limit are returned untranslated as the original (sending them cuts the response short and leaves the whole article untranslatable)
-export function splitHtml(html, maxBytes) {
-  const { document } = parseHTML(`<!doctype html><html><body><div id="root">${html}</div></body></html>`);
-  const root = document.getElementById('root');
-  for (const el of root.querySelectorAll('pre, code')) el.setAttribute('translate', 'no');
-
-  const pieces = [];
-  const add = (part) => {
-    const last = pieces.at(-1);
-    if (last && 'html' in last && Buffer.byteLength(last.html + part) <= maxBytes) last.html += part;
-    else pieces.push({ html: part });
-  };
-  const hasLargePre = (el) => [...el.querySelectorAll('pre')].some((pre) => Buffer.byteLength(pre.outerHTML) >= LITERAL_PRE_MIN_BYTES);
-  const walk = (parent) => {
-    for (const node of parent.childNodes) {
-      const part = node.nodeType === 1 ? node.outerHTML : node.nodeType === 3 ? escapeText(node.textContent || '') : '';
-      if (!part) continue;
-      if (node.nodeType === 1 && node.tagName === 'PRE') {
-        pieces.push({ literal: part });
-        continue;
-      }
-      const oversized = Buffer.byteLength(part) > maxBytes;
-      const hasChildren = node.nodeType === 1 && node.children.length > 0;
-      const divisible = hasChildren && (!KEEP_WHOLE.has(node.tagName) || (oversized && SPLIT_WHEN_OVERSIZED.has(node.tagName)));
-      if (divisible && (oversized || hasLargePre(node))) {
-        const tag = node.tagName.toLowerCase();
-        const shell = node.cloneNode(false).outerHTML;
-        pieces.push({ literal: shell.slice(0, shell.length - `</${tag}>`.length) });
-        walk(node);
-        pieces.push({ literal: `</${tag}>` });
-      } else if (oversized) {
-        pieces.push({ literal: part });
-      } else {
-        add(part);
-      }
-    }
-  };
-  walk(root);
-  // Do not send whitespace-only chunks (sending them only costs money, so return them as is)
-  return pieces.map((piece) => ('html' in piece && !piece.html.trim() ? { literal: piece.html } : piece));
-}
-
 // Sanitize the translated HTML once more before saving
 export function translateHtml(html, baseUrl, meta, target = 'ja') {
   return recorded(meta, 'body', async (engine, use) => {
-    const pieces = splitHtml(html, engine.maxChunkBytes);
+    const { pieces, cut } = await parse('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS]).catch((err) => {
+      throw err instanceof HttpError ? new TranslateError(err.message) : err;
+    });
     const translated = await engine.html(pieces.filter((piece) => 'html' in piece).map((piece) => piece.html), target, use);
     let index = 0;
-    return cleanHtml(pieces.map((piece) => ('html' in piece ? `${translated[index++]}\n` : piece.literal)).join(''), baseUrl);
+    return { html: cleanHtml(pieces.map((piece) => ('html' in piece ? `${translated[index++]}\n` : piece.literal)).join(''), baseUrl), cut };
   });
 }
 

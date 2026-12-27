@@ -29,7 +29,7 @@ Press "Search for recommended feeds". The LLM model chosen in the settings ([sum
 | What is sent | The title of each article (up to 200 characters) and the name of its feed. The body is not sent |
 | Subscribed feeds | The name and the URL of the site (or of the feed) of up to 300 feeds (`MAX_SUBSCRIBED`), so that they are not suggested |
 
-- Articles deleted after the period for keeping read articles ([operations.md](operations.md)) are no longer counted.
+- Articles deleted after the period for keeping articles ([operations.md](operations.md)) are no longer counted.
 - The titles and the feed names are sent to the provider of the chosen model (Amazon Bedrock, Anthropic, or OpenAI).
 
 ## Number of articles

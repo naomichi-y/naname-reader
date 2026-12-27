@@ -278,11 +278,16 @@ test('renaming a passkey changes only its name; an empty name is refused and a l
   assert.deepEqual({ ...after, name: before.name }, { ...before });
 });
 
-test('deleting a passkey stops login with that key', async () => {
+test('deleting a passkey stops login with that key and ends every session except the one that deleted it', async () => {
   const { id } = db.prepare('SELECT id FROM passkeys').get();
   assert.equal((await app.request('/api/account/passkeys/9999', { method: 'DELETE', headers: { cookie: session } })).status, 404);
   const res = await app.request(`/api/account/passkeys/${id}`, { method: 'DELETE', headers: { cookie: session } });
   assert.deepEqual((await res.json()).passkeys, []);
+  const renewed = cookieOf(res, 'naname_session');
+  const list = (cookie) => app.request('/api/account/passkeys', { headers: { cookie } });
+  assert.equal((await list(session)).status, 401);
+  assert.equal((await list(renewed)).status, 200);
+  session = renewed;
   assert.equal((await loginOptions()).res.status, 400);
 });
 
@@ -321,4 +326,48 @@ test('a key registered before origins were remembered remembers the origin of it
   const { options, challenge } = await loginOptions();
   assert.equal((await finishLogin(device.get(options), challenge)).status, 200);
   assert.equal(db.prepare('SELECT origin FROM passkeys').get().origin, ORIGIN);
+});
+
+// A request whose body is sent only when send() is called
+function held(path, body, cookies) {
+  let send;
+  const stream = new ReadableStream({
+    start(controller) {
+      send = () => {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+        controller.close();
+      };
+    },
+  });
+  const init = json({}, cookies);
+  return { response: app.request(path, { ...init, body: stream, duplex: 'half' }), send };
+}
+
+test('a registration held open while the account is reset does not add its key to the new account', async () => {
+  await setupAccount();
+  const { options, challenge } = await registerOptions();
+  const request = held('/api/account/passkeys', { name: 'Old', response: authenticator().create(options) }, [session, challenge]);
+  await setupAccount();
+  request.send();
+  assert.equal((await request.response).status, 401);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n, 0);
+});
+
+test('a password change held open while the password is changed elsewhere is refused', async () => {
+  await setupAccount();
+  const request = held('/api/account/password', { current: PASSWORD, next: 'password of the intruder' }, [session]);
+  const changed = await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]));
+  assert.equal(changed.status, 200);
+  const hash = db.prepare('SELECT password_hash FROM users').get().password_hash;
+  request.send();
+  assert.equal((await request.response).status, 401);
+  assert.equal(db.prepare('SELECT password_hash FROM users').get().password_hash, hash);
+});
+
+test('a body of null counts as a failed passkey login and is throttled like any other', async () => {
+  await setupAccount();
+  resetAttempts();
+  const statuses = [];
+  for (let i = 0; i < 6; i++) statuses.push((await app.request('/auth/passkey', json(null))).status);
+  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429]);
 });

@@ -18,7 +18,7 @@ for (const [net, prefix] of [
   ['198.18.0.0', 15], ['224.0.0.0', 3],
 ]) blocked.addSubnet(net, prefix, 'ipv4');
 for (const [net, prefix] of [
-  ['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+  ['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2001::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
 ]) blocked.addSubnet(net, prefix, 'ipv6');
 
 const isBlocked = (address, family) => blocked.check(address, family === 6 ? 'ipv6' : 'ipv4');

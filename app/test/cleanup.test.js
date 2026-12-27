@@ -18,19 +18,23 @@ beforeEach(() => {
 });
 afterEach(() => stub?.restore());
 
-const add = (guid, { read = null, bookmarked = null } = {}) =>
-  db.prepare("INSERT INTO articles (feed_id, guid, title, published_at, read_at, bookmarked_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(feedId, guid, guid, NOW - 200 * DAY, read, bookmarked, NOW);
+const add = (guid, { read = null, bookmarked = null, created = NOW, unread = null } = {}) =>
+  db.prepare("INSERT INTO articles (feed_id, guid, title, published_at, read_at, bookmarked_at, created_at, unread_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(feedId, guid, guid, NOW - 200 * DAY, read, bookmarked, created, unread);
 const guids = () => db.prepare('SELECT guid FROM articles WHERE feed_id = ? ORDER BY guid').all(feedId).map((a) => a.guid);
 
-test('deletes articles read more than 90 days ago, but not unread, bookmarked or recently read articles', () => {
+test('deletes articles read, or taken in and left unread, more than 90 days ago, but not bookmarked ones', () => {
   assert.deepEqual([DEFAULT_ARTICLE_RETENTION_DAYS, getArticleRetentionDays(), USAGE_RETENTION_MONTHS], [90, 90, 13]);
   add('old-read', { read: NOW - 91 * DAY });
   add('old-read-bookmarked', { read: NOW - 91 * DAY, bookmarked: NOW - 91 * DAY });
   add('recent-read', { read: NOW - 89 * DAY });
-  add('old-unread');
+  add('old-unread', { created: NOW - 91 * DAY });
+  add('old-unread-bookmarked', { created: NOW - 91 * DAY, bookmarked: NOW - 91 * DAY });
+  add('old-published-taken-in-now');
+  add('old-read-recently', { read: NOW - DAY, created: NOW - 200 * DAY });
+  add('old-unread-again', { unread: NOW - DAY, created: NOW - 200 * DAY });
 
-  assert.equal(cleanup(NOW).articles, 1);
-  assert.deepEqual(guids(), ['old-read-bookmarked', 'old-unread', 'recent-read']);
+  assert.equal(cleanup(NOW).articles, 2);
+  assert.deepEqual(guids(), ['old-published-taken-in-now', 'old-read-bookmarked', 'old-read-recently', 'old-unread-again', 'old-unread-bookmarked', 'recent-read']);
   assert.equal(cleanup(NOW).articles, 0);
 });
 
@@ -67,7 +71,7 @@ test('usage records older than the start of the month 13 months ago (Japan time)
   assert.deepEqual(db.prepare('SELECT at FROM summary_calls ORDER BY at').all().map((r) => r.at), [cutoff, NOW]);
 });
 
-test('retention period for read articles can be changed in settings; only fixed day counts are allowed, and 0 never deletes', () => {
+test('retention period for articles can be changed in settings; only fixed day counts are allowed, and 0 never deletes', () => {
   assert.deepEqual(ARTICLE_RETENTION_CHOICES, [30, 60, 90, 180, 365, 0]);
   assert.equal(setArticleRetentionDays(45), false);
   assert.equal(setArticleRetentionDays('30'), false);
