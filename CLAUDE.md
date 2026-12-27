@@ -2,11 +2,11 @@
 
 The specification of each feature is in `docs/en/` (English) and `docs/ja/` (Japanese, the same content). Adding a feature or changing a specification follows the procedure of the `new-feature` skill.
 
-A pull request is created, and commits are added to an open one, only with the `create-pr` skill, which runs the tests and the reviews first. The skill starts only when the user types `/create-pr`. When asked in other words for a pull request, or for a push to a branch that has an open pull request ("commit and push"), do not push or run `gh pr create` yourself: commit if asked, and ask the user to type `/create-pr`. A push to a branch with no open pull request is made when asked, as before. The base branch is `develop`, not `main`.
+A pull request into `develop` is created, and commits are added to an open one, only with the `create-pr` skill, which runs the tests and the reviews first. The skill starts only when the user types `/create-pr`. When asked in other words for a pull request, or for a push to a branch that has an open pull request into `develop` ("commit and push"), do not push or run `gh pr create` yourself: commit if asked, and ask the user to type `/create-pr`. Any other push (no open pull request, or one into another branch such as `main`) is made when asked, as before. The base branch is `develop`, not `main`.
 
-- Whether a branch has an open pull request is checked with `gh pr list --head <branch> --state open`. If that cannot be run (not signed in, no network), do not push, and say so.
+- Whether a branch has an open pull request is checked with `gh pr list --head <branch> --base develop --state open --json number,isCrossRepository`. Ignore entries whose `isCrossRepository` is true: they come from a fork that uses the same branch name. If that cannot be run (not signed in, no network), do not push, and say so.
 - A command the user types that pushes by its own design, such as `/ship` or `/steward`, is an exception: follow that command, without `/create-pr`.
-- The release pull request from `develop` to `main` is outside the skill: its content has already gone through the skill on the way into `develop`. Create it directly with `gh pr create --base main --head develop`, and only when the user asks for it in so many words.
+- The release pull request from `develop` to `main` is outside the skill. Create it directly with `gh pr create --base main --head develop`, and only when the user asks for it in so many words.
 
 ## Keep both languages of the docs in step
 
@@ -42,4 +42,4 @@ The code is baked into the image, so nothing appears in the running app until it
 ### In either mode
 
 - Do not rebuild for changes to `docs/` or `README.md` only.
-- Commit, push, and merge only when asked, as before. A push to a branch that has an open pull request goes through `/create-pr` (see the top of this file).
+- Commit, push, and merge only when asked, as before. A push to a branch that has an open pull request into `develop` goes through `/create-pr` (see the top of this file).

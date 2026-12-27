@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # How to create a pull request
 
-A branch is pushed only after it has passed the tests on this machine and the findings of both reviews have been reported. This holds for a new pull request and for commits added to a pull request that is already open. Go through the steps in order. When a step says to stop, do not go on to the later steps: report and wait for the user.
+This skill pushes a branch only after it has passed the tests on this machine and the findings of both reviews have been reported (a review that could not be run is handled as written below). Pushes made outside this skill follow `CLAUDE.md`. This holds for a new pull request and for commits added to a pull request that is already open. Go through the steps in order. When a step says to stop, do not go on to the later steps: report and wait for the user.
 
 Do not fix anything on your own in this skill. When a test fails or a review finds a problem, report it and let the user decide what to fix.
 
@@ -22,17 +22,17 @@ The base branch is `develop`: work branches are cut from it and merged back into
 The skill covers a work branch that is pushed to this repository (`origin`) and merged into `develop`. It does not cover the release pull request from `develop` to `main` (see `CLAUDE.md`), nor a branch that lives in a fork.
 
 1. Run `git branch --show-current`. If it prints nothing (a detached HEAD, a rebase half way), or prints `develop` or `main`, stop and report. A pull request is created from a work branch. The name it prints is `<branch>` in the steps below.
-2. Run `git status --short`. If it prints anything (uncommitted or untracked changes), stop and list them. The tests read the working tree but the reviews and the push cover only the commits, so the two must be the same: the user commits the changes or puts them away with `git stash -u`, and the skill is run again. Do not go on with a working tree that is not clean, even when the user says the changes are unrelated.
+2. Run `git status --short`. If it prints anything (uncommitted or untracked changes), stop and list them. The tests read the working tree but the reviews and the push cover only the commits, so the two must be the same: the user commits the changes or puts them away, and the skill is run again. Name both ways of putting them away: a separate checkout of the branch (`git worktree add`), which leaves the working tree as it is, or `git stash -u`. In development mode (`grep '^APP_ENV=' .env`) the running app reads `app/` directly, so warn that a stash also takes the unfinished work out of the running app until `git stash pop`. Do not go on with a working tree that is not clean, even when the user says the changes are unrelated.
 3. Run `git fetch origin develop:refs/remotes/origin/develop`. Name the destination as written: in a clone of a single branch, a plain `git fetch origin develop` does not update `origin/develop`. If it fails on authentication and `gh auth status` shows a signed-in account, fetch once more over HTTPS with the credentials of `gh` (`git -c credential.helper= -c credential.helper='!gh auth git-credential' fetch https://github.com/<owner>/<repository>.git develop:refs/remotes/origin/develop`; the empty `credential.helper=` comes first so that an old credential kept by another helper is not tried) and say in the report that this was needed. If that fails too, or `git rev-parse origin/develop` does not resolve afterwards, stop.
 4. Run `git symbolic-ref refs/remotes/origin/HEAD`. `security-review` builds its diff from this pointer, and a clone made while the default branch was `main` still points there. If the command fails (the pointer does not exist) or prints anything other than `refs/remotes/origin/develop`, run `git remote set-head origin develop` (this changes only the local pointer) and say so in the report. A failure of `git symbolic-ref` is not a reason to stop; if `git remote set-head` fails, stop.
 5. Look at `git log --oneline origin/develop..HEAD` and `git diff origin/develop...HEAD --name-only`. If there is no commit ahead of `develop`, stop and report. Also look at `git log --oneline HEAD..origin/develop`: if the branch is behind `develop`, go on, but say so in the report of step 4, because CI tests the result of merging with `develop` and may differ from the local run.
 6. Record the commit being checked with `git rev-parse HEAD`. Step 5 pushes only this commit.
 7. Look for an open pull request of this branch with `gh pr list --head <branch> --state open --json number,url,baseRefName,headRefOid,isCrossRepository,body`. Do not use `gh pr view`: it also returns a merged or closed pull request of the same branch name. Leave out every entry whose `isCrossRepository` is true: it comes from a fork that happens to use the same branch name, and the skill handles only branches of this repository.
    - Nothing is left: this run creates a pull request.
-   - One is left and its `baseRefName` is `develop`: this run updates it. Say so and give its URL. Keep its `body` for step 5.
+   - One is left and its `baseRefName` is `develop`: this run updates it. Say so and give its URL.
    - One is left with another base, or more than one is left: stop and report them.
 8. Confirm that the push of step 5 will not need force. Take the commit the branch has on GitHub: `headRefOid` of the pull request, or, when there is none, `gh api repos/<owner>/<repository>/branches/<branch> -q .commit.sha` (an error "Branch not found" means the branch is not there yet, which is fine).
-   - It is the recorded commit: there is nothing to push. Run the tests and the reviews all the same and report: the commits may have been pushed without them.
+   - It is the recorded commit: only the push itself is not needed. Go on with every other step: run the tests and the reviews (the commits may have been pushed without them), and in step 5 skip the push but still create the pull request, or update the body of the open one.
    - It is an ancestor of HEAD (`git merge-base --is-ancestor <commit> HEAD`): go on.
    - Otherwise (the branch was rebased or amended, or GitHub has commits this machine does not): stop and report. **This skill never pushes with force**, with or without `--force-with-lease`. The user brings the two together, or pushes with force by hand, and runs the skill again.
 
@@ -56,7 +56,7 @@ The commands copy a fixed list of files and directories of `app/` into the conta
 
 Run both through the Skill tool, against the whole diff of the branch from `origin/develop` (`git diff origin/develop...HEAD`). Tell each review that this is the range, so that it does not compare with `main`. Review the whole diff also when updating an open pull request, not only the commits that are new.
 
-1. `code-review` with the arguments `medium --include-nits --include-pre-existing --max-findings all`.
+1. `code-review` with the arguments `medium --include-nits --include-pre-existing --max-findings all`, followed by the target: `<branch>` and the sentence "the diff to review is `git diff origin/develop...HEAD`" with the files of `git diff origin/develop...HEAD --name-only`. If its findings or its report show that it reviewed another diff, stop and report instead of using its result.
    - Always pass `medium`: without a level it reuses the level typed last, and the result would differ from run to run. Do not raise the level on your own judgment: `high` and above report many problems that arise only under rare conditions, and they hold back pull requests that are fine to merge.
    - Always pass the two `--include` flags: without them small points and bugs that were there before the change are left out, and the Suggestion and IMO classes of step 4 would stay empty.
    - Always pass `--max-findings all`: the number of findings is also kept from the last time it was typed, and a small number would cut findings before they are classified here.
@@ -75,7 +75,9 @@ Put every finding from both reviews into one of three classes.
 | Suggestion | Better fixed, but the change can be merged as is | A bug that arises only under rare conditions (an unusual setup, an unlikely order of actions), a bug that was there before the change, missing tests, an implementation that is hard to follow |
 | IMO | A matter of preference | Naming, small points of style |
 
-Classify by what the finding is, not by the grade the review gave it: a broken rule of `CLAUDE.md` is a Must even when `code-review` calls it a nit, and a problem it calls important is a Suggestion when it needs rare conditions to arise. Must is the class that stops the pull request, so keep it for what the user would not want merged: when unsure between Must and Suggestion, choose Suggestion and say in the table why it is not a Must.
+Must covers only what this branch adds or makes worse. A problem that was there before the change, including a broken rule of `CLAUDE.md` or a vulnerability, is a Suggestion, so that it does not hold back an unrelated change; when it is a vulnerability, point it out to the user above the table as well.
+
+Classify by what the finding is, not by the grade the review gave it: a rule of `CLAUDE.md` that this branch breaks is a Must even when `code-review` calls it a nit, and a problem it calls important is a Suggestion when it needs rare conditions to arise. Must is the class that stops the pull request, so keep it for what the user would not want merged: when unsure between Must and Suggestion, choose Suggestion and say in the table why it is not a Must.
 
 Report in one table, Must first, in the language the user is writing in:
 
@@ -92,6 +94,7 @@ Report in one table, Must first, in the language the user is writing in:
 Then:
 
 - **One or more Must**: stop. Do not push and do not create the pull request. When the user has the fixes made and committed, report that they are committed and ask the user to type `/create-pr` again. Do not start the tests and the reviews again on your own: a run ends in a push, so the user starts each one.
+   - The user can reject a Must (it is not a real problem) or lower it to Suggestion, by its ID. Only the user decides this: do not suggest it just to get past the stop. Then continue in the same run by the rules below, as long as no other Must is left. If the finding is reported again later in the conversation, keep the user's decision and say so in the table.
 - **Suggestion or IMO only**: show the table and ask whether to go ahead as is. Go on to step 5 only after the user says yes.
 - **No finding**: go on to step 5.
 - **A review was not run and there is no Must**: never go on without asking, even when there is no finding or neither review ran. Show the warning and ask whether to go ahead without that review; go on to step 5 only after the user says yes. When the other review found a Must, the first rule applies: stop.
@@ -99,8 +102,8 @@ Then:
 ## 5. Push, and create or update the pull request
 
 1. Confirm that nothing changed since step 1: `git rev-parse HEAD` is the commit recorded there and `git status --short` prints nothing. If either differs (for example a finding was fixed and committed while the table was on the screen), do not push, because the new commit has gone through neither the tests nor the reviews: report it and ask the user to type `/create-pr` again.
-   - Also run the `gh pr list` of step 1.7 again. If the answer is no longer the same (the pull request was merged or closed while the checks ran, or one was opened), do not push: report it.
-2. Push the branch with `git push -u origin HEAD`. Never add `--force` or `--force-with-lease`: if the push is rejected, stop and report.
+   - Also run the `gh pr list` of step 1.7 again and compare the number, `baseRefName` and `headRefOid`. If one of them is no longer the same (the pull request was merged or closed while the checks ran, one was opened, or commits were added on GitHub), do not push: report it. A changed `body` is not a reason to stop.
+2. Push the branch with `git push -u origin HEAD` (skip this when GitHub is already at the recorded commit). Never add `--force` or `--force-with-lease`: if the push is rejected, stop and report.
    - If it fails on authentication, push once over HTTPS with the credentials of `gh`: `git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/<owner>/<repository>.git HEAD:refs/heads/<branch>`, and say in the report that this was needed.
 3. Write the body by following `.github/pull_request_template.md`. Read the template every time and keep its sections and their order; fill in each section as its comment says, and remove the comments. Do not write a body in any other shape.
    - Delete a section only where the template says it may be deleted. Where it says to write "No change", write that.
@@ -110,8 +113,8 @@ Then:
 4. Write the title and the body in English, as with commit messages. The title is one line that says what the change makes possible.
 5. Pass the body from a file in the scratchpad directory.
    - No open pull request: create it with `gh pr create --base develop --head <branch>`. Always pass `--head`: after a push over HTTPS, `gh` cannot tell from the local branch where it was pushed.
-   - An open pull request: keep its title. Start from the `body` read in step 1.7, not from an empty template, and change only the parts that no longer match the branch (the new commits in "Summary" or "Other changes", the results in "Testing", "Docs"). Everything else stays word for word, including what the user or a reviewer added by hand (a checklist, a note, an image). Then pass the whole text with `gh pr edit <number> --body-file`, which replaces the body.
-     - If the body does not follow the template (it was written by hand, or by Dependabot), keep it as it is and write only the "Testing" section of the template, with the results and any warning. If the body already has a "Testing" section (an earlier run added one), update that section in place, so that no old result or warning is left; add the section at the end only when there is none. Do not reshape the rest.
+   - An open pull request: keep its title. Read its body again just before the edit (`gh pr view <number> --json body`), because someone may have edited it while the checks ran. Start from that text, not from an empty template, and change only the parts that no longer match the branch (the new commits in "Summary" or "Other changes", the results in "Testing", "Docs"). Everything else stays word for word, including what the user or a reviewer added by hand (a checklist, a note, an image). Then pass the whole text with `gh pr edit <number> --body-file`, which replaces the body.
+     - If the body does not follow the template (it was written by hand, or by Dependabot), keep it as it is and write only the "Testing" section of the template, with the results and any warning. If the body already has a "Testing" section (an earlier run added one), update that section in place, so that no old result or warning is left; add the section at the end only when there is none. Findings left as they are go inside this section too, with the same rule for leaving out those that touch security. Do not reshape the rest.
 
 ## 6. Report
 
