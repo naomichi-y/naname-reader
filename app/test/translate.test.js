@@ -393,3 +393,9 @@ test('the limit of one article is 100,000 characters', () => {
   assert.equal(cut, true);
   assert.ok(pieces.reduce((sum, piece) => sum + piece.html.length, 0) <= MAX_BODY_CHARS);
 });
+
+test('whitespace past the limit of one article is returned as is without being sent', () => {
+  const p = `<p>${'x'.repeat(93)}</p>`;
+  const blank = ' '.repeat(50);
+  assert.deepEqual(splitHtml(`${p}${p}${blank}`, 1000, 200), { pieces: [{ html: p + p }, { literal: blank }], cut: false });
+});

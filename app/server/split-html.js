@@ -18,8 +18,9 @@ export function splitHtml(html, maxBytes, maxChars = Infinity) {
   let sent = 0;
   let cut = false;
   const add = (part) => {
-    if (part.trim() && sent + part.length > maxChars) {
-      cut = true;
+    if (sent + part.length > maxChars) {
+      if (part.trim()) cut = true;
+      else pieces.push({ literal: part });
       return;
     }
     sent += part.length;
