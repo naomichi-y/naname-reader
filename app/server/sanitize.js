@@ -75,7 +75,7 @@ export function cleanHtml(html, baseUrl) {
       img: (tagName, attribs) => {
         // Some sites put the real URL in a lazy-loading attribute
         const src = resolve(attribs['data-src'] || attribs['data-original'] || attribs.src, baseUrl);
-        if (!src) return DROP;
+        if (!isHttp(src)) return DROP;
         const out = { loading: 'lazy', src };
         if (attribs.alt) out.alt = attribs.alt;
         return { tagName, attribs: out };

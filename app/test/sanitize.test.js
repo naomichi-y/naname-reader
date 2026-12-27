@@ -125,3 +125,7 @@ test('an iframe that is self-closed or never closed is removed without the text 
 test('iframes and comments that are never closed are read in linear time', () => {
   for (const part of ['<iframe>', '<iframe a="', '<!--', '<script>', '<iframe/>']) within(5000, () => cleanHtml(part.repeat(100_000)));
 });
+
+test('an image whose URL is not http or https is removed', () => {
+  assert.equal(cleanHtml('<p>a</p><img src="data:image/gif;base64,R0lGOD" alt="x"><img src="cid:1" alt="y"><p>b</p>', BASE), '<p>a</p><p>b</p>');
+});
