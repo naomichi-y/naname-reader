@@ -237,3 +237,11 @@ test('hiding both the RSS and the Atom feed of a site keeps one entry, so that s
   unhideFeed(twins[0].url);
   assert.equal(recommendations().feeds.length, 2);
 });
+
+test('hiding the Atom feed of a site leaves its RSS feed on the list as "Added" when that one is subscribed', () => {
+  const twins = ['/rss.xml', '/atom.xml'].map((path) => ({ url: `${HOST}${path}`, title: 'Blog A', site_url: `${HOST}/`, icon_url: null, reason: 'r', articles: [] }));
+  db.prepare("INSERT INTO settings (key, value) VALUES ('feed_recommendations', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ at: 1, based_on: 5, candidates: 2, feeds: twins }));
+  db.prepare("INSERT INTO feeds (url, title, created_at) VALUES (?, 'Blog A', 1)").run(twins[0].url);
+  hideFeed(twins[1].url);
+  assert.deepEqual(recommendations().feeds.map((f) => [f.url, f.subscribed]), [[twins[0].url, true]]);
+});

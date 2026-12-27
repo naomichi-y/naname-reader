@@ -186,14 +186,17 @@ export function recommendations() {
   const saved = readJsonSetting(SAVED_KEY);
   const isSubscribed = db.prepare('SELECT 1 FROM feeds WHERE url = ?');
   const found = saved?.feeds ?? [];
-  const feeds = found.filter((feed) => !isHidden(feed));
+  const hidden = hiddenFeeds();
+  const feeds = found
+    .map((feed) => ({ ...feed, subscribed: Boolean(isSubscribed.get(feed.url)) }))
+    .filter((feed) => (feed.subscribed ? !hidden.some((h) => h.url === feed.url) : !isHidden(feed)));
   return {
     at: saved?.at ?? null,
     based_on: saved?.based_on ?? 0,
     candidates: saved?.candidates ?? 0,
-    feeds: feeds.map((feed) => ({ ...feed, subscribed: Boolean(isSubscribed.get(feed.url)) })),
+    feeds,
     all_hidden: found.length > 0 && !feeds.length,
-    hidden: hiddenFeeds(),
+    hidden,
     opened: recentlyOpened().length,
     min_opened: MIN_ARTICLES,
     running: Boolean(running),
