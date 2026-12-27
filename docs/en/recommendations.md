@@ -28,7 +28,7 @@ A feed that is not wanted is hidden with "Hide", and is not recommended again. T
 |---|---|
 | One feed in the list | The icon, the name (a link to the site, when its URL is known), the URL of the feed, and "Show again". The feed hidden last comes first |
 | "Show again" | Takes the feed out of the list. If it is in the saved result, it appears there again at once, without a search |
-| Keyboard | After "Hide" or "Show again", the focus moves to the same button of the next feed. When none is left, it moves to the heading of the hidden feeds, or to the page when that is gone too |
+| Keyboard | After "Hide" or "Show again", the focus moves to the same button of the next feed, or of the previous one when there is no next one. After a click it does not move. When none is left, it moves to the heading of the hidden feeds, or to the page when that is gone too |
 | Storage | The `hidden_feeds` table. There is no limit on the number, and a hidden feed stays hidden until it is taken out |
 | What the LLM is told | The name and the URL of up to 300 hidden feeds, the ones hidden last (`MAX_HIDDEN_SENT`), with the instruction not to recommend them. They add to the input tokens of a search |
 | When the LLM suggests one anyway | It is not shown. A feed counts as hidden when its URL is the same, or when both the site and the name are the same (the RSS and the Atom feed of one site; `http` or `https` and a trailing `/` in the URL of the site make no difference). Another feed of the same site with a different name is still shown, and so is a feed already subscribed, unless it was hidden itself |
