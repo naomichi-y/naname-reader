@@ -240,6 +240,18 @@ test('a site that asks to wait (429, 503, Retry-After) is not requested again at
   }
 });
 
+test('a feed whose first fetch was asked to wait is still looked up from the site page on a later failure', async () => {
+  const feed = addFeed({ url: 'https://203.0.113.10/moved.xml', site_url: 'https://203.0.113.10/' });
+  stub = stubFetch(() => new Response('slow down', { status: 429 }));
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).last_fetched_at, null);
+  stub.restore();
+  stub = stubFetch(() => new Response('gone', { status: 404 }));
+  await refreshFeed(getFeed(feed.id));
+  assert.ok(stub.calls.length > 1);
+  assert.ok(getFeed(feed.id).last_fetched_at);
+});
+
 test('a feed that has never been fetched is rediscovered from the site page', async () => {
   stub = stubFetch((url) =>
     url === 'https://203.0.113.10/'

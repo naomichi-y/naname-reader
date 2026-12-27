@@ -228,7 +228,9 @@ export async function refreshFeed(feed) {
     }
     const now = Date.now();
     const failCount = (feed.fail_count || 0) + 1;
-    markFailed.run(now, String(describeError(err)).slice(0, 300), failCount, now + retryDelay(failCount, err.retryAfter, now), feed.id);
+    // Left empty when the search of the site page was put off, so that a later failure still does it
+    const fetchedAt = !feed.last_fetched_at && asksToWait(err) ? null : now;
+    markFailed.run(fetchedAt, String(describeError(err)).slice(0, 300), failCount, now + retryDelay(failCount, err.retryAfter, now), feed.id);
     return 0;
   }
 }
