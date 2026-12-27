@@ -21,7 +21,7 @@ A self-hosted RSS reader with AI summaries and translation built in. It summariz
 - **Articles picked for you.** Home opens with the latest articles. Switch to "AI picks" and the LLM chooses, from your unread articles, the ones close to what you opened recently.
 - **A login that is safe from the first minute.** Creating the account needs a one-time code printed to the server log, so nobody else can claim a fresh install. After that, sign in with a password or a passkey; repeated failures are slowed down.
 
-It also has what you expect from a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old read articles.
+It also has what you expect from a reader: full-text extraction, search, bookmarks, categories, OPML import and export, `j` / `k` navigation, light and dark themes, an English and a Japanese UI, and automatic cleanup of old articles (bookmarks are kept).
 
 Naname Reader is built for one person. It has a single account.
 
