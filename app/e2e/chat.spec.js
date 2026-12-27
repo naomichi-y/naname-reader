@@ -108,6 +108,44 @@ test('a question is sent with Enter, the answer appears below it, and the conver
   await expect(panel(page).locator('.chat-message')).toHaveCount(3);
 });
 
+// The answer is written by hand, piece by piece, through window.chatStream
+const streamByHand = (page) =>
+  page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (url, init) => {
+      if (init?.method !== 'POST' || !String(url).endsWith('/chat')) return original(url, init);
+      const body = new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          window.chatStream = {
+            write: (event) => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`)),
+            close: () => controller.close(),
+            fail: () => controller.error(new TypeError('network error')),
+          };
+        },
+      });
+      return Promise.resolve(new Response(body, { headers: { 'content-type': 'application/x-ndjson' } }));
+    };
+  });
+const write = (page, event) => page.evaluate((e) => window.chatStream.write(e), event);
+const ask = async (page, question) => {
+  await panel(page).getByLabel('Question').fill(question);
+  await panel(page).getByLabel('Question').press('Enter');
+  await page.waitForFunction(() => window.chatStream);
+};
+
+test('a connection that breaks partway says that the answer was interrupted, and puts the question back', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await chatIcon(page.locator('.preview')).click();
+  await streamByHand(page);
+  await ask(page, 'What is it about?');
+  await write(page, { text: 'It is ' });
+  await expect(panel(page).getByText('It is')).toBeVisible();
+  await page.evaluate(() => window.chatStream.fail());
+  await expect(panel(page).locator('.dialog-error')).toHaveText('The answer was interrupted. Open the chat again to see whether it was saved.');
+  await expect(panel(page).getByLabel('Question')).toHaveValue('What is it about?');
+});
+
 test('Enter that confirms a conversion of an input method does not send, also in the way Safari reports it (keyCode 229 without isComposing)', async ({ page, app }) => {
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
   await chatIcon(page.locator('.preview')).click();

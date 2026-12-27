@@ -29,13 +29,20 @@ async function askChat(id, question, onText) {
   let buffer = '';
   let messages = null;
   for (;;) {
-    const { value, done } = await reader.read();
+    const { value, done } = await reader.read().catch(() => {
+      throw new Error(t('chat.interrupted'));
+    });
     buffer += value ?? '';
     const lines = buffer.split('\n');
     buffer = done ? '' : lines.pop();
     for (const line of lines) {
       if (!line.trim()) continue;
-      const event = JSON.parse(line);
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        throw new Error(t('chat.interrupted'));
+      }
       if (event.error) throw new Error(event.error);
       if (event.text) onText(event.text);
       if (event.messages) messages = event.messages;
