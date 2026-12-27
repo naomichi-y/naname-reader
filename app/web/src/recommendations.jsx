@@ -150,7 +150,12 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
     const buttons = [...body.current.querySelectorAll(selector)];
     const index = buttons.indexOf(button);
     pressed.current = { button, selector, after: buttons.slice(index + 1), before: buttons.slice(0, index) };
-    request(url).catch(onError).then(() => setChanges((n) => n + 1));
+    request(url)
+      .catch((err) => {
+        pressed.current = null;
+        onError(err);
+      })
+      .then(() => setChanges((n) => n + 1));
   };
   const enough = data && data.opened >= data.min_opened;
 

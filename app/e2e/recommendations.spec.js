@@ -262,3 +262,24 @@ test('with the keyboard, hiding the second of two feeds of one site, which remov
   await expect(page.locator('.recommend-feed')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Hide "Blog B"' })).toBeFocused();
 });
+
+test('after "Hide" failed, a later search that drops the feed does not move the focus to another feed', async ({ page, app }) => {
+  const feed = (n) => ({ ...RESULT.feeds[0], url: `http://127.0.0.1/${n}.xml`, title: `Blog ${n}`, articles: [] });
+  save(app.db, { ...RESULT, feeds: [1, 2].map(feed) });
+  open(app.db, 5);
+  await page.route('**/api/recommendations/hidden', (route) => route.abort());
+  await page.route('**/api/recommendations', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ json: { ...RESULT, hidden: [], all_hidden: false, opened: 5, min_opened: 5, running: false, feeds: [{ ...feed(2), subscribed: false }] } });
+  });
+  await page.goto('/recommendations');
+  const failed = page.waitForEvent('requestfailed');
+  await page.getByRole('button', { name: 'Hide "Blog 1"' }).focus();
+  await page.keyboard.press('Enter');
+  await failed;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.locator('.recommend-feed')).toHaveCount(1);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByRole('button', { name: 'Hide "Blog 2"' })).not.toBeFocused();
+});
