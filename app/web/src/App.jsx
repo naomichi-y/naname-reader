@@ -245,6 +245,13 @@ export default function App() {
     return () => clearInterval(timer);
   }, [refreshing, loadFeeds]);
 
+  // The browser can bring the page back from memory after logout: the request then gets 401 and leads to the login page
+  useEffect(() => {
+    const onShow = (e) => e.persisted && loadFeeds().catch(() => {});
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, [loadFeeds]);
+
   const requestSeq = useRef(0);
   const loadArticles = useCallback(async () => {
     const seq = ++requestSeq.current;

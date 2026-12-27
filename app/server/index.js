@@ -60,7 +60,8 @@ app.use('*', async (c, next) => {
   // A redirect to the login page or the app's HTML can also be the answer there, and must not be kept
   const isAsset = c.req.path.startsWith('/assets/') && c.res.ok && !c.res.headers.get('content-type')?.startsWith('text/html');
   if (isAsset) c.header('Cache-Control', 'public, max-age=31536000, immutable');
-  else c.header('Cache-Control', 'no-cache');
+  // Not even no-cache: the browser could show what was on the screen again after logout
+  else c.header('Cache-Control', 'no-store');
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('X-Robots-Tag', 'noindex');
   c.header('Strict-Transport-Security', `max-age=${HSTS_MAX_AGE_SECONDS}`);

@@ -119,13 +119,13 @@ test('returns 401 when not logged in', async () => {
   assert.equal(res.status, 401);
 });
 
-test('responses carry security headers and are not stored, except for pages', async () => {
+test('responses carry security headers and are not kept by the browser', async () => {
   const { headers } = await call('/feeds');
   assert.match(headers.get('content-security-policy'), /default-src 'self'/);
   assert.match(headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal(headers.get('x-content-type-options'), 'nosniff');
   assert.equal(headers.get('referrer-policy'), 'no-referrer');
-  assert.equal(headers.get('cache-control'), 'no-cache');
+  assert.equal(headers.get('cache-control'), 'no-store');
   assert.equal(headers.get('strict-transport-security'), 'max-age=31536000');
   assert.equal(headers.get('x-robots-tag'), 'noindex');
 });
@@ -831,7 +831,7 @@ test('a login redirect or a page under /assets/ is not kept in a cache', async (
   const at = (path, headers) => fetch(new URL(path, base), { headers, redirect: 'manual' });
   const redirect = await at('/assets/index-old.js');
   assert.equal(redirect.status, 302);
-  assert.equal(redirect.headers.get('cache-control'), 'no-cache');
+  assert.equal(redirect.headers.get('cache-control'), 'no-store');
 });
 
 test('marking an article as unread records when, so that it is kept for the whole period again', async () => {

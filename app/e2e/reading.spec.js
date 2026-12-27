@@ -10,6 +10,14 @@ test('redirects to login when not logged in', async ({ playwright, app }) => {
   await request.dispose();
 });
 
+test('a page that the browser brings back after logout goes to the login page at once', async ({ page, context }) => {
+  await page.goto('/feeds');
+  await expect(items(page).first()).toBeVisible();
+  await context.clearCookies();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect(page).toHaveURL(/\/auth\/login\?next=%2Ffeeds$/);
+});
+
 test('home shows recent articles as tiles', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.tile .tile-title').first()).toHaveText('AWS Lambda update');

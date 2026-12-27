@@ -154,7 +154,7 @@ docker compose logs --tail 20 app  # Check the startup
 - Development mode includes the development dependencies, and half-finished code that has been saved runs as it is. For an environment that you keep using without touching it, production mode is the better fit.
 - The data is in `/data/naname-reader.db` on the `app_data` volume. It is not lost when the container is rebuilt.
 - Tables and columns are added by `db.js` at startup. No separate migration work is needed.
-- The HTML of the UI is revalidated every time (`no-cache`), and the files under `/assets/` are kept for a long time because the hash of the content is in the file name. After applying a change, reloading the browser gives you the new UI.
+- The HTML of the UI and the API responses are not kept by the browser (`no-store`), so that what was on the screen cannot be shown again after logout, and the files under `/assets/` are kept for a long time because the hash of the content is in the file name. After applying a change, reloading the browser gives you the new UI.
 
 ## Scheduled jobs
 
