@@ -85,7 +85,7 @@ export const settledGuids = (feedId) =>
     .all({ id: feedId, limit: MAX_SETTLED_GUIDS / 2 })
     .map((row) => row.guid);
 
-const parseFor = (feed, res) => parseFeed(res.text, { feedUrl: feed.url, siteUrl: feed.site_url, skip: settledGuids(feed.id) });
+const parseFor = (feed, res) => parseFeed(res.text, { feedUrl: res.url, siteUrl: feed.site_url, skip: settledGuids(feed.id) });
 
 function storeItems(feed, parsed) {
   const now = Date.now();

@@ -418,3 +418,16 @@ test('at most 1,000 guids are loaded for a fetch, and an older article still in 
   assert.equal(getFeed(id).last_error, null);
   assert.equal(articlesOf(id).length, 600);
 });
+
+test('relative links of a feed that redirects are resolved against the address it was read from', async () => {
+  const moved = 'http://203.0.113.20/new/feed.xml';
+  stub = stubFetch((url) =>
+    url === moved
+      ? xmlResponse('<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>/</link><item><title>A</title><link>/a</link></item></channel></rss>')
+      : new Response(null, { status: 301, headers: { location: moved } }),
+  );
+  const feed = addFeed();
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).site_url, 'http://203.0.113.20/');
+  assert.deepEqual(articlesOf(feed.id).map((a) => a.url), ['http://203.0.113.20/a']);
+});
