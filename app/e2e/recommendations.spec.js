@@ -206,3 +206,28 @@ test('hiding a feed that a newer search replaced shows the reason and loads the 
   await expect(page.getByRole('button', { name: 'Hide "Newer Blog"' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hide "Suggested Blog"' })).toHaveCount(0);
 });
+
+test('with the keyboard, the focus moves on to the next feed after "Hide" and "Show again", and stays on the page when none is left', async ({ page, app }) => {
+  const feed = (n) => ({ ...RESULT.feeds[0], url: `http://127.0.0.1/${n}.xml`, title: `Blog ${n}`, articles: [] });
+  save(app.db, { ...RESULT, feeds: [1, 2, 3].map(feed) });
+  open(app.db, 5);
+  await page.goto('/recommendations');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await button('Hide "Blog 2"').focus();
+  await page.keyboard.press('Enter');
+  await expect(button('Hide "Blog 3"')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(button('Hide "Blog 1"')).toBeFocused();
+  await page.keyboard.press('Enter');
+  const summary = page.locator('.recommend-hidden summary');
+  await expect(summary).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  for (let left = 2; left >= 0; left--) {
+    await page.locator('.recommend-hidden button').first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.recommend-hidden button')).toHaveCount(left);
+    await expect(left ? page.locator('.recommend-hidden button').first() : page.locator('.recommendations .page-body')).toBeFocused();
+  }
+});

@@ -111,7 +111,7 @@ function HiddenFeeds({ feeds, onUnhide }) {
           <div key={feed.url} className="settings-row">
             <Favicon feed={feed} />
             <FeedLabel feed={feed} />
-            <button className="link" aria-label={t('recommendations.unhide_aria', { title: feed.title })} onClick={() => onUnhide(feed.url)}>
+            <button className="link" aria-label={t('recommendations.unhide_aria', { title: feed.title })} onClick={(e) => onUnhide(e, feed.url)}>
               {t('recommendations.unhide')}
             </button>
           </div>
@@ -126,13 +126,28 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
   const [changes, setChanges] = useState(0);
   // Reload when a feed is added or deleted, so that "Added" follows the feed list, and when one is hidden or shown again
   const { data, busy, find } = useRecommendations(api.recommendations, api.findRecommendations, `${feeds.length}:${changes}`, onError);
-  const change = (request) => (url) => request(url).catch(onError).then(() => setChanges((n) => n + 1));
+  const body = useRef(null);
+  const pressed = useRef(null);
+  // The pressed button goes away with its row. Without this, the next Tab starts from the top of the page
+  useEffect(() => {
+    if (!pressed.current || pressed.current.button.isConnected) return;
+    const { selector, index } = pressed.current;
+    pressed.current = null;
+    if (document.activeElement !== document.body) return;
+    const buttons = body.current.querySelectorAll(selector);
+    (buttons[Math.min(index, buttons.length - 1)] ?? body.current.querySelector('.recommend-hidden summary') ?? body.current).focus();
+  }, [data]);
+  const press = (selector, request) => (event, url) => {
+    const button = event.currentTarget;
+    pressed.current = { button, selector, index: [...body.current.querySelectorAll(selector)].indexOf(button) };
+    request(url).catch(onError).then(() => setChanges((n) => n + 1));
+  };
   const enough = data && data.opened >= data.min_opened;
 
   return (
     <section className="page recommendations">
       <PageHeader title={t('recommendations.title')} onMenu={onMenu} />
-      <div className="page-body">
+      <div className="page-body" ref={body} tabIndex={-1}>
         <p className="hint settings-note">{t('recommendations.hint')}</p>
         {!data ? (
           <Loading />
@@ -163,7 +178,7 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
                         <button className="link" aria-label={t('recommendations.add_aria', { title: feed.title })} onClick={() => onAdd(feed.url)}>
                           {t('recommendations.add')}
                         </button>
-                        <button className="link" aria-label={t('recommendations.hide_aria', { title: feed.title })} onClick={() => change(api.hideRecommendation)(feed.url)}>
+                        <button className="link recommend-hide" aria-label={t('recommendations.hide_aria', { title: feed.title })} onClick={(e) => press('.recommend-hide', api.hideRecommendation)(e, feed.url)}>
                           {t('recommendations.hide')}
                         </button>
                       </>
@@ -197,7 +212,7 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
                 ))}
               </div>
             )}
-            {data.hidden.length > 0 && <HiddenFeeds feeds={data.hidden} onUnhide={change(api.unhideRecommendation)} />}
+            {data.hidden.length > 0 && <HiddenFeeds feeds={data.hidden} onUnhide={press('.recommend-hidden button', api.unhideRecommendation)} />}
           </>
         )}
       </div>
