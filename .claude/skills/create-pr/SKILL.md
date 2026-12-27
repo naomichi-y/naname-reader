@@ -106,7 +106,7 @@ Then:
 
 ## 3. Run all the tests
 
-The tests come after the reviews, so that one run covers the fixes too. Run them on the commit that is to be pushed: the one recorded in step 1, or the one recorded after the fixes of step 2. Run them also when the reviews were skipped. Only when a Must is left that was not fixed, skip them, because nothing is pushed: say so in the report.
+The tests come after the reviews, so that one run covers the fixes too. Run them on the commit that is to be pushed: the one recorded in step 1, or the one recorded after the fixes of step 2. Run them also when the reviews were skipped, and when a Must is left that was not fixed: the fixes of step 2 are on the branch by then, and must not stay there untested.
 
 Run both suites with the commands in "Tests" in `README.md`, exactly as written there (they run in Docker, so Node.js on the host is not needed).
 
@@ -137,7 +137,7 @@ Report in one table, Must first, in the language the user is writing in:
 - The ID is a link to the place of the finding (the path from the root of the repository, with `#L` and the line). There is no separate column for the location.
 - Source is `code-review` or `security-review`.
 - If the same problem comes from both, write it once and name both sources.
-- Above the table, write the test results (unit, E2E; or that they were skipped because of a Must), which reviews ran to the end and over which range, and the number of findings per class, fixed and not fixed. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
+- Above the table, write the test results (unit, E2E), which reviews ran to the end and over which range, and the number of findings per class, fixed and not fixed. If a review was not run, put a warning first, before everything else: the name of the review, why it was not run, and that its findings are missing from the table. If the branch is behind `develop` (step 1.5), say so here.
 - If there is no finding, say so in one line and leave out the table.
 
 Then:
@@ -145,7 +145,7 @@ Then:
 "Must", "Suggestion" and "IMO" below mean the findings that are not fixed.
 
 - **One or more Must**: stop. Do not push and do not create the pull request. When the user has the fixes made and committed, report that they are committed and ask the user to type `/create-pr` again. Do not start the reviews and the tests again on your own: a run ends in a push, so the user starts each one.
-   - The user can reject a Must (it is not a real problem) or lower it to Suggestion, by its ID. Only the user decides this: do not suggest it just to get past the stop. Then continue in the same run, as long as no other Must is left: run the tests of step 3, which were skipped, and go on by the rules below. If the finding is reported again later in the conversation, keep the user's decision and say so in the table.
+   - The user can reject a Must (it is not a real problem) or lower it to Suggestion, by its ID. Only the user decides this: do not suggest it just to get past the stop. Then continue in the same run by the rules below, as long as no other Must is left. If the finding is reported again later in the conversation, keep the user's decision and say so in the table.
 - **Suggestion or IMO only**: show the table and ask whether to go ahead as is. Go on to step 5 only after the user says yes.
 - **Findings were fixed in this run, and none is left**: show the table and ask whether to go ahead, because the user has not seen the fixes. Go on to step 5 only after the user says yes.
 - **No finding at all**: go on to step 5.
