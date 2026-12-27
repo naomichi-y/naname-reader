@@ -21,7 +21,10 @@ function resolveSrcset(value, base) {
     rest = rest.slice(url.length);
     let descriptor = '';
     if (url.endsWith(',')) {
-      url = url.replace(/,+$/, '');
+      // /,+$/ takes quadratic time on a long run of commas that is not at the end
+      let end = url.length;
+      while (url[end - 1] === ',') end--;
+      url = url.slice(0, end);
     } else {
       descriptor = /^[^,]*/.exec(rest)[0];
       rest = rest.slice(descriptor.length);

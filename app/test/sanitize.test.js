@@ -77,3 +77,11 @@ test('text taken from HTML keeps a space where a paragraph, line or list item en
   assert.equal(toText('<h2>Title</h2><div>Body with <b>bold</b>text</div>'), 'Title Body with boldtext');
   assert.equal(toText('<p>a</p>'.repeat(3)), 'a a a');
 });
+
+test('a srcset with a very long run of commas is read in a short time', () => {
+  const srcset = `a${','.repeat(160000)}b, /x.png 2x`;
+  const started = Date.now();
+  const html = cleanHtml(`<picture><source srcset="${srcset}"><img src="/i.png"></picture>`, 'http://203.0.113.1/');
+  assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+  assert.match(html, /http:\/\/203\.0\.113\.1\/x\.png 2x/);
+});
