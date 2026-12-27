@@ -37,7 +37,7 @@
 
 ## LLM のモデル
 
-要約に使うモデルは、「設定」の「全般」タブ（`/settings`）の「LLM のモデル」で選びます。翻訳エンジンが LLM のときの翻訳（[translation.md](translation.md)）、おすすめフィード（[recommendations.md](recommendations.md)）、ホームの AI のおすすめ（[home-search.md](home-search.md)）にも、同じモデルを使います。以前は「要約のモデル」という名前でした（選んであった値は引き継ぎます）。
+要約に使うモデルは、「設定」の「全般」タブ（`/settings`）の「LLM のモデル」で選びます。記事のチャット（[chat.md](chat.md)）、翻訳エンジンが LLM のときの翻訳（[translation.md](translation.md)）、おすすめフィード（[recommendations.md](recommendations.md)）、ホームの AI のおすすめ（[home-search.md](home-search.md)）にも、同じモデルを使います。以前は「要約のモデル」という名前でした（選んであった値は引き継ぎます）。
 
 | 項目 | 仕様 |
 |---|---|
@@ -45,7 +45,7 @@
 | 開発元 | Amazon Bedrock のモデルは、モデルの欄の中で開発元ごとにまとめて出す（Anthropic、Amazon、OpenAI など）。開発元は ID の 2 つめの部分から読む（`global.openai.…` → OpenAI。`settings.js` の `VENDOR_NAMES`） |
 | 提供元の欄の初めの値 | いま選んでいるモデルの提供元。選んでいなければ「使わない」。提供元を切り替えただけでは保存せず、モデルを選んだときに保存する。「使わない」を選んだときは、すぐに保存する |
 | 初めの値 | 「使わない」（`none`）。モデルを選ぶまで、何も呼ばず、費用もかからない。これが初めの値になった時点でフィードがあった環境は、以前の初めの値の Amazon Bedrock の Claude Sonnet 5.6 を引き継ぐ（起動時に 1 度だけ設定に書く。`db.js`） |
-| 「使わない」のあいだ | 「要約」のアイコンを出さず、保存済みの要約も開けない。「テスト」も出さない。モデルの欄は隠す。翻訳エンジンに LLM は選べない（[translation.md](translation.md)） |
+| 「使わない」のあいだ | 「要約」のアイコンを出さず、保存済みの要約も開けない。「テスト」も出さない。チャットのアイコンも出さない（[chat.md](chat.md)）。モデルの欄は隠す。翻訳エンジンに LLM は選べない（[translation.md](translation.md)） |
 | API キーのない提供元のモデル | 提供元の名前に「API キーが未設定」と付けて出すが、選べない |
 | 保存先 | サーバーの `settings` テーブル。ブラウザごとではなく、アプリ全体で 1 つ |
 | 変えたとき | 次に作る要約と訳から新しいモデルを使う。それまでに作った要約と訳はそのまま使い、作り直さない |
@@ -143,7 +143,7 @@ OpenAI のモデルの一覧は、OpenAI の Models API（`GET /v1/models`）か
 
 ## LLM の呼び出し
 
-クライアントは `llm-client.js` にあり、要約と LLM での翻訳は `complete()` だけを呼びます。`complete()` が、選んだモデルの提供元と呼び方に合わせて呼び出し先を選びます。送る指示と記事は、どの呼び方でも同じです。
+クライアントは `llm-client.js` にあり、要約と LLM での翻訳は `complete()` だけを呼びます。チャットは `stream()` を呼びます。呼び出し先の選び方は同じで、回答を届いた分から順に渡します（[chat.md](chat.md)）。`complete()` が、選んだモデルの提供元と呼び方に合わせて呼び出し先を選びます。送る指示と記事は、どの呼び方でも同じです。
 
 | 項目 | 仕様 |
 |---|---|
@@ -179,7 +179,7 @@ OpenAI のモデルの一覧は、OpenAI の Models API（`GET /v1/models`）か
 
 ## 使用量の記録
 
-要約を頼むたびに、対象の記事、頼んだモデルの ID、入力と出力のトークン数を `summary_calls` に記録します（応答に入っているモデル名は形が違うことがあり、単価を ID で引けなくなるため、頼んだ ID を残します）。失敗したときも記録します。要約は、種別 `summary` として記録します。同じテーブルに、おすすめフィードの検索も、種別 `recommend` として入ります（[recommendations.md](recommendations.md)）。ホームの AI のおすすめは、種別 `recommend_articles` です（[home-search.md](home-search.md)）。
+要約を頼むたびに、対象の記事、頼んだモデルの ID、入力と出力のトークン数を `summary_calls` に記録します（応答に入っているモデル名は形が違うことがあり、単価を ID で引けなくなるため、頼んだ ID を残します）。失敗したときも記録します。要約は、種別 `summary` として記録します。同じテーブルに、おすすめフィードの検索も、種別 `recommend` として入ります（[recommendations.md](recommendations.md)）。ホームの AI のおすすめは、種別 `recommend_articles` です（[home-search.md](home-search.md)）。記事のチャットの質問は、種別 `chat` です（[chat.md](chat.md)）。
 集計はアナリティクスの「要約」タブで見られます（[analytics.md](analytics.md)）。
 
 ## API

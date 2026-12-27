@@ -196,8 +196,19 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS summary_calls_at ON summary_calls (at);
 `);
 if (!db.prepare('PRAGMA table_info(summary_calls)').all().some((c) => c.name === 'kind')) {
-  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations) / recommend_articles (articles chosen for Home)
+  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations) / recommend_articles (articles chosen for Home) / chat (questions about an article)
 }
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS chat_messages (
+    id         INTEGER PRIMARY KEY,
+    article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+    role       TEXT NOT NULL,              -- user / assistant
+    content    TEXT NOT NULL,
+    at         INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS chat_messages_article ON chat_messages (article_id, id);
+`);
 
 // Drop the tables of the X feature (referencing children first)
 for (const table of ['x_api_calls', 'x_posts', 'x_keywords']) db.exec(`DROP TABLE IF EXISTS ${table}`);

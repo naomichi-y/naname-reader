@@ -37,10 +37,11 @@ The fetched full text is saved, and the saved copy is used from then on.
 | External link | Opens the original article in a new tab |
 | Copy | Copies the URL of the original article to the clipboard. When pressed, it changes to a check mark for 1.5 seconds only |
 | Summary | Opens or closes the summary in the translation language below the title ([summary.md](summary.md)) |
+| Chat | Opens or closes the chat panel about the article at the bottom right ([chat.md](chat.md)) |
 | Translation (a line-drawn icon of a character next to the letter "A") | Switches between "Show {language} translation" and "Show original only". Original only at first. It is not colored |
 | Bookmark | Adds to or removes from the bookmarks |
 
-The top of the full-text modal of the original article also has the icons for opening the original article in a new tab, copying the URL, summary, translation, and bookmark. Articles opened from a tile on Home or in search can also be bookmarked here. When the full text could not be fetched, the feed content is shown with a note saying so. For articles without a URL of the original page, the open icon and the URL copy are not shown.
+The top of the full-text modal of the original article also has the icons for opening the original article in a new tab, copying the URL, summary, chat, translation, and bookmark. Articles opened from a tile on Home or in search can also be bookmarked here. When the full text could not be fetched, the feed content is shown with a note saying so. For articles without a URL of the original page, the open icon and the URL copy are not shown.
 
 The toolbar has "Mark as read / Mark as unread". On narrow screens, "← Back to list" is also shown.
 
@@ -82,4 +83,5 @@ Available when the focus is not in an input field.
 | `POST /api/articles/:id/fulltext` | Fetch the full text from the original page and save it |
 | `POST /api/articles/:id/translate` | Translate (the full text if `full` is true) |
 | `POST /api/articles/:id/summarize` | Summarize ([summary.md](summary.md)) |
+| `GET /api/articles/:id/chat`, `POST /api/articles/:id/chat` | The saved chat of the article, and asking a question ([chat.md](chat.md)) |
 | `POST /api/mark-read` | Mark all unread articles in the given scope as read at once. Records that they were read with "Mark all read" |

@@ -22,6 +22,7 @@ Before opening the code, read in this order.
 | The article list, preview, read state, bookmarks | `docs/en/articles.md` |
 | Translation, the top and bottom panes | `docs/en/translation.md` |
 | Article summaries (Amazon Bedrock) | `docs/en/summary.md` |
+| Chat about an article | `docs/en/chat.md` |
 | Recommended feeds | `docs/en/recommendations.md` |
 | Analytics, usage totals | `docs/en/analytics.md` |
 | Display language, UI text | `docs/en/display-language.md` |
@@ -102,7 +103,7 @@ These are the types of defects found when the whole source was reviewed on 2026-
 - Do not send the parts known not to be translated or used (such as code).
 - Input that exceeds the limit is split or dropped before sending (do not send it and let it fail).
 - Look at why the model stopped (cut off at the output limit, refused) before saving its output. A saved result is reused, so a broken one stays (a summary cut off partway was saved as a normal one).
-- When several paths have the same shape (everything that calls `complete` in `llm-client.js`: translation, summary, recommended feeds, AI picks), a check that one has is needed in the others too.
+- When several paths have the same shape (everything that calls `complete` or `stream` in `llm-client.js`: translation, summary, recommended feeds, AI picks, chat), a check that one has is needed in the others too.
 - The ID kept in the usage record has the same shape as the key used to look up the rate (the name in the response may have a different shape).
 
 **Server (values coming from outside)**

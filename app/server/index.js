@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { bodyLimit } from 'hono/body-limit';
+import { stream } from 'hono/streaming';
 import { db } from './db.js';
 import { HttpError } from './net.js';
 import { discoverFeed, saveParsed, refreshFeed, refreshAll, isRefreshing } from './feeds.js';
@@ -27,6 +28,7 @@ import { refreshPrices, PRICE_REFRESH_MS } from './pricing.js';
 import { toText } from './sanitize.js';
 import { refreshAnthropicModels, refreshOpenAiModels, refreshBedrockModels, providerModelsError } from './llm-client.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS } from './summarize.js';
+import { askArticle, chatMessages, clearChats, ChatError, MAX_QUESTION_CHARS } from './chat.js';
 import { recommendations, refreshRecommendations, RecommendError } from './recommend.js';
 import { articleRecommendations, refreshArticleRecommendations } from './recommend-articles.js';
 import { installAuth } from './auth.js';
@@ -436,17 +438,22 @@ api.post('/articles/:id/fulltext', async (c) => {
 
 const summarizing = new Map();
 
-async function summarizeArticle(article, language) {
+// The feed content is often only an excerpt, so the LLM is given the full text when it can be fetched
+async function textForLlm(article) {
   let fullHtml = article.full_html;
   if (!fullHtml && article.url) {
     try {
       fullHtml = await extractFullText(article.url);
       db.prepare('UPDATE articles SET full_html = ? WHERE id = ?').run(fullHtml, article.id);
     } catch (err) {
-      console.error('fulltext for summary failed:', err.message);
+      console.error('fulltext for the LLM failed:', err.message);
     }
   }
-  const text = toText(fullHtml || article.content_html);
+  return toText(fullHtml || article.content_html);
+}
+
+async function summarizeArticle(article, language) {
+  const text = await textForLlm(article);
   if (text.length < MIN_INPUT_CHARS) throw new HttpError(400, t('summary.too_short'));
   const summary = await summarize({ title: article.title, text, language: languageName(language) });
   db.prepare('UPDATE articles SET summary = ?, summary_lang = ? WHERE id = ?').run(summary, language, article.id);
@@ -470,15 +477,52 @@ api.post('/articles/:id/summarize', async (c) => {
   return c.json({ article: getArticle(article.id) });
 });
 
-function summaryFailure(err) {
+function llmFailure(err, area, OwnError, text) {
   if (err instanceof HttpError) return err;
-  console.error('summarize failed:', err.name, err.status ?? '', err.message);
-  if (err instanceof SummaryError) return new HttpError(502, t('summary.error', { reason: err.message }));
+  console.error(`${area} failed:`, err.name, err.status ?? '', err.message);
+  if (err instanceof OwnError) return new HttpError(502, text.error(err.message));
   // 403 is returned when the instance role lacks permission or the model has not been enabled
   const provider = llmProviderName(getLlmModel());
-  if (err.status === 403 && provider === 'Amazon Bedrock') return new HttpError(502, t('summary.bedrock_permission_error'));
-  return new HttpError(502, t('summary.error', { reason: err.status ? `${provider} ${err.status}` : err.name }));
+  if (err.status === 403 && provider === 'Amazon Bedrock') return new HttpError(502, text.denied());
+  return new HttpError(502, text.error(err.status ? `${provider} ${err.status}` : err.name));
 }
+const summaryFailure = (err) =>
+  llmFailure(err, 'summarize', SummaryError, { error: (reason) => t('summary.error', { reason }), denied: () => t('summary.bedrock_permission_error') });
+const chatFailure = (err) =>
+  llmFailure(err, 'chat', ChatError, { error: (reason) => t('chat.error', { reason }), denied: () => t('chat.bedrock_permission_error') });
+
+api.get('/articles/:id/chat', (c) => c.json({ messages: chatMessages(getArticle(c.req.param('id')).id) }));
+
+const answering = new Set();
+
+api.post('/articles/:id/chat', async (c) => {
+  const article = getArticle(c.req.param('id'));
+  const body = await c.req.json().catch(() => ({}));
+  const question = typeof body.question === 'string' ? body.question.trim() : '';
+  // Read once here: the full text is fetched before the call, and the setting may change meanwhile
+  const model = getLlmModel();
+  if (model === NONE) throw new HttpError(400, t('chat.no_model'));
+  if (!question) throw new HttpError(400, t('chat.no_question'));
+  if (question.length > MAX_QUESTION_CHARS) throw new HttpError(400, t('chat.too_long', { n: MAX_QUESTION_CHARS }));
+  if (answering.has(article.id)) throw new HttpError(409, t('chat.busy'));
+  answering.add(article.id);
+  c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
+  c.header('X-Accel-Buffering', 'no');
+  // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
+  return stream(c, async (out) => {
+    const send = (event) => out.write(`${JSON.stringify(event)}\n`).catch(() => {});
+    try {
+      const text = await textForLlm(article);
+      if (!text) throw new HttpError(400, t('chat.no_text'));
+      const messages = await askArticle({ article, text, question, model, onText: (delta) => send({ text: delta }) });
+      await send({ messages });
+    } catch (err) {
+      await send({ error: chatFailure(err).message });
+    } finally {
+      answering.delete(article.id);
+    }
+  });
+});
 
 const translating = new Map();
 
@@ -632,6 +676,8 @@ api.delete('/cache/summaries', (c) => {
   const { changes } = db.prepare('UPDATE articles SET summary = NULL, summary_lang = NULL WHERE summary IS NOT NULL').run();
   return c.json({ deleted: Number(changes) });
 });
+
+api.delete('/cache/chats', (c) => c.json({ deleted: clearChats() }));
 
 api.get('/settings', (c) => c.json(settings()));
 

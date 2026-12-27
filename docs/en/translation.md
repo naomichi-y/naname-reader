@@ -172,15 +172,17 @@ When a translation fails, the translation pane shows "Could not translate (reaso
 
 ## Deleting saved translations and summaries
 
-Saved translations and saved summaries are deleted with separate buttons in the "General" tab of the settings. They are for having them created again, for example after the LLM model or the translation engine is changed.
+Saved translations, saved summaries, and saved chats are deleted with separate actions in the "General" tab of the settings, in the "…" menu of each section. They are for having them created again, for example after the LLM model or the translation engine is changed.
 
 | Button | Where it is | What is deleted |
 |---|---|---|
-| "Delete saved translations" | In the row of the select box of "Translation engine", after "Test" | On every article: the translation of the title, of the body, and of the full text, and the detected source language. Translations by an LLM are included |
-| "Delete saved summaries" | In the row of the select boxes of "LLM model", after "Test" | On every article: the summary |
+| "Delete saved translations" | In the "…" menu of "Translation engine" | On every article: the translation of the title, of the body, and of the full text, and the detected source language. Translations by an LLM are included |
+| "Delete saved summaries" | In the "…" menu of "LLM model" | On every article: the summary |
+| "Delete saved chats" | In the "…" menu of "LLM model", after "Delete saved summaries" | On every article: the saved chat ([chat.md](chat.md)). The confirmation does not mention billing, because nothing is created again |
 
 | Item | Specification |
 |---|---|
+| Where the actions are | Each of the two sections has one "…" button after "Test" (its label is "Saved summaries and chats" or "Saved translations"). Pressing it opens a menu that lists the delete actions in the error color. The menu closes when an action is chosen, with Escape, or with a click outside it, and it is shifted so that it stays inside the screen. "Test" and "…" are filled buttons, so that they do not look like the select boxes |
 | When the buttons are shown | Always, also while "Do not use" is chosen (translations and summaries saved earlier may remain) |
 | What is kept | The articles themselves, the fetched full text, read state, bookmarks, the usage records (Analytics), and the settings. One button does not delete what the other deletes |
 | Confirmation | A dialog asks before deleting, and says that the articles are kept and that a translation (or a summary) is created again when an article is translated (or summarized). It does not mention the cost. Cancelling deletes nothing |
@@ -198,6 +200,7 @@ Even when a translation fails partway, what was sent until then is billed, so it
 | Method and path | Content |
 |---|---|
 | `DELETE /api/cache/translations` | Deletes all saved translations, and returns the number of articles that had one (`deleted`) |
+| `DELETE /api/cache/chats` | Deletes all saved chats ([chat.md](chat.md)) |
 | `GET /api/settings` | The translation language (`language`) and the list of selectable languages (`languages`). The translation engine (`translate_engine`; `none` when none is chosen) and the list of engines (`translate_engines`; each engine has `available` for whether it can be chosen and `key_env` for the name of the environment variable of its API key) |
 | `PUT /api/settings` | Changes the translation language (`language`) and the translation engine (`translate_engine`; `none` for "Do not use"). A language that cannot be chosen, an engine without an API key, LLM while no LLM model is chosen, and an engine not in the list get a 400. When the LLM model is sent in the same request, LLM is judged against that model. When sent together with the display language ([display-language.md](display-language.md)) or the LLM model ([summary.md](summary.md)), nothing is changed if any of the values cannot be chosen |
 | `POST /api/settings/test` | "Test" in the settings (`target` is `translate`). The shape is in "API" in [summary.md](summary.md) |
