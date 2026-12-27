@@ -22,10 +22,12 @@ const insertFeedRow = db.prepare('INSERT OR IGNORE INTO feeds (id, url, title, s
 
 // Returns null when the URL is already registered. SQLite would give the ID of a deleted feed to the next one, and a fetch still running for the deleted one would save its articles there
 export function addFeed({ url, title = '', siteUrl = null, categoryId }) {
-  const id = Math.max(highestFeedId.get().id, Number(readSetting('last_feed_id') ?? 0)) + 1;
-  if (!insertFeedRow.run(id, url, title, siteUrl, categoryId, Date.now()).changes) return null;
-  writeSetting('last_feed_id', id);
-  return id;
+  return transaction(() => {
+    const id = Math.max(highestFeedId.get().id, Number(readSetting('last_feed_id') ?? 0)) + 1;
+    if (!insertFeedRow.run(id, url, title, siteUrl, categoryId, Date.now()).changes) return null;
+    writeSetting('last_feed_id', id);
+    return id;
+  });
 }
 
 async function parseFeed(text, options) {
