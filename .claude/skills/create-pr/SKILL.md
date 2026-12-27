@@ -12,7 +12,7 @@ When a test fails, report it and let the user decide: do not fix it on your own.
 
 A check that could not be run is not a check that passed. Never read a missing result as "passed" or "no finding".
 
-- A command or a test suite that cannot be started, fails for a reason of its own (Docker is not running, no network, not signed in to `gh`), or ends without a result: stop and report which one.
+- A command or a test suite that cannot be started, fails for a reason of its own (Docker is not running, no network, not signed in to `gh`), or ends without a result: stop and report which one. In step 3, report the findings of the reviews and the commits of the fixes too.
 - A review that could not be run (the `code-review` or `security-review` skill is not offered in this session, or it failed or ended without a result): do not stop for this alone, because not every environment offers both skills. Go on with the other review, warn that this review was not run in the report of step 4, and ask the user there whether to go ahead without it. If the user says yes, the pull request body carries the warning (step 5).
 
 ## 1. Check the branch
