@@ -74,23 +74,19 @@ function PasskeySettings({ passwordChanges }) {
   const version = useRef(0);
   const supported = typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function';
 
-  // Read again after a password change, which asks to check the list: a key can have been added elsewhere since it was read
-  useEffect(() => {
-    // An answer that arrives after a newer one would bring back an old list
+  // Always read again rather than taking the list from the answer to a change: a key can have been added elsewhere.
+  // An answer that arrives after a newer request would bring back an old list
+  const load = async () => {
     const requested = ++version.current;
-    const apply = (list, error) => {
-      if (requested !== version.current) return;
-      if (list) setData(list);
-      setLoadError(error);
-    };
-    api.passkeys().then((list) => apply(list, null)).catch((err) => apply(null, err.message));
-  }, [passwordChanges]);
-
-  const changed = (list) => {
-    version.current++;
-    setData(list);
-    setLoadError(null);
+    const [list, error] = await api.passkeys().then((data) => [data, null], (err) => [null, err.message]);
+    if (requested !== version.current) return;
+    if (list) setData(list);
+    setLoadError(error);
   };
+  // A password change asks to check the list
+  useEffect(() => {
+    load();
+  }, [passwordChanges]);
 
   const submit = (e) => {
     e.preventDefault();
@@ -103,7 +99,8 @@ function PasskeySettings({ passwordChanges }) {
         // Registering the same device twice gives InvalidStateError; the user cancelling gives NotAllowedError
         throw new Error(err.name === 'InvalidStateError' ? t('account.passkeys.already_registered') : t('account.passkeys.cancelled'));
       }
-      changed(await api.addPasskey(name, credential.toJSON()));
+      await api.addPasskey(name, credential.toJSON());
+      await load();
       setName('');
       setCurrent('');
     }, t('account.passkeys.registered'));
@@ -112,7 +109,8 @@ function PasskeySettings({ passwordChanges }) {
   const remove = (e, passkey) => {
     e.preventDefault();
     run(async () => {
-      changed(await api.deletePasskey(passkey.id, deleting.current));
+      await api.deletePasskey(passkey.id, deleting.current);
+      await load();
       setDeleting(null);
     }, t('account.passkeys.deleted'));
   };
@@ -121,7 +119,8 @@ function PasskeySettings({ passwordChanges }) {
     e.preventDefault();
     if (editing.name.trim() === passkey.name) return setEditing(null);
     run(async () => {
-      changed(await api.renamePasskey(passkey.id, editing.name));
+      await api.renamePasskey(passkey.id, editing.name);
+      await load();
       setEditing(null);
     }, t('account.passkeys.renamed'));
   };
