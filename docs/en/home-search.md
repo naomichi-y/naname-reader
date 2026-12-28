@@ -33,7 +33,7 @@ The LLM chooses, from the unread articles, the ones close to the articles opened
 | Based on | The same articles as recommended feeds: the latest 50 that were marked as read one at a time, and at least 5 ("Articles the suggestion is based on" in [recommendations.md](recommendations.md)) |
 | Chosen from | Unread articles published in the last 7 days (`CANDIDATE_DAYS` in `recommend-articles.js`), without the categories left out of Home. The newest 200 (`MAX_CANDIDATE_ARTICLES`). The period of Home is not used, because one day often leaves too few |
 | Number chosen | Up to 24 (`MAX_PICKS`). Fewer when few articles match |
-| What is sent | The title (up to 200 characters) and the feed name of each article. The body is not sent. They go to the provider of the chosen model. Tags in a title are handled as for recommended feeds ([recommendations.md](recommendations.md)) |
+| What is sent | The title (up to 200 characters) and the feed name of each article. The body is not sent. They go to the provider of the chosen model. Tags in a title, and a feed named by its URL, are handled as for recommended feeds ([recommendations.md](recommendations.md)) |
 | Storage | The IDs of the last result are saved (`article_recommendations` in `settings`) and shown the next time. Choosing again replaces them. A failure leaves them as they were |
 | After the choice | An article that was read stays, dimmed. A deleted article, and one whose category was left out of Home later, are not shown |
 | Above the tiles | One row: the button, the number of unread articles to choose from, and at the right end the time of the last choice ("Last updated"). A one-sentence explanation is shown above the row only until the first choice is made |

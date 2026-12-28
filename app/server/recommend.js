@@ -67,7 +67,7 @@ const originOf = (value) => {
 };
 
 // A feed without a title of its own is named by its URL
-export const promptFeedName = (title) => originOf(title) || promptTitle(title);
+export const promptFeedName = (title) => (/^https?:\/\/\S+$/i.test(title) && originOf(title)) || promptTitle(title);
 
 export function parseArray(text) {
   let list;

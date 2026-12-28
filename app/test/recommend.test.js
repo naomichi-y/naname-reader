@@ -274,9 +274,11 @@ test('only the origin of a subscribed feed is sent, so that a secret in its URL 
   readMany(MIN_ARTICLES);
   db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('https://example.com/private.xml?token=secret', 'Private', 0)").run();
   db.prepare("UPDATE feeds SET title = 'https://example.org/untitled.xml?token=secret' WHERE id = ?").run(feedId);
+  db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('https://status.example.com/feed', 'HTTP:Status', 0)").run();
   net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
   await refreshRecommendations();
   const { content } = sent().messages[0];
+  assert.match(content, /^- HTTP:Status https:\/\/status\.example\.com$/m);
   assert.match(content, /^- Opened 1 \(https:\/\/example\.org\)$/m);
   assert.match(content, /^- Private https:\/\/example\.com$/m);
   assert.doesNotMatch(content, /secret/);
