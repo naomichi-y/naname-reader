@@ -1,23 +1,20 @@
 import { db } from './db.js';
 import { safeFetch } from './net.js';
 import { tagsOf, attrOf as attr } from './html-tags.js';
-
-// Some sites put a data: placeholder first and the real icon after it
-function httpUrl(href, baseUrl) {
-  try {
-    const url = new URL(String(href || '').replace(/&amp;/g, '&'), baseUrl);
-    return href && /^https?:$/.test(url.protocol) ? url.href : null;
-  } catch {
-    return null;
-  }
-}
+import { httpLink } from './sanitize.js';
 
 export function findIcon(html, baseUrl) {
-  const links = [...tagsOf(html, 'link')]
-    .map((tag) => ({ rel: (attr(tag, 'rel') || '').toLowerCase().split(/\s+/), href: httpUrl(attr(tag, 'href'), baseUrl) }))
-    .filter((l) => l.href);
-  const link = links.find((l) => l.rel.includes('icon')) || links.find((l) => l.rel.includes('apple-touch-icon'));
-  return link ? link.href : new URL('/favicon.ico', baseUrl).href;
+  let touchIcon = null;
+  for (const tag of tagsOf(html, 'link')) {
+    const rel = (attr(tag, 'rel') || '').toLowerCase().split(/\s+/);
+    const isIcon = rel.includes('icon');
+    if (!isIcon && (touchIcon || !rel.includes('apple-touch-icon'))) continue;
+    // Some sites put a data: placeholder first and the real icon after it
+    const href = httpLink((attr(tag, 'href') || '').replace(/&amp;/g, '&'), baseUrl);
+    if (href && isIcon) return href;
+    touchIcon ??= href;
+  }
+  return touchIcon ?? new URL('/favicon.ico', baseUrl).href;
 }
 
 export async function iconFor(feed) {

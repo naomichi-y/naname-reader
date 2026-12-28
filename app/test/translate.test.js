@@ -135,6 +135,29 @@ test('LLM: the title is translated by the Bedrock model, which also reports the 
   );
 });
 
+test('LLM: a title cannot close the tag it is wrapped in, and a <title> written in it is put back in the translation', async () => {
+  net = stubFetch(() => json(message('<lang>en</lang>\n<translation>‹title> no tsukaikata, Vec<T></translation>')));
+  assert.deepEqual(await translateTitle('Using <title> </title> Vec<T>', meta, 'ja'), { text: '<title> no tsukaikata, Vec<T>', source: 'en' });
+  assert.equal(bodyOf(net.calls[0]).messages[0].content, '<title>Using ‹title> ‹/title> Vec<T></title>');
+});
+
+test('LLM: the < of a tag is put back also when its name was translated, but a ‹ of the title or of the translation is left as it is', async () => {
+  const translated = async (title, translation) => {
+    net?.restore();
+    net = stubFetch(() => json(message(`<lang>en</lang>\n<translation>${translation}</translation>`)));
+    return (await translateTitle(title, meta, 'ja')).text;
+  };
+  assert.equal(await translated('<Title TBD> Notes', '‹Mitei> Noto'), '<Mitei> Noto');
+  assert.equal(await translated('Why </translation> breaks', 'Naze ‹/translation> ka'), 'Naze </translation> ka');
+  assert.equal(bodyOf(net.calls[0]).messages[0].content, '<title>Why ‹/translation> breaks</title>');
+  assert.equal(await translated('Using ‹title› in prose', 'Using ‹title› in prose'), 'Using ‹title› in prose');
+  assert.equal(await translated('The <title> tag and ‹SEO›', 'La balise ‹title> et ‹SEO›'), 'La balise <title> et ‹SEO›');
+  assert.equal(await translated('Fix the <title> tag ‹ My Blog', 'Corriger ‹title> ‹ My Blog'), 'Corriger <title> ‹ My Blog');
+  assert.equal(await translated('Das ‹<title>›-Tag', 'Le tag ‹‹title>›'), 'Le tag ‹<title>›');
+  assert.equal(await translated('The <title> tag', 'La balise ‹title›'), 'La balise <title>');
+  assert.equal(await translated('The "title" attribute', "L'attribut ‹title›"), "L'attribut ‹title›");
+});
+
 test('LLM: a title reply not in the expected format is used whole as the translation, leaving the source language unknown', async () => {
   net = stubFetch(() => json(message('Konnichiwa')));
   assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'Konnichiwa', source: null });

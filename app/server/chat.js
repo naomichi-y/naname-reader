@@ -3,15 +3,12 @@ import { recordCall } from './llm-usage.js';
 import { db, transaction } from './db.js';
 import { getLlmModel } from './settings.js';
 import { t } from './i18n.js';
-import { MAX_INPUT_CHARS } from './summarize.js';
+import { MAX_INPUT_CHARS, inert } from './summarize.js';
 
 export const MAX_QUESTION_CHARS = 2000;
 // Every question sends the article again, so the turns sent with it are limited (billing is by input tokens)
 export const MAX_HISTORY_EXCHANGES = 10;
 const MAX_TOKENS = 4000;
-
-// Without this an article could close its own tag and put text among the instructions
-const inert = (text) => String(text ?? '').replace(/<(?=\s*\/?\s*(?:article|title)\b)/gi, '‹');
 
 const system = (title, body) => `You answer a reader's questions about one article in a feed reader.
 The article is inside the <article> tag below. Base your answers on it. You may add background or explain terms from general knowledge, but say clearly when something is not stated in the article. If the article does not answer the question and you do not know, say so.

@@ -362,3 +362,39 @@ test('the text "null" is not accepted as the setup code when another registratio
   assert.equal((await request).status, 403);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
 });
+
+test('clients of one IPv6 /64 share the count of failures, and another /64 does not', async () => {
+  await resetAccount();
+  await setup();
+  resetAttempts();
+  const wrong = (address) => login({ password: 'wrong password!' }, { 'x-forwarded-for': address });
+  for (let i = 1; i <= 5; i++) assert.equal((await wrong(`2001:db8:1:2::${i}`)).status, 401);
+  assert.equal((await wrong('2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd')).status, 429);
+  assert.equal((await wrong('2001:db8:1:3::1')).status, 401);
+  assert.equal((await wrong('::ffff:203.0.113.1')).status, 401);
+  assert.equal((await wrong('::ffff:203.0.113.2')).status, 401);
+});
+
+test('failures are forgotten 1 hour after the last wait ended', async (t) => {
+  await resetAccount();
+  await setup();
+  resetAttempts();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const wrong = () => login({ password: 'wrong password!' });
+  for (let i = 0; i < 5; i++) await wrong();
+  t.mock.timers.tick(31_000);
+  assert.equal((await wrong()).status, 401);
+  assert.equal((await wrong()).status, 429);
+  t.mock.timers.tick(62 * 60_000);
+  for (let i = 0; i < 5; i++) assert.equal((await wrong()).status, 401);
+  assert.equal((await wrong()).status, 429);
+});
+
+test('an old copy of the database does not tell which sessions are valid after a password change', async () => {
+  await resetAccount();
+  const cookie = cookieFrom(await setup());
+  const version = () => db.prepare('SELECT token_version FROM users').get().token_version;
+  const before = version();
+  await app.request('/api/account/password', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ current: PASSWORD, next: 'another long password' }) });
+  assert.ok(Math.abs(version() - before) > 1000);
+});

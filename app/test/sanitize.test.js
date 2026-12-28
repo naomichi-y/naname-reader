@@ -150,3 +150,12 @@ test('HTML that would become longer than the limit is refused, whichever attribu
   assert.equal(cleanHtml(script.repeat(20), base, 10_000), '<a>x</a>'.repeat(20), 'a link whose scheme is not allowed does not count');
   assert.throws(() => cleanHtml(`<a href="mailto:${'x'.repeat(1000)}">x</a>`.repeat(20), base, 10_000), RangeError);
 });
+
+test('a srcset size with a space that HTML does not know is dropped, and nothing is written to the log', (t) => {
+  const log = t.mock.method(console, 'log', () => {});
+  for (const space of ['&nbsp;', '&#11;', '&#8195;']) {
+    assert.equal(cleanHtml(`<picture><source srcset="https://a.example/1.png 1w${space}1h, https://a.example/2.png 2w"></picture>`), '<picture><source srcset="https://a.example/2.png 2w"></source></picture>');
+  }
+  assert.match(cleanHtml('<picture><source srcset="https://a.example/1.png 10w  20h"></picture>'), /1\.png 10w {1,2}20h/);
+  assert.equal(log.mock.callCount(), 0);
+});

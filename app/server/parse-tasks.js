@@ -5,7 +5,7 @@ import { parseHTML } from 'linkedom';
 import { XMLParser } from 'fast-xml-parser';
 import { cleanHtml, toText, toTitle, httpLink } from './sanitize.js';
 import { splitHtml } from './split-html.js';
-import { MAX_URL_CHARS, GUID_MAX_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS, HTML_MAX_CHARS } from './limits.js';
+import { MAX_URL_CHARS, GUID_MAX_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS, CATEGORY_NAME_MAX_CHARS, HTML_MAX_CHARS } from './limits.js';
 
 const FEED_OPTIONS = {
   customFields: {
@@ -105,6 +105,8 @@ export function fullText(html, url) {
 }
 
 export const split = splitHtml;
+export const clean = cleanHtml;
+export const text = (html, maxChars) => toText(html).slice(0, maxChars);
 
 // Returns null when the text cannot be read as XML. Entries whose URL is not http or https are left out
 export function opml(xml) {
@@ -127,7 +129,8 @@ export function opml(xml) {
         const url = httpLink(o.xmlUrl);
         if (url) feeds.push({ url, title: String(o.title || o.text || '').slice(0, TITLE_MAX_CHARS), siteUrl: httpLink(o.htmlUrl), category });
       } else {
-        walk(o.outline, String(o.title || o.text || category));
+        // Copied to every feed inside
+        walk(o.outline, String(o.title || o.text || category).trim().slice(0, CATEGORY_NAME_MAX_CHARS));
       }
     }
   };

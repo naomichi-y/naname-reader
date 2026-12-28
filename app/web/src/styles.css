@@ -346,6 +346,8 @@ a { color: var(--accent); }
 .passkey-list button:hover { background: var(--hover); }
 .passkey-rename { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
 .passkey-rename input { flex: 1; min-width: 0; }
+.passkey-delete { flex: 1; min-width: 0; }
+.passkey-delete p { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; }
 .test-ok { color: var(--text); overflow-wrap: anywhere; }
 .theme-options { display: flex; flex-wrap: wrap; gap: 14px 12px; margin-bottom: 12px; }
 .theme-option { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }

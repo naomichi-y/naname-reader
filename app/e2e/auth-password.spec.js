@@ -178,17 +178,47 @@ test.describe('passkeys', () => {
     await page.reload();
     await expect(page.locator('.passkey-list li')).toContainText('Home laptop');
 
-    page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Delete the passkey "Home laptop"' }).click();
+    await page.evaluate(async () => {
+      const { passkeys } = await (await fetch('/api/account/passkeys')).json();
+      await fetch(`/api/account/passkeys/${passkeys[0].id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Changed elsewhere' }) });
+    });
+    for (const answer of [(route) => route.fulfill({ contentType: 'text/html', body: '<p>Proxy</p>' }), (route) => route.abort()]) {
+      await page.route('**/api/account/passkeys', answer);
+      await page.reload();
+      await expect(page.locator('.dialog-error')).toHaveCount(1);
+      await page.unroute('**/api/account/passkeys');
+    }
+    await page.getByLabel('Current password', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel('New password (confirm)').fill(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Change' }).last().click();
+    await expect(page.getByText('Registered passkeys can still log in (1).')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toContainText('Changed elsewhere');
+    await expect(page.locator('.dialog-error')).toHaveCount(0);
+
+    const remove = page.getByRole('button', { name: 'Delete the passkey "Changed elsewhere"' });
+    const removePassword = page.getByLabel('Current password (delete the passkey)');
+    await remove.click();
+    await page.keyboard.press('Escape');
+    await expect(removePassword).toHaveCount(0);
+    await remove.click();
+    await removePassword.fill(PASSWORD);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('The current password is wrong.')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toHaveCount(1);
+    await page.route('**/api/account/passkeys', (route) => route.abort());
+    await removePassword.fill(NEW_PASSWORD);
+    await page.locator('.passkey-delete').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Passkey deleted.')).toBeVisible();
     await expect(page.locator('.passkey-list li')).toHaveCount(0);
+    await page.unroute('**/api/account/passkeys');
     await accountButton(page).click();
     await page.getByRole('menuitem', { name: 'Log out' }).click();
     await page.getByRole('link', { name: 'Log in' }).click();
     await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toHaveCount(0);
     await page.getByLabel('ID').fill('reader');
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(accountButton(page)).toContainText('reader');
   });

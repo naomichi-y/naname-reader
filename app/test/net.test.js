@@ -118,3 +118,18 @@ test('IPv6 ranges that carry an IPv4 address inside are refused', async () => {
     await assert.rejects(safeFetch(`http://[${host}]/`), (err) => err instanceof HttpError && err.status === 400, host);
   }
 });
+
+test('a redirect to a URL over 2,048 characters is refused', async () => {
+  stub = stubFetch((url) => (url === `${HOST}/a` ? new Response(null, { status: 302, headers: { location: `/${'x'.repeat(3000)}` } }) : new Response('x')));
+  await rejects400(safeFetch(`${HOST}/a`));
+  assert.equal(stub.calls.length, 1, 'no request is made to the redirect target');
+});
+
+test('with httpsOnly, an http URL is refused, also as the target of a redirect', async () => {
+  const https = HOST.replace('http:', 'https:');
+  stub = stubFetch(() => new Response(null, { status: 302, headers: { location: `${HOST}/plain` } }));
+  await rejects400(safeFetch(`${HOST}/`, { httpsOnly: true }));
+  assert.equal(stub.calls.length, 0);
+  await rejects400(safeFetch(`${https}/`, { httpsOnly: true }));
+  assert.equal(stub.calls.length, 1);
+});

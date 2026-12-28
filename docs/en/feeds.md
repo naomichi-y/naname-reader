@@ -19,9 +19,10 @@ From "+ Add feed", a feed is added by specifying the URL of a site or feed and a
 An OPML file can be loaded from the add dialog.
 
 - Items that have `xmlUrl` are added as feeds. URLs that are already added are skipped. An item whose `xmlUrl` is not `http` or `https`, or is longer than 2,048 characters, is left out and not counted.
-- Folder names are used as category names. If no category with the same name exists, it is created.
+- Folder names are used as category names. If no category with the same name exists, it is created. A name is cut to 100 characters.
 - Character references in a name or URL (`&#39;`, `&amp;`) are read as the characters they stand for.
 - Articles are fetched in the background. The screen shows "Added M of N feeds".
+- A file can hold up to 1,000 feeds (`OPML_MAX_FEEDS` in `opml.js`), counting the ones already added. A file with more is refused as a whole, and has to be split. Without a limit, one file could keep the fetching of every feed waiting for hours.
 
 ### OPML export
 
@@ -51,10 +52,10 @@ An OPML file can be loaded from the add dialog.
 | Duplicate detection | Per feed, by the article's `guid` (if absent, `id`, URL, title, in that order). An article saved by its title because its URL could not be resolved is not added again once the URL can be resolved: the saved article gets the URL and keeps its read state, bookmark, and so on. A title used in place of a `guid` is cut at 2,048 characters; an article saved or removed earlier under a longer title is still recognised and not added again. Relative links are resolved against the address the feed was read from, after any redirect |
 | `guid` that is too long | When an article to import has a `guid` (or `id`) longer than 2,048 characters (`GUID_MAX_CHARS` in `limits.js`), nothing of that fetch is imported and it counts as failed. Every `guid` is kept for duplicate detection, so a feed that sends huge ones could fill the database and the memory. Later fetches follow "After a failure", and the feed is imported again once the `guid` is corrected. Adding such a feed is refused with the same reason |
 | Article URL | Only `http` and `https` are saved (`javascript:` and the like are not made into a link to the original article). Anything else is imported as an article without a URL. The same goes for the address of the site (`site_url`) |
-| Deleted articles | Articles deleted after the period for keeping articles has passed ("Cleaning up old data" in [operations.md](operations.md)) are not imported again, even if they are still in the feed |
+| Deleted articles | Articles deleted after the period for keeping articles has passed, or because the feed took up too much space ("Cleaning up old data" in [operations.md](operations.md)) are not imported again, even if they are still in the feed (the newest 10,000 deleted ones per feed) |
 | Already imported articles | Articles that have an image, or for which the image search has been completed as far as the original article's page, are left untouched on the next refresh (the body is not reprocessed on every refresh). This holds for the newest 500 of these articles and the newest 500 deleted ones per feed (`MAX_SETTLED_GUIDS`, 1,000 in all). An older one that is still in the feed is processed again, but not added again |
 | Publication time | The date in the feed is used. For a future date, or when there is no date, the fetch time is used |
-| Article deletion | Deleted automatically after the period for keeping articles ("Cleaning up old data" in [operations.md](operations.md)). Deleting a feed deletes all of its articles too |
+| Article deletion | Deleted automatically after the period for keeping articles, or when the articles of the feed take up more than 200 MB ("Cleaning up old data" in [operations.md](operations.md)). Deleting a feed deletes all of its articles too |
 
 - A title is treated as text: angle brackets written in it, such as `Vec<T>` or `<div>`, are kept. Only a pair of formatting tags (`<b>…</b>`, `<em>…</em>`, `<code>…</code>` and the like) is taken off, and the title is cut at 1,000 characters before that. Titles saved before 2026-12-27 are not corrected.
 - The body is sanitized before it is saved (see [operations.md](operations.md)). About the first 300 characters are kept separately as an excerpt. In the excerpt, and in the text sent for a summary, the end of a paragraph, line, or list item becomes a space, so two sentences do not run together.
@@ -66,7 +67,7 @@ The following are tried in order, and if all fail, the error details are saved.
 
 1. If the URL is `http://`, it is retried with `https://`. If that succeeds, the feed's URL is rewritten to `https://`.
    - When the site asked to wait (`429`, `503`, or an answer with `Retry-After`), neither this step nor the next one is done, so that the site is not requested again at once. When it is the `https://` retry that is asked to wait, the next step is not done either. A feed that has never been fetched is still looked up (step 2) on a later failure that does not ask to wait.
-2. For a feed that has never been fetched successfully, the feed is looked up again from the site's page. If found, the URL is rewritten.
+2. For a feed that has never been fetched successfully, the feed is looked up again from the site's page. If found, the URL is rewritten. For a feed registered with `https`, only `https` is used for this, also when the address of the site is written with `http`: otherwise someone on the network could put another feed in its place.
 3. The reason for the failure (up to 300 characters) is saved. It is cleared on the next success.
 
 A failing feed gets a "!" in the sidebar, and the reason is shown on the settings page and in Analytics.

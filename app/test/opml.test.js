@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseOpml, buildOpml } from '../server/opml.js';
+import { parseOpml, buildOpml, OPML_MAX_FEEDS } from '../server/opml.js';
 import { HttpError } from '../server/net.js';
 
 const opml = (body) => `<?xml version="1.0"?><opml version="2.0"><body>${body}</body></opml>`;
@@ -93,4 +93,15 @@ test('entries whose URL is not http or https, or is too long, are left out', asy
     `),
   );
   assert.deepEqual(feeds, [{ url: 'https://b.example/rss', title: 'Good', siteUrl: null, category: '' }]);
+});
+
+test('a long folder name is cut to 100 characters before it is copied to each feed', async () => {
+  const [feed] = await parseOpml(opml(`<outline text=" ${'x'.repeat(5000)}"><outline text="A" xmlUrl="https://a.example/rss"/></outline>`));
+  assert.equal(feed.category, 'x'.repeat(100));
+});
+
+test(`a file with more than ${OPML_MAX_FEEDS} feeds is refused as a whole`, async () => {
+  const file = (n) => opml(Array.from({ length: n }, (_, i) => `<outline xmlUrl="https://a.example/${i}"/>`).join(''));
+  assert.equal((await parseOpml(file(OPML_MAX_FEEDS))).length, OPML_MAX_FEEDS);
+  await assert.rejects(parseOpml(file(OPML_MAX_FEEDS + 1)), (err) => err instanceof HttpError && err.status === 400 && err.message.includes(String(OPML_MAX_FEEDS)));
 });

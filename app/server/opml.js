@@ -2,10 +2,13 @@ import { HttpError } from './net.js';
 import { parse } from './parse.js';
 import { t } from './i18n.js';
 
+export const OPML_MAX_FEEDS = 1000;
+
 export async function parseOpml(xml) {
   const feeds = await parse('opml', [xml]);
   if (!feeds) throw new HttpError(400, t('fetch.opml.parse_error'));
   if (!feeds.length) throw new HttpError(400, t('fetch.opml.empty'));
+  if (feeds.length > OPML_MAX_FEEDS) throw new HttpError(400, t('fetch.opml.too_many', { n: OPML_MAX_FEEDS }));
   return feeds;
 }
 

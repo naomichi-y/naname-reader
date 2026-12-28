@@ -14,7 +14,7 @@ This is the specification of the "All articles", category, feed, and bookmark sc
 
 When a feed fetch finishes, newly added articles are added to the list. The list is not replaced, so the articles added with "Load more" and the reading position remain.
 
-Articles are deleted automatically once the "Keep articles for" period in the settings (90 days at first) has passed since they were taken in, whether read or unread. Bookmarked articles are not deleted ("Cleaning up old data" in [operations.md](operations.md)).
+Articles are deleted automatically once the "Keep articles for" period in the settings (90 days at first) has passed since they were taken in, whether read or unread. The oldest articles of a feed that takes up more than 200 MB are deleted too. Bookmarked articles are not deleted ("Cleaning up old data" in [operations.md](operations.md)).
 
 When articles are selected one after another, only the last selected article is shown (even if the response for an earlier selection arrives later, it does not replace it). "Load more" does not add twice even if it is pressed again while loading.
 

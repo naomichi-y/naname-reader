@@ -53,14 +53,23 @@ const unwrap = (text) => {
   return /<\/source>$/i.test(inner) ? inner.slice(0, -'</source>'.length).trimEnd() : inner;
 };
 
+// Without this a title could close its own tag and put text among the instructions, or cut the answer short
+const inert = (text) => text.replace(/<(?=\s*\/?\s*(?:title|translation|lang)\b)/gi, '‹');
+// The translation is shown, so the < is put back. A ‹ closed by › is a quotation mark, and in a title with a ‹ of its own only the one before a tag is ours
+const restored = (text, title) => {
+  if (inert(title) === title) return text;
+  if (title.includes('‹')) return text.replace(/‹(?=\s*\/?\s*(?:title|translation|lang)\b)(?![^<>‹›]*›)/gi, '<');
+  return text.replace(/‹(\s*\/?\s*(?:title|translation|lang)\b[^<>‹›]*)›/gi, '<$1>').replace(/‹(?![^<>‹›]*›)/g, '<');
+};
+
 export const llm = {
   maxChunkBytes: 8 * 1024,
 
   async title(text, target, use) {
-    const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${text}</title>`, TITLE_MAX_TOKENS, use);
+    const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${inert(text)}</title>`, TITLE_MAX_TOKENS, use);
     const translation = answer.match(/<translation>([\s\S]*?)<\/translation>/i)?.[1].trim();
     const source = answer.match(/<lang>\s*([a-z]{2,3}(?:-[a-z]{2,4})?)\s*<\/lang>/i)?.[1].toLowerCase() ?? null;
-    return { text: translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, source };
+    return { text: restored(translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, text), source };
   },
 
   async html(chunks, target, use, model) {

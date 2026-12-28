@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { HttpError } from './net.js';
-import { ask, line, parseArray, recentlyOpened, MIN_ARTICLES, MAX_TITLE_CHARS } from './recommend.js';
+import { ask, parseArray, promptFeedName, promptTitle, recentlyOpened, MIN_ARTICLES } from './recommend.js';
 import { getLlmModel, getHomeHiddenCategories, readJsonSetting, writeSetting, UNCATEGORIZED, NONE } from './settings.js';
 import { t } from './i18n.js';
 
@@ -45,7 +45,7 @@ async function run() {
   if (opened.length < MIN_ARTICLES) throw new HttpError(400, t('recommend.too_few', { n: MIN_ARTICLES }));
   const articles = candidates();
   if (!articles.length) throw new HttpError(400, t('recommend.no_new_articles'));
-  const title = (a) => `${line(a.title).slice(0, MAX_TITLE_CHARS)} (${line(a.feed).slice(0, MAX_TITLE_CHARS)})`;
+  const title = (a) => `${promptTitle(a.title)} (${promptFeedName(a.feed)})`;
   const content = [
     '<read_articles>',
     ...opened.map((a) => `- ${title(a)}`),

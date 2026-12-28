@@ -47,7 +47,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/fulltext.js` | Fetches the page of the original article for its body text |
 | `app/server/parse.js`, `parse-worker.js`, `parse-tasks.js` | Parsing feeds, pages, and OPML files in a worker thread, with limits on the time and the memory ([operations.md](operations.md)) |
 | `app/server/split-html.js` | Splitting the body text for translation (runs in the worker) |
-| `app/server/limits.js` | The limits on the length of a URL, a title, and an author |
+| `app/server/limits.js` | The limits on the length of a URL, a title, an author, and a category name |
 | `app/server/thumbnails.js` / `favicons.js` | Filling in thumbnails and feed icons |
 | `app/server/html-tags.js` | Finding the tags of one kind in a fetched page, in one pass (used by the two above and to find the feed of a site) |
 | `app/server/cleanup.js` | Cleaning up old articles and usage records |
@@ -132,7 +132,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `feeds.test.js` | Discovering feeds, taking in articles, titles, unchanged feeds (`304`), the behavior and the wait on failure | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
 | `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read" | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md) |
-| `cleanup.test.js` | The conditions for deleting old articles and usage records, and that deleted articles are not taken in again | [operations.md](operations.md) |
+| `cleanup.test.js` | The conditions for deleting old articles and usage records, the limits on the size of a feed and on the records of deleted articles, and that deleted articles are not taken in again | [operations.md](operations.md) |
 | `opml.test.js` | Reading OPML, and writing it (the order, escaping, that the written file can be read back) | [feeds.md](feeds.md) |
 | `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, recording usage and the estimated cost | [translation.md](translation.md) |
 | `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock, Anthropic, and OpenAI models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API and the OpenAI API, the handling of a refusal, recording usage | [summary.md](summary.md) |
