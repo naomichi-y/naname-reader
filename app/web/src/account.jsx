@@ -84,8 +84,10 @@ function PasskeySettings({ passwordChanges }) {
   };
   // Read again also after a failure: the key can have been deleted elsewhere
   const change = async (request) => {
+    const requested = version.current;
     try {
-      setData(await request);
+      const list = await request;
+      if (requested === version.current) setData(list);
     } finally {
       await load();
     }
