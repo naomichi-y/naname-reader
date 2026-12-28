@@ -145,4 +145,5 @@ test('HTML that would become longer than the limit is refused, whichever attribu
     assert.throws(() => cleanHtml(html, base, 10_000), RangeError);
     assert.ok(cleanHtml(html, base, 30_000).length > 10_000);
   }
+  assert.equal(cleanHtml(`<picture><source srcset="${'a bad, '.repeat(20)}"></picture><p>ok</p>`, base, 10_000), '<picture></picture><p>ok</p>', 'a URL that is dropped does not count');
 });

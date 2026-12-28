@@ -23,7 +23,7 @@ export const httpLink = (value, base) => {
 // sanitize-html writes the whole srcset to the log for each descriptor it cannot read
 const SRCSET_DESCRIPTOR = /^(?:[1-9]\d{0,8}w(?:\s+[1-9]\d{0,8}h)?|\d{1,4}(?:\.\d{1,8})?x)?$/;
 
-function resolveSrcset(value, toAbsolute) {
+function resolveSrcset(value, base, keep) {
   const candidates = [];
   let rest = String(value || '');
   for (;;) {
@@ -41,9 +41,9 @@ function resolveSrcset(value, toAbsolute) {
       descriptor = /^[^,]*/.exec(rest)[0];
       rest = rest.slice(descriptor.length);
     }
-    const absolute = toAbsolute(url);
+    const absolute = resolve(url, base);
     descriptor = descriptor.trim();
-    if (isHttp(absolute) && SRCSET_DESCRIPTOR.test(descriptor)) candidates.push([absolute, descriptor].filter(Boolean).join(' '));
+    if (isHttp(absolute) && SRCSET_DESCRIPTOR.test(descriptor)) candidates.push([keep(absolute), descriptor].filter(Boolean).join(' '));
   }
   return candidates.join(', ');
 }
@@ -56,9 +56,8 @@ export function cleanHtml(html, baseUrl, maxChars = HTML_MAX_CHARS) {
   const tooLong = () => new RangeError('The cleaned HTML is too long');
   let urlChars = 0;
   // Counted while the links are made absolute: each one gets a copy of the base, so a small document can grow until the memory runs out
-  const toAbsolute = (value) => {
-    const url = resolve(value, baseUrl);
-    urlChars += url?.length ?? 0;
+  const keep = (url) => {
+    urlChars += url.length;
     if (urlChars > maxChars) throw tooLong();
     return url;
   };
@@ -77,22 +76,22 @@ export function cleanHtml(html, baseUrl, maxChars = HTML_MAX_CHARS) {
     allowProtocolRelative: false,
     transformTags: {
       a: (tagName, attribs) => {
-        const href = toAbsolute(attribs.href);
+        const href = resolve(attribs.href, baseUrl);
         return {
           tagName,
-          attribs: href ? { href, target: '_blank', rel: 'noopener noreferrer' } : {},
+          attribs: href ? { href: keep(href), target: '_blank', rel: 'noopener noreferrer' } : {},
         };
       },
       img: (tagName, attribs) => {
         // Some sites put the real URL in a lazy-loading attribute
-        const src = toAbsolute(attribs['data-src'] || attribs['data-original'] || attribs.src);
+        const src = resolve(attribs['data-src'] || attribs['data-original'] || attribs.src, baseUrl);
         if (!isHttp(src)) return DROP;
-        const out = { loading: 'lazy', src };
+        const out = { loading: 'lazy', src: keep(src) };
         if (attribs.alt) out.alt = attribs.alt;
         return { tagName, attribs: out };
       },
       source: (tagName, attribs) => {
-        const srcset = resolveSrcset(attribs['data-srcset'] || attribs.srcset, toAbsolute);
+        const srcset = resolveSrcset(attribs['data-srcset'] || attribs.srcset, baseUrl, keep);
         if (!srcset) return DROP;
         const out = { srcset };
         if (attribs.type) out.type = attribs.type;
