@@ -52,17 +52,18 @@ function IconForm({ me, onIcon }) {
 }
 
 export function AccountSettings({ me, onIcon }) {
+  const [passwordChanges, setPasswordChanges] = useState(0);
   return (
     <>
       <IconForm me={me} onIcon={onIcon} />
       <LoginForm login={me.login} />
-      <PasswordForm />
-      <PasskeySettings />
+      <PasswordForm onChanged={() => setPasswordChanges((n) => n + 1)} />
+      <PasskeySettings passwordChanges={passwordChanges} />
     </>
   );
 }
 
-function PasskeySettings() {
+function PasskeySettings({ passwordChanges }) {
   const [data, setData] = useState(null);
   const [name, setName] = useState('');
   const [current, setCurrent] = useState('');
@@ -71,9 +72,10 @@ function PasskeySettings() {
   const { busy, run, result, fail } = useAccountForm();
   const supported = typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function';
 
+  // Read again after a password change, which asks to check the list: a key can have been added elsewhere since it was read
   useEffect(() => {
     api.passkeys().then(setData).catch((err) => fail(err.message));
-  }, []);
+  }, [passwordChanges]);
 
   const submit = (e) => {
     e.preventDefault();
@@ -238,7 +240,7 @@ function LoginForm({ login }) {
   );
 }
 
-function PasswordForm() {
+function PasswordForm({ onChanged }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -252,6 +254,7 @@ function PasswordForm() {
       setCurrent('');
       setNext('');
       setConfirm('');
+      onChanged();
       return answer;
     }, ({ passkeys }) => (passkeys ? t('account.password.changed_passkeys', { n: passkeys }) : t('account.password.changed')));
   };

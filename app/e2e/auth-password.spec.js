@@ -178,13 +178,18 @@ test.describe('passkeys', () => {
     await page.reload();
     await expect(page.locator('.passkey-list li')).toContainText('Home laptop');
 
+    await page.evaluate(async () => {
+      const { passkeys } = await (await fetch('/api/account/passkeys')).json();
+      await fetch(`/api/account/passkeys/${passkeys[0].id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Changed elsewhere' }) });
+    });
     await page.getByLabel('Current password', { exact: true }).fill(PASSWORD);
     await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
     await page.getByLabel('New password (confirm)').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Change' }).last().click();
     await expect(page.getByText('Registered passkeys can still log in (1).')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toContainText('Changed elsewhere');
 
-    const remove = page.getByRole('button', { name: 'Delete the passkey "Home laptop"' });
+    const remove = page.getByRole('button', { name: 'Delete the passkey "Changed elsewhere"' });
     const removePassword = page.getByLabel('Current password (delete the passkey)');
     await remove.click();
     await page.keyboard.press('Escape');
