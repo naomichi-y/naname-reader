@@ -79,7 +79,7 @@ function PasskeySettings({ passwordChanges }) {
     const requested = ++version.current;
     const [list, error] = await api.passkeys().then((data) => [data, null], (err) => [null, err.message]);
     if (requested !== version.current) return;
-    if (list) setData(list);
+    if (list?.passkeys) setData(list);
     setLoadError(error);
   };
   // Read again also after a failure: the key can have been deleted elsewhere
@@ -87,10 +87,12 @@ function PasskeySettings({ passwordChanges }) {
     const requested = version.current;
     try {
       const list = await request;
-      if (requested === version.current) setData(list);
-    } finally {
-      await load();
+      if (list.passkeys && requested === version.current) setData(list);
+    } catch (err) {
+      load();
+      throw err;
     }
+    await load();
   };
   // A password change asks to check the list
   useEffect(() => {
