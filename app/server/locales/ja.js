@@ -83,6 +83,7 @@ export default {
   'fetch.host_unresolved': 'ホスト名を解決できません: {host}',
   'fetch.opml.empty': 'OPML にフィードが見つかりませんでした',
   'fetch.opml.parse_error': 'OPML を読み取れませんでした',
+  'fetch.opml.too_many': 'OPML のフィードが多すぎます（1 ファイル {n} 件まで）。ファイルを分けてください。',
   'fetch.parse_limit': 'ページまたはフィードが大きすぎるか複雑すぎるため、読み取れませんでした',
   'fetch.response_too_large': 'レスポンスが大きすぎます',
   'fetch.timeout': 'タイムアウトしました',

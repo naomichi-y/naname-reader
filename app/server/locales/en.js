@@ -83,6 +83,7 @@ export default {
   'fetch.host_unresolved': 'Could not resolve the host name: {host}',
   'fetch.opml.empty': 'No feeds were found in the OPML',
   'fetch.opml.parse_error': 'Could not read the OPML',
+  'fetch.opml.too_many': 'The OPML has too many feeds (up to {n} per file). Split it into smaller files.',
   'fetch.parse_limit': 'The page or feed is too large or too complex to read',
   'fetch.response_too_large': 'The response is too large',
   'fetch.timeout': 'Timed out',

@@ -22,6 +22,7 @@ An OPML file can be loaded from the add dialog.
 - Folder names are used as category names. If no category with the same name exists, it is created. A name is cut to 100 characters.
 - Character references in a name or URL (`&#39;`, `&amp;`) are read as the characters they stand for.
 - Articles are fetched in the background. The screen shows "Added M of N feeds".
+- A file can hold up to 1,000 feeds (`OPML_MAX_FEEDS` in `opml.js`), counting the ones already added. A file with more is refused as a whole, and has to be split. Without a limit, one file could keep the fetching of every feed waiting for hours.
 
 ### OPML export
 
