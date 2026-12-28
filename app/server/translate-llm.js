@@ -55,8 +55,8 @@ const unwrap = (text) => {
 
 // Without this a title could close its own tag and put text among the instructions, or cut the answer short
 const inert = (text) => text.replace(/<(?=\s*\/?\s*(?:title|translation|lang)\b)/gi, '‹');
-// The translation is shown, so the < is put back. A title that had a ‹ of its own is left as it is: the two cannot be told apart
-const restored = (text, title) => (inert(title) !== title && !title.includes('‹') ? text.replaceAll('‹', '<') : text);
+// The translation is shown, so the < is put back. A ‹ closed by › is a quotation mark
+const restored = (text, title) => (inert(title) !== title ? text.replace(/‹(?![^<>‹›]*›)/g, '<') : text);
 
 export const llm = {
   maxChunkBytes: 8 * 1024,
