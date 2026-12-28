@@ -146,4 +146,7 @@ test('HTML that would become longer than the limit is refused, whichever attribu
     assert.ok(cleanHtml(html, base, 30_000).length > 10_000);
   }
   assert.equal(cleanHtml(`<picture><source srcset="${'a bad, '.repeat(20)}"></picture><p>ok</p>`, base, 10_000), '<picture></picture><p>ok</p>', 'a URL that is dropped does not count');
+  const script = `<a href="javascript:${'x'.repeat(1000)}">x</a>`;
+  assert.equal(cleanHtml(script.repeat(20), base, 10_000), '<a>x</a>'.repeat(20), 'a link whose scheme is not allowed does not count');
+  assert.throws(() => cleanHtml(`<a href="mailto:${'x'.repeat(1000)}">x</a>`.repeat(20), base, 10_000), RangeError);
 });

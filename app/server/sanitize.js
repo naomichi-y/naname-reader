@@ -12,6 +12,8 @@ const resolve = (value, base) => {
   }
 };
 
+const LINK_SCHEMES = ['http', 'https', 'mailto'];
+const isLink = (url) => LINK_SCHEMES.some((scheme) => url?.startsWith(`${scheme}:`));
 const isHttp = (url) => /^https?:/i.test(url || '');
 
 export const httpLink = (value, base) => {
@@ -72,14 +74,14 @@ export function cleanHtml(html, baseUrl, maxChars = HTML_MAX_CHARS) {
     },
     // The default list and iframe, whose content would otherwise be sanitized again for each one
     nonTextTags: ['script', 'style', 'textarea', 'option', 'xmp', 'iframe'],
-    allowedSchemes: ['http', 'https', 'mailto'],
+    allowedSchemes: LINK_SCHEMES,
     allowProtocolRelative: false,
     transformTags: {
       a: (tagName, attribs) => {
         const href = resolve(attribs.href, baseUrl);
         return {
           tagName,
-          attribs: href ? { href: keep(href), target: '_blank', rel: 'noopener noreferrer' } : {},
+          attribs: isLink(href) ? { href: keep(href), target: '_blank', rel: 'noopener noreferrer' } : {},
         };
       },
       img: (tagName, attribs) => {
