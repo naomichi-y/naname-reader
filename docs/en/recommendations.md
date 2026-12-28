@@ -43,7 +43,8 @@ A feed that is not wanted is hidden with "Hide", and is not recommended again. T
 | Number | The latest articles by the time they were read, up to the number chosen in the settings ("Number of articles" below; 50 at first) |
 | Minimum | 5 articles (`MIN_ARTICLES`). With fewer, the button is disabled, and the API returns 400 without calling the LLM |
 | What is sent | The title of each article (up to 200 characters) and the name of its feed. The body is not sent |
-| Subscribed feeds | The name and the URL of the site (or of the feed) of up to 300 feeds (`MAX_SUBSCRIBED`), so that they are not suggested |
+| Subscribed feeds | The name of up to 300 feeds (`MAX_SUBSCRIBED`), and the origin (`https://hostname`) of the site, or of the feed when the site is not known, so that they are not suggested. The rest of the URL is not sent, because the URL of a private feed can hold a secret |
+| Tags in a title | The lists are sent inside tags such as `<read_articles>`. In a title or the name of a feed, the `<` of these tags is sent as `‹`, so that an article cannot close the list and pass its text off as instructions. Other angle brackets, such as `Vec<T>`, are sent as they are |
 
 - Articles deleted after the period for keeping articles ([operations.md](operations.md)) are no longer counted.
 - The titles and the feed names are sent to the provider of the chosen model (Amazon Bedrock, Anthropic, or OpenAI).
@@ -68,7 +69,7 @@ An LLM can name a site that does not exist or has no feed, so every suggestion i
 | Item | Rule |
 |---|---|
 | Number of suggestions | Up to 8 (`MAX_CANDIDATES`). The LLM answers with a JSON array of the name, the URL, and the description (`reason`). It is told to describe the feed only, without mentioning the reader or the articles the reader opened |
-| URL | Only `http` and `https`. Anything else is dropped without being fetched |
+| URL | Only `http` and `https`, up to 200 characters (`SUGGESTED_URL_MAX_CHARS`). Anything else is dropped without being fetched. The length is limited because a title that the LLM obeys could make it put the list of opened articles in a URL |
 | Check | The URL is fetched in the same way as when a feed is added (`discoverFeed`; a site URL is resolved to its feed), through `safeFetch` ([operations.md](operations.md)). 4 at a time |
 | Dropped | A URL at which no feed is found, a feed that is already subscribed, and a second suggestion of the same feed |
 | Name shown | The title in the feed. If it has none, the name the LLM gave |

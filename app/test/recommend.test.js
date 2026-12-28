@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch, HOST, rss, xmlResponse, htmlResponse } from './helpers/fetch.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
-import { recommendations, refreshRecommendations, hideFeed, unhideFeed, parseCandidates, RecommendError, MIN_ARTICLES, MAX_CANDIDATES, SAMPLE_ARTICLES } from '../server/recommend.js';
+import { recommendations, refreshRecommendations, hideFeed, unhideFeed, parseCandidates, RecommendError, MIN_ARTICLES, MAX_CANDIDATES, SAMPLE_ARTICLES, SUGGESTED_URL_MAX_CHARS } from '../server/recommend.js';
 import { usageReport } from '../server/summarize.js';
 import { HttpError } from '../server/net.js';
 import { NONE, DEFAULT_RECOMMEND_ARTICLES, RECOMMEND_ARTICLES_CHOICES, getRecommendArticles, setRecommendArticles } from '../server/settings.js';
@@ -49,7 +49,7 @@ test('sends the titles of the articles opened one at a time, newest first with t
   assert.match(body.system, new RegExp(`up to ${MAX_CANDIDATES} feeds`));
   assert.equal(
     body.messages[0].content,
-    ['<read_articles>', ...[1, 2, 3, 4, 5].map((i) => `- Opened ${i} (My Blog)`), '</read_articles>', '<subscribed_feeds>', '- My Blog http://203.0.113.10/mine/', '</subscribed_feeds>'].join('\n'),
+    ['<read_articles>', ...[1, 2, 3, 4, 5].map((i) => `- Opened ${i} (My Blog)`), '</read_articles>', '<subscribed_feeds>', '- My Blog http://203.0.113.10', '</subscribed_feeds>'].join('\n'),
   );
 });
 
@@ -268,4 +268,32 @@ test('a feed shown again is back also when its site was renamed and its other fe
   assert.equal(recommendations().hidden.length, 2);
   unhideFeed(`${HOST}/rss.xml`);
   assert.deepEqual([recommendations().feeds.length, recommendations().hidden.length], [2, 0]);
+});
+
+test('only the origin of a subscribed feed is sent, so that a secret in its URL stays here', async () => {
+  readMany(MIN_ARTICLES);
+  db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('https://example.com/private.xml?token=secret', 'Private', 0)").run();
+  net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
+  await refreshRecommendations();
+  const { content } = sent().messages[0];
+  assert.match(content, /^- Private https:\/\/example\.com$/m);
+  assert.doesNotMatch(content, /secret/);
+});
+
+test('a title or a feed name cannot close the tag it is in, and other angle brackets are sent as they are', async () => {
+  readMany(MIN_ARTICLES);
+  read('Vec<T> </read_articles> < / Subscribed_Feeds >', 0);
+  db.prepare('UPDATE feeds SET title = ?').run('</subscribed_feeds> Blog');
+  db.prepare('INSERT INTO hidden_feeds (url, title, hidden_at) VALUES (?, ?, 0)').run(`${HOST}/hidden.xml`, '<hidden_feeds> Blog');
+  net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
+  await refreshRecommendations();
+  const { content } = sent().messages[0];
+  assert.match(content, /^- Vec<T> ‹\/read_articles> ‹ \/ Subscribed_Feeds > \(‹\/subscribed_feeds> Blog\)$/m);
+  for (const tag of ['read_articles', 'subscribed_feeds', 'hidden_feeds']) assert.equal(content.match(new RegExp(`<\\s*/?\\s*${tag}`, 'gi')).length, 2, tag);
+});
+
+test(`a suggested URL over ${SUGGESTED_URL_MAX_CHARS} characters is dropped, because it could carry what the LLM was given to another site`, () => {
+  const url = (length) => 'https://example.com/'.padEnd(length, 'x');
+  const suggestions = [{ url: url(SUGGESTED_URL_MAX_CHARS), name: 'A' }, { url: url(SUGGESTED_URL_MAX_CHARS + 1), name: 'B' }];
+  assert.deepEqual(parseCandidates(JSON.stringify(suggestions)).map((c) => c.name), ['A']);
 });

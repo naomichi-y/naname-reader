@@ -16,6 +16,8 @@ const MAX_SUBSCRIBED = 300;
 const MAX_HIDDEN_SENT = 300;
 export const MAX_TITLE_CHARS = 200;
 const MAX_REASON_CHARS = 300;
+// The LLM can be talked into putting what it was given in a URL, which is then fetched
+export const SUGGESTED_URL_MAX_CHARS = 200;
 const CHECK_CONCURRENCY = 4;
 // Thinking tokens are included here too, so allow more than the length of the list
 const MAX_TOKENS = 4000;
@@ -46,6 +48,10 @@ export const recentlyOpened = () =>
 
 export const line = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
+// Without this a title could close its tag and put text among the instructions
+const inert = (text) => text.replace(/<(?=\s*\/?\s*(?:read_articles|new_articles|subscribed_feeds|hidden_feeds)\b)/gi, '‹');
+export const promptTitle = (text) => inert(line(text).slice(0, MAX_TITLE_CHARS));
+
 const httpUrl = (value) => {
   try {
     const url = new URL(String(value).trim());
@@ -53,6 +59,11 @@ const httpUrl = (value) => {
   } catch {
     return null;
   }
+};
+
+const originOf = (value) => {
+  const url = httpUrl(value);
+  return url ? new URL(url).origin : '';
 };
 
 export function parseArray(text) {
@@ -88,7 +99,7 @@ export function parseCandidates(text) {
   const candidates = [];
   for (const item of list) {
     const url = httpUrl(item?.url);
-    if (!url || seen.has(url)) continue;
+    if (!url || url.length > SUGGESTED_URL_MAX_CHARS || seen.has(url)) continue;
     seen.add(url);
     candidates.push({ url, name: line(item.name).slice(0, MAX_TITLE_CHARS), reason: line(item.reason).slice(0, MAX_REASON_CHARS) });
     if (candidates.length === MAX_CANDIDATES) break;
@@ -165,12 +176,13 @@ async function run() {
   const hidden = hiddenFeeds().slice(0, MAX_HIDDEN_SENT);
   const content = [
     '<read_articles>',
-    ...articles.map((a) => `- ${line(a.title).slice(0, MAX_TITLE_CHARS)} (${line(a.feed).slice(0, MAX_TITLE_CHARS)})`),
+    ...articles.map((a) => `- ${promptTitle(a.title)} (${promptTitle(a.feed)})`),
     '</read_articles>',
     '<subscribed_feeds>',
-    ...feeds.map((f) => `- ${line(f.title).slice(0, MAX_TITLE_CHARS)} ${line(f.site_url || f.url).slice(0, MAX_URL_CHARS)}`),
+    // Only the origin: the URL of a private feed can hold a secret
+    ...feeds.map((f) => `- ${promptTitle(f.title)} ${originOf(f.site_url || f.url)}`),
     '</subscribed_feeds>',
-    ...(hidden.length ? ['<hidden_feeds>', ...hidden.map((f) => `- ${line(f.title).slice(0, MAX_TITLE_CHARS)} ${line(f.url).slice(0, MAX_URL_CHARS)}`), '</hidden_feeds>'] : []),
+    ...(hidden.length ? ['<hidden_feeds>', ...hidden.map((f) => `- ${promptTitle(f.title)} ${inert(line(f.url).slice(0, MAX_URL_CHARS))}`), '</hidden_feeds>'] : []),
   ].join('\n');
 
   const candidates = await ask({ model, kind: 'recommend', system: system(languageName(getLanguage())), content, parse: parseCandidates });
