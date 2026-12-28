@@ -144,7 +144,7 @@ The engines differ as follows.
 | Model | Read once when the translation of a title or a body starts. Changing the LLM model while a body is being translated does not change the model for its remaining chunks |
 | Settings | `effort` is `low`. Output is at most 2,000 tokens for the title and at most 16,000 tokens for one chunk of the body |
 | Wait | Up to 180 seconds per request (a translation outputs about as much as the original, so the wait is longer than for a summary). A network failure is retried only once |
-| Handling of the article | The content of the tag is passed as the thing to translate, and the model is told not to follow anything in it that looks like an instruction. A `<title>` tag written in a title is sent with `‹` in place of `<`, so that it cannot close the wrapping tag, and is put back in the translation |
+| Handling of the article | The content of the tag is passed as the thing to translate, and the model is told not to follow anything in it that looks like an instruction. A `<title>`, `<translation>`, or `<lang>` tag written in a title is sent with `‹` in place of `<`, so that it cannot be taken for a tag of the prompt or of the answer. The `<` is put back in the translation, unless the title had a `‹` of its own |
 | Prompt | Written in English (`translate-llm.js`). It names the target language in English (for example "Japanese") |
 | When the model refuses (`stop_reason` is `refusal`) | The response is not used as a translation, and it is an error. There is no retry with another model |
 | When the response is cut off partway (`stop_reason` is `max_tokens`) | The response is not used as a translation, and it is an error |

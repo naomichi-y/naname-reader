@@ -53,12 +53,10 @@ const unwrap = (text) => {
   return /<\/source>$/i.test(inner) ? inner.slice(0, -'</source>'.length).trimEnd() : inner;
 };
 
-// Without this a title could close its own tag and put text among the instructions. Put back in the translation, which is shown
-const TITLE_TAG = '(?=\\s*\\/?\\s*title\\b)';
-const inert = (text) => text.replace(new RegExp(`<${TITLE_TAG}`, 'gi'), '‹');
-const ESCAPED = new RegExp(`‹${TITLE_TAG}`, 'gi');
-// A title that had such a ‹ of its own is left as it is: the two cannot be told apart
-const restored = (text, title) => (title.search(ESCAPED) < 0 ? text.replace(ESCAPED, '<') : text);
+// Without this a title could close its own tag and put text among the instructions, or cut the answer short
+const inert = (text) => text.replace(/<(?=\s*\/?\s*(?:title|translation|lang)\b)/gi, '‹');
+// The translation is shown, so the < is put back. A title that had a ‹ of its own is left as it is: the two cannot be told apart
+const restored = (text, title) => (inert(title) !== title && !title.includes('‹') ? text.replaceAll('‹', '<') : text);
 
 export const llm = {
   maxChunkBytes: 8 * 1024,
