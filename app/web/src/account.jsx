@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { dateTime } from './format.js';
@@ -69,13 +69,28 @@ function PasskeySettings({ passwordChanges }) {
   const [current, setCurrent] = useState('');
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const { busy, run, result, fail } = useAccountForm();
+  const [loadError, setLoadError] = useState(null);
+  const { busy, run, result } = useAccountForm();
+  const version = useRef(0);
   const supported = typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function';
 
   // Read again after a password change, which asks to check the list: a key can have been added elsewhere since it was read
   useEffect(() => {
-    api.passkeys().then(setData).catch((err) => fail(err.message));
+    // An answer that arrives after a newer one would bring back an old list
+    const requested = ++version.current;
+    const apply = (list, error) => {
+      if (requested !== version.current) return;
+      if (list) setData(list);
+      setLoadError(error);
+    };
+    api.passkeys().then((list) => apply(list, null)).catch((err) => apply(null, err.message));
   }, [passwordChanges]);
+
+  const changed = (list) => {
+    version.current++;
+    setData(list);
+    setLoadError(null);
+  };
 
   const submit = (e) => {
     e.preventDefault();
@@ -88,7 +103,7 @@ function PasskeySettings({ passwordChanges }) {
         // Registering the same device twice gives InvalidStateError; the user cancelling gives NotAllowedError
         throw new Error(err.name === 'InvalidStateError' ? t('account.passkeys.already_registered') : t('account.passkeys.cancelled'));
       }
-      setData(await api.addPasskey(name, credential.toJSON()));
+      changed(await api.addPasskey(name, credential.toJSON()));
       setName('');
       setCurrent('');
     }, t('account.passkeys.registered'));
@@ -97,7 +112,7 @@ function PasskeySettings({ passwordChanges }) {
   const remove = (e, passkey) => {
     e.preventDefault();
     run(async () => {
-      setData(await api.deletePasskey(passkey.id, deleting.current));
+      changed(await api.deletePasskey(passkey.id, deleting.current));
       setDeleting(null);
     }, t('account.passkeys.deleted'));
   };
@@ -106,7 +121,7 @@ function PasskeySettings({ passwordChanges }) {
     e.preventDefault();
     if (editing.name.trim() === passkey.name) return setEditing(null);
     run(async () => {
-      setData(await api.renamePasskey(passkey.id, editing.name));
+      changed(await api.renamePasskey(passkey.id, editing.name));
       setEditing(null);
     }, t('account.passkeys.renamed'));
   };
@@ -200,6 +215,7 @@ function PasskeySettings({ passwordChanges }) {
           </button>
         </form>
       )}
+      {loadError && <p className="dialog-error settings-note">{loadError}</p>}
       {!supported && <p className="dialog-error settings-note">{t('account.passkeys.unsupported')}</p>}
       {result}
       <p className="hint settings-note">
