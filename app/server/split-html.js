@@ -7,8 +7,8 @@ const SPLIT_WHEN_OVERSIZED = new Set(['TABLE', 'LI', 'BLOCKQUOTE', 'FIGURE']);
 const LITERAL_PRE_MIN_BYTES = 1024;
 
 // Parts that cannot be split yet exceed the limit are returned untranslated as the original (sending them cuts the response short and leaves the whole article untranslatable)
-// cut is true when the body went on past maxChars of text to send
-export function splitHtml(html, maxBytes, maxChars = Infinity) {
+// cut is true when the body went on past maxChars of text or maxRequests pieces to send
+export function splitHtml(html, maxBytes, maxChars = Infinity, maxRequests = Infinity) {
   const { document } = parseHTML(`<!doctype html><html><body><div id="root">${html}</div></body></html>`);
   const root = document.getElementById('root');
   for (const el of root.querySelectorAll('pre, code')) el.setAttribute('translate', 'no');
@@ -16,6 +16,7 @@ export function splitHtml(html, maxBytes, maxChars = Infinity) {
   const pieces = [];
   let openBytes = 0;
   let sent = 0;
+  let requests = 0;
   let cut = false;
   const add = (part) => {
     const bytes = Buffer.byteLength(part);
@@ -27,7 +28,7 @@ export function splitHtml(html, maxBytes, maxChars = Infinity) {
       pieces.push({ literal: part });
       return;
     }
-    if (!fits) {
+    if (!fits || (!joins && requests >= maxRequests)) {
       cut = true;
       return;
     }
@@ -37,6 +38,7 @@ export function splitHtml(html, maxBytes, maxChars = Infinity) {
       openBytes += bytes;
     } else {
       pieces.push({ html: part });
+      requests++;
       openBytes = bytes;
     }
   };

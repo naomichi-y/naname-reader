@@ -4,7 +4,7 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch } from './helpers/fetch.js';
-import { translateTitle, translateHtml, saveTranslatedBody, MAX_BODY_CHARS, usageReport, TranslateError } from '../server/translate.js';
+import { translateTitle, translateHtml, saveTranslatedBody, MAX_BODY_CHARS, MAX_BODY_REQUESTS, usageReport, TranslateError } from '../server/translate.js';
 import { splitHtml } from '../server/split-html.js';
 import { TRANSLATE_ENGINES, NONE, getTranslateEngine, setTranslateEngine, isEngineAvailable, engineName, setLlmModel } from '../server/settings.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
@@ -392,6 +392,24 @@ test('the limit of one article is 100,000 characters', () => {
   const { pieces, cut } = splitHtml(p.repeat(300), 8192, MAX_BODY_CHARS);
   assert.equal(cut, true);
   assert.ok(pieces.reduce((sum, piece) => sum + piece.html.length, 0) <= MAX_BODY_CHARS);
+});
+
+test('a body split into many pieces by code blocks is translated up to 200 requests and marked as cut', async () => {
+  assert.equal(MAX_BODY_REQUESTS, 200);
+  net = stubFetch(() => json(message('<p>translated</p>')));
+  const piece = '<p>a</p><pre>b</pre>';
+  const whole = await translateHtml(piece.repeat(MAX_BODY_REQUESTS), 'https://example.com/', meta);
+  assert.deepEqual([net.calls.length, whole.cut], [MAX_BODY_REQUESTS, false]);
+  const long = await translateHtml(piece.repeat(MAX_BODY_REQUESTS + 50), 'https://example.com/', meta);
+  assert.deepEqual([net.calls.length, long.cut], [MAX_BODY_REQUESTS * 2, true]);
+  assert.equal(long.html.match(/translated/g).length, MAX_BODY_REQUESTS);
+});
+
+test('text that fits in the last request is still sent', () => {
+  assert.deepEqual(splitHtml('<p>a</p><pre>b</pre><p>c</p><p>d</p><pre>e</pre>', 1000, Infinity, 2), {
+    pieces: [{ html: '<p>a</p>' }, { literal: '<pre translate="no">b</pre>' }, { html: '<p>c</p><p>d</p>' }, { literal: '<pre translate="no">e</pre>' }],
+    cut: false,
+  });
 });
 
 test('whitespace past the limit of one article is returned as is without being sent', () => {
