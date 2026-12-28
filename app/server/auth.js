@@ -6,7 +6,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
   generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { db } from './db.js';
+import { db, transaction } from './db.js';
 import { t } from './i18n.js';
 import { page, field, errorLine, escapeHtml } from './auth-page.js';
 import { readSetting, writeSetting } from './settings.js';
@@ -414,10 +414,13 @@ function installPasskeys(app) {
     const { refused } = await withCurrentPassword(c);
     if (refused) return refused;
     if (!currentSession(c)) return sessionEnded(c);
-    const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
-    if (!changes) return c.json({ error: t('api.account.passkey_not_found') }, 404);
-    // A lost device may hold a session started with this key, so end every session except this one
-    endSessions();
+    const deleted = transaction(() => {
+      const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
+      // A lost device may hold a session started with this key, so end every session except this one
+      if (changes) endSessions();
+      return changes > 0;
+    });
+    if (!deleted) return c.json({ error: t('api.account.passkey_not_found') }, 404);
     startSession(c, getUser());
     return c.json(passkeyList());
   });
@@ -503,8 +506,11 @@ function installPassword(app) {
     if (problem) return c.json({ error: problem }, 400);
     const hash = await hashPassword(body.next);
     if (!currentSession(c)) return sessionEnded(c);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = 1').run(hash);
-    endSessions();
+    // Together: a failure in between would leave the former sessions valid after the change
+    transaction(() => {
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = 1').run(hash);
+      endSessions();
+    });
     startSession(c, getUser());
     return c.json({ ok: true, passkeys: listPasskeys().length });
   });
@@ -515,8 +521,10 @@ function installPassword(app) {
     const login = String(body.login ?? '').trim();
     if (!login || login.length > LOGIN_MAX_CHARS) return c.json({ error: t('auth.id_invalid', { n: LOGIN_MAX_CHARS }) }, 400);
     if (!currentSession(c)) return sessionEnded(c);
-    db.prepare('UPDATE users SET login = ? WHERE id = 1').run(login);
-    endSessions();
+    transaction(() => {
+      db.prepare('UPDATE users SET login = ? WHERE id = 1').run(login);
+      endSessions();
+    });
     startSession(c, getUser());
     return c.json({ ok: true, login });
   });

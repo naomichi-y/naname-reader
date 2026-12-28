@@ -304,6 +304,21 @@ test('changing the password reports how many passkeys still work', async () => {
   session = cookieOf(await change('the new long password', PASSWORD), 'naname_session');
 });
 
+test('when the other sessions cannot be ended, the password, the ID and the passkey stay as they were', async () => {
+  const state = () => ({ ...db.prepare('SELECT login, password_hash, token_version, (SELECT COUNT(*) FROM passkeys) AS passkeys FROM users').get() });
+  const before = state();
+  const { id } = db.prepare('SELECT id FROM passkeys').get();
+  db.exec("CREATE TEMP TRIGGER disk_full BEFORE UPDATE OF token_version ON users BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  try {
+    assert.equal((await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]))).status, 500);
+    assert.equal((await app.request('/api/account/login', json({ current: PASSWORD, login: 'other' }, [session]))).status, 500);
+    assert.equal((await removePasskey(id)).status, 500);
+  } finally {
+    db.exec('DROP TRIGGER disk_full');
+  }
+  assert.deepEqual(state(), before);
+});
+
 test('deleting a passkey stops login with that key and ends every session except the one that deleted it', async () => {
   const { id } = db.prepare('SELECT id FROM passkeys').get();
   assert.equal((await removePasskey(9999)).status, 404);
