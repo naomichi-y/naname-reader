@@ -69,8 +69,8 @@ export function useAccountForm() {
   const run = async (action, done) => {
     setBusy(true);
     try {
-      await action();
-      setMessage({ ok: true, text: done });
+      const answer = await action();
+      setMessage({ ok: true, text: typeof done === 'function' ? done(answer) : done });
     } catch (err) {
       setMessage({ ok: false, text: err.message });
     } finally {

@@ -67,6 +67,7 @@ function PasskeySettings() {
   const [name, setName] = useState('');
   const [current, setCurrent] = useState('');
   const [editing, setEditing] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const { busy, run, result, fail } = useAccountForm();
   const supported = typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function';
 
@@ -91,9 +92,12 @@ function PasskeySettings() {
     }, t('account.passkeys.registered'));
   };
 
-  const remove = (passkey) => {
-    if (!window.confirm(t('account.passkeys.delete_confirm', { name: passkey.name }))) return;
-    run(async () => setData(await api.deletePasskey(passkey.id)), t('account.passkeys.deleted'));
+  const remove = (e, passkey) => {
+    e.preventDefault();
+    run(async () => {
+      setData(await api.deletePasskey(passkey.id, deleting.current));
+      setDeleting(null);
+    }, t('account.passkeys.deleted'));
   };
 
   const rename = (e, passkey) => {
@@ -134,6 +138,29 @@ function PasskeySettings() {
                     {t('common.cancel')}
                   </button>
                 </form>
+              ) : deleting?.id === passkey.id ? (
+                <form className="passkey-delete" onSubmit={(e) => remove(e, passkey)}>
+                  <p>{t('account.passkeys.delete_confirm', { name: passkey.name })}</p>
+                  <div className="passkey-rename">
+                    <input
+                      type="password"
+                      autoFocus
+                      value={deleting.current}
+                      onChange={(e) => setDeleting({ id: passkey.id, current: e.target.value })}
+                      onKeyDown={(e) => e.key === 'Escape' && setDeleting(null)}
+                      placeholder={t('account.current_password')}
+                      aria-label={t('account.passkeys.delete_password')}
+                      autoComplete="current-password"
+                      required
+                    />
+                    <button type="submit" disabled={busy}>
+                      {t('common.delete')}
+                    </button>
+                    <button type="button" onClick={() => setDeleting(null)}>
+                      {t('common.cancel')}
+                    </button>
+                  </div>
+                </form>
               ) : (
                 <>
                   <span className="settings-label">
@@ -144,10 +171,16 @@ function PasskeySettings() {
                       {passkey.last_used_at ? t('account.passkeys.last_used', { date: dateTime(passkey.last_used_at) }) : t('account.passkeys.never_used')}
                     </small>
                   </span>
-                  <button type="button" onClick={() => setEditing({ id: passkey.id, name: passkey.name })} disabled={busy} aria-label={t('account.passkeys.rename_aria', { name: passkey.name })}>
+                  <button type="button" onClick={() => {
+                    setDeleting(null);
+                    setEditing({ id: passkey.id, name: passkey.name });
+                  }} disabled={busy} aria-label={t('account.passkeys.rename_aria', { name: passkey.name })}>
                     {t('account.passkeys.rename')}
                   </button>
-                  <button type="button" onClick={() => remove(passkey)} disabled={busy} aria-label={t('account.passkeys.delete_aria', { name: passkey.name })}>
+                  <button type="button" onClick={() => {
+                    setEditing(null);
+                    setDeleting({ id: passkey.id, current: '' });
+                  }} disabled={busy} aria-label={t('account.passkeys.delete_aria', { name: passkey.name })}>
                     {t('common.delete')}
                   </button>
                 </>
@@ -215,11 +248,12 @@ function PasswordForm() {
     e.preventDefault();
     if (next !== confirm) return fail(t('account.password.mismatch'));
     run(async () => {
-      await api.changePassword(current, next);
+      const answer = await api.changePassword(current, next);
       setCurrent('');
       setNext('');
       setConfirm('');
-    }, t('account.password.changed'));
+      return answer;
+    }, ({ passkeys }) => (passkeys ? t('account.password.changed_passkeys', { n: passkeys }) : t('account.password.changed')));
   };
 
   return (

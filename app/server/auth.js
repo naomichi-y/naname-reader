@@ -408,7 +408,11 @@ function installPasskeys(app) {
     return c.json(passkeyList());
   });
 
-  app.delete('/api/account/passkeys/:id', (c) => {
+  // The password is required so that someone who merely gets to use a logged-in screen cannot delete the keys and log the owner out
+  app.delete('/api/account/passkeys/:id', async (c) => {
+    const { refused } = await withCurrentPassword(c);
+    if (refused) return refused;
+    if (!currentSession(c)) return sessionEnded(c);
     const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
     if (!changes) return c.json({ error: t('api.account.passkey_not_found') }, 404);
     // A lost device may hold a session started with this key, so end every session except this one
@@ -501,7 +505,7 @@ function installPassword(app) {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = 1').run(hash);
     endSessions();
     startSession(c, getUser());
-    return c.json({ ok: true });
+    return c.json({ ok: true, passkeys: listPasskeys().length });
   });
 
   app.post('/api/account/login', async (c) => {

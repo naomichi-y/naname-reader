@@ -279,10 +279,29 @@ test('renaming a passkey changes only its name; an empty name is refused and a l
   assert.deepEqual({ ...after, name: before.name }, { ...before });
 });
 
+const removePasskey = (id, current = PASSWORD) => app.request(`/api/account/passkeys/${id}`, { ...json({ current }, [session]), method: 'DELETE' });
+
+test('deleting a passkey requires the current password; without it the key stays and no session ends', async () => {
+  const { id } = db.prepare('SELECT id FROM passkeys').get();
+  assert.equal((await removePasskey(id, 'wrong password')).status, 403);
+  assert.equal((await app.request(`/api/account/passkeys/${id}`, { method: 'DELETE', headers: { cookie: session } })).status, 403);
+  resetAttempts();
+  const { passkeys } = await (await app.request('/api/account/passkeys', { headers: { cookie: session } })).json();
+  assert.deepEqual(passkeys.map((passkey) => passkey.id), [id]);
+});
+
+test('changing the password reports how many passkeys still work', async () => {
+  const change = (current, next) => app.request('/api/account/password', json({ current, next }, [session]));
+  const res = await change(PASSWORD, 'the new long password');
+  assert.deepEqual(await res.json(), { ok: true, passkeys: 1 });
+  session = cookieOf(res, 'naname_session');
+  session = cookieOf(await change('the new long password', PASSWORD), 'naname_session');
+});
+
 test('deleting a passkey stops login with that key and ends every session except the one that deleted it', async () => {
   const { id } = db.prepare('SELECT id FROM passkeys').get();
-  assert.equal((await app.request('/api/account/passkeys/9999', { method: 'DELETE', headers: { cookie: session } })).status, 404);
-  const res = await app.request(`/api/account/passkeys/${id}`, { method: 'DELETE', headers: { cookie: session } });
+  assert.equal((await removePasskey(9999)).status, 404);
+  const res = await removePasskey(id);
   assert.deepEqual((await res.json()).passkeys, []);
   const renewed = cookieOf(res, 'naname_session');
   const list = (cookie) => app.request('/api/account/passkeys', { headers: { cookie } });

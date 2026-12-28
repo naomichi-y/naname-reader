@@ -178,8 +178,24 @@ test.describe('passkeys', () => {
     await page.reload();
     await expect(page.locator('.passkey-list li')).toContainText('Home laptop');
 
-    page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Delete the passkey "Home laptop"' }).click();
+    await page.getByLabel('Current password', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel('New password (confirm)').fill(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Change' }).last().click();
+    await expect(page.getByText('Registered passkeys can still log in (1).')).toBeVisible();
+
+    const remove = page.getByRole('button', { name: 'Delete the passkey "Home laptop"' });
+    const removePassword = page.getByLabel('Current password (delete the passkey)');
+    await remove.click();
+    await page.keyboard.press('Escape');
+    await expect(removePassword).toHaveCount(0);
+    await remove.click();
+    await removePassword.fill(PASSWORD);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('The current password is wrong.')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toHaveCount(1);
+    await removePassword.fill(NEW_PASSWORD);
+    await page.locator('.passkey-delete').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Passkey deleted.')).toBeVisible();
     await expect(page.locator('.passkey-list li')).toHaveCount(0);
     await accountButton(page).click();
@@ -188,7 +204,7 @@ test.describe('passkeys', () => {
     await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toHaveCount(0);
     await page.getByLabel('ID').fill('reader');
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(accountButton(page)).toContainText('reader');
   });

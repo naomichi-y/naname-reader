@@ -75,11 +75,11 @@ This is one more way in that you can add to the account. You can log in with jus
 | When opened on another domain | If there is no passkey registered on that domain, "Sign in with a passkey" is not shown |
 | Keys from before the origin was remembered | A key registered before the `origin` column existed remembers the origin of the first successful login |
 | Challenge | The random value to be signed is held in a short-lived signed cookie (`naname_webauthn`, 5 minutes). One that has been used once is remembered until it expires, and the same response does not pass even if it is sent again |
-| How failures are counted | Login with a passkey is not slowed down and its failures are not counted: a signature cannot be guessed, and otherwise others at the same address could keep the owner out by failing on purpose. A wrong password at registration is counted in the same record as login |
-| Deletion | From the list in the "Account" tab. Even after deleting, you can get in with the ID and the password. Deleting changes `token_version`, so every other device is logged out, whichever way it logged in (the device that deleted the passkey stays logged in) |
+| How failures are counted | Login with a passkey is not slowed down and its failures are not counted: a signature cannot be guessed, and otherwise others at the same address could keep the owner out by failing on purpose. A wrong password at registration or deletion is counted in the same record as login |
+| Deletion | From the list in the "Account" tab. Requires the current password, so that someone who merely gets to use a logged-in screen cannot delete the keys and log the owner out. Even after deleting, you can get in with the ID and the password. Deleting changes `token_version`, so every other device is logged out, whichever way it logged in (the device that deleted the passkey stays logged in) |
 | Renaming | "Rename" in the list changes the name in place (up to 50 characters, cannot be empty). The password is not asked for. Only the name changes; the key keeps working |
 | When you lose it | Log in with the ID and the password, and delete the passkey of the lost device. This also ends the login that the lost device still had |
-| Validity period of the login | The same cookie as login with a password (30 days). Changing the ID or the password also ends the login of the devices that got in with a passkey (the passkeys themselves remain) |
+| Validity period of the login | The same cookie as login with a password (30 days). Changing the ID or the password also ends the login of the devices that got in with a passkey (the passkeys themselves remain). When the password is changed, the screen says how many passkeys still work and asks to check the list, because someone who knew the old password could have registered one |
 | Browser-side processing | The button on the login screen is driven by `/auth/passkey.js` (it is a separate file because the CSP blocks scripts inside the page). Only the standard APIs of the browser are used |
 | Verification of the signature | Left to `@simplewebauthn/server` (if the verification steps were written by hand, a mistake would let authentication be bypassed) |
 | Accepted origins | Only `https://`. Only when the host name is `localhost` is `http://` also accepted (localhost is the only place where browsers allow passkeys over http) |
@@ -92,7 +92,7 @@ The API is as follows.
 | `POST /api/account/passkeys/options` | Step 1 of registration. Checks the current password (`current`) and returns the registration options |
 | `POST /api/account/passkeys` | Step 2 of registration. Checks the response of the device (`response`) and saves it with `name` |
 | `PATCH /api/account/passkeys/:id` | Changes the name to `name`. 400 if it is empty |
-| `DELETE /api/account/passkeys/:id` | Deletion. Logs every other device out and gives this one a new cookie |
+| `DELETE /api/account/passkeys/:id` | Deletion. Checks the current password (`current`). Logs every other device out and gives this one a new cookie |
 | `POST /auth/passkey/options` | Step 1 of login (can be called without logging in). 400 if there is no passkey at all |
 | `POST /auth/passkey` | Step 2 of login. Checks the signature, logs the user in, and returns the return destination (`next`. Only within this site) |
 
