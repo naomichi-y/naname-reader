@@ -66,6 +66,9 @@ const originOf = (value) => {
   return url ? new URL(url).origin : '';
 };
 
+// A feed without a title of its own is named by its URL
+export const promptFeedName = (title) => originOf(title) || promptTitle(title);
+
 export function parseArray(text) {
   let list;
   try {
@@ -176,11 +179,11 @@ async function run() {
   const hidden = hiddenFeeds().slice(0, MAX_HIDDEN_SENT);
   const content = [
     '<read_articles>',
-    ...articles.map((a) => `- ${promptTitle(a.title)} (${promptTitle(a.feed)})`),
+    ...articles.map((a) => `- ${promptTitle(a.title)} (${promptFeedName(a.feed)})`),
     '</read_articles>',
     '<subscribed_feeds>',
     // Only the origin: the URL of a private feed can hold a secret
-    ...feeds.map((f) => `- ${promptTitle(f.title)} ${originOf(f.site_url || f.url)}`),
+    ...feeds.map((f) => `- ${promptFeedName(f.title)} ${originOf(f.site_url || f.url)}`),
     '</subscribed_feeds>',
     ...(hidden.length ? ['<hidden_feeds>', ...hidden.map((f) => `- ${promptTitle(f.title)} ${inert(line(f.url).slice(0, MAX_URL_CHARS))}`), '</hidden_feeds>'] : []),
   ].join('\n');

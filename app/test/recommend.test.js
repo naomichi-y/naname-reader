@@ -270,12 +270,14 @@ test('a feed shown again is back also when its site was renamed and its other fe
   assert.deepEqual([recommendations().feeds.length, recommendations().hidden.length], [2, 0]);
 });
 
-test('only the origin of a subscribed feed is sent, so that a secret in its URL stays here', async () => {
+test('only the origin of a subscribed feed is sent, so that a secret in its URL stays here, also when the feed is named by its URL', async () => {
   readMany(MIN_ARTICLES);
   db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('https://example.com/private.xml?token=secret', 'Private', 0)").run();
+  db.prepare("UPDATE feeds SET title = 'https://example.org/untitled.xml?token=secret' WHERE id = ?").run(feedId);
   net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
   await refreshRecommendations();
   const { content } = sent().messages[0];
+  assert.match(content, /^- Opened 1 \(https:\/\/example\.org\)$/m);
   assert.match(content, /^- Private https:\/\/example\.com$/m);
   assert.doesNotMatch(content, /secret/);
 });

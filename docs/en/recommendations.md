@@ -43,7 +43,7 @@ A feed that is not wanted is hidden with "Hide", and is not recommended again. T
 | Number | The latest articles by the time they were read, up to the number chosen in the settings ("Number of articles" below; 50 at first) |
 | Minimum | 5 articles (`MIN_ARTICLES`). With fewer, the button is disabled, and the API returns 400 without calling the LLM |
 | What is sent | The title of each article (up to 200 characters) and the name of its feed. The body is not sent |
-| Subscribed feeds | The name of up to 300 feeds (`MAX_SUBSCRIBED`), and the origin (`https://hostname`) of the site, or of the feed when the site is not known, so that they are not suggested. The rest of the URL is not sent, because the URL of a private feed can hold a secret |
+| Subscribed feeds | The name of up to 300 feeds (`MAX_SUBSCRIBED`), and the origin (`https://hostname`) of the site, or of the feed when the site is not known, so that they are not suggested. The rest of the URL is not sent, because the URL of a private feed can hold a secret. A feed without a title is named by its URL, and its name is cut in the same way |
 | Tags in a title | The lists are sent inside tags such as `<read_articles>`. In a title or the name of a feed, the `<` of these tags is sent as `‹`, so that an article cannot close the list and pass its text off as instructions. Other angle brackets, such as `Vec<T>`, are sent as they are |
 
 - Articles deleted after the period for keeping articles ([operations.md](operations.md)) are no longer counted.
