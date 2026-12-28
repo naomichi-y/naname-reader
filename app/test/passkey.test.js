@@ -349,7 +349,7 @@ test('when the passkeys of the previous account cannot be deleted, the new accou
     db.exec('DROP TRIGGER disk_full');
   }
   await setupAccount();
-  assert.equal((await register(device)).status, 201);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n, 0);
 });
 
 test('a passkey works only on the domain where it was registered; on another host no button is shown and login cannot be started', async () => {
