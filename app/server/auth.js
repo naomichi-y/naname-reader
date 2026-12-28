@@ -345,7 +345,7 @@ function installPasskeys(app) {
     const user = getUser();
     if (!user || !db.prepare('SELECT 1 FROM passkeys WHERE id = ? AND credential_id = ? AND public_key = ?').get(row.id, row.credential_id, row.public_key)) return refuse();
     db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ?, origin = COALESCE(origin, ?) WHERE id = ?').run(newCounter, Date.now(), originIn(body.response), row.id);
-    attempts.delete(clientOf(c));
+    // The wrong passwords counted so far stay: with a passkey left on the account, clearing them here would allow any number of guesses
     startSession(c, user);
     return c.json({ ok: true, next: safeNext(body.next) });
   });

@@ -245,7 +245,7 @@ test('submissions from another site are rejected', async () => {
   assert.equal((await app.request('/auth/passkey', json({ response: device.get(options) }, [challenge], cross))).status, 403);
 });
 
-test('a passkey logs in also while the client has to wait after failures, and a failed passkey login does not make the password wait', async () => {
+test('a passkey logs in also while the client has to wait after failures, and neither a failed nor a successful passkey login changes the wait for the password', async () => {
   for (let i = 0; i < 6; i++) {
     const { options, challenge } = await loginOptions();
     assert.equal((await finishLogin(authenticator().get(options), challenge)).status, 401);
@@ -255,6 +255,7 @@ test('a passkey logs in also while the client has to wait after failures, and a 
   assert.equal((await registerOptions()).res.status, 429);
   const { options, challenge } = await loginOptions();
   assert.equal((await finishLogin(device.get(options), challenge)).status, 200);
+  assert.equal((await registerOptions()).res.status, 429);
 });
 
 test(`at most ${MAX_PASSKEYS} passkeys; registration cannot be started once the limit is reached`, async () => {
