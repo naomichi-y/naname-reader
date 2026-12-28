@@ -15,6 +15,8 @@ export { TranslateError } from './translate-error.js';
 const ENGINES = { llm, google, deepl };
 // Only what is sent counts. A longer body is translated up to here, and the screen says so
 export const MAX_BODY_CHARS = 100_000;
+// Text after a code block that is not sent starts a new request, and the LLM is billed for the instructions sent with each one
+export const MAX_BODY_REQUESTS = 200;
 
 // A body whose translation finishes after the row moved to another language is dropped, so one row never holds two languages
 export function saveTranslatedBody(articleId, full, { html, cut }, language) {
@@ -79,7 +81,7 @@ export function translateHtml(html, baseUrl, meta, target = 'ja') {
   return recorded(meta, 'body', async (engine, use) => {
     // Read before the wait for the split, during which the setting can change
     const model = getLlmModel();
-    const { pieces, cut } = await parse('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS]).catch((err) => {
+    const { pieces, cut } = await parse('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS, MAX_BODY_REQUESTS]).catch((err) => {
       throw err instanceof HttpError ? new TranslateError(err.message) : err;
     });
     const translated = await engine.html(pieces.filter((piece) => 'html' in piece).map((piece) => piece.html), target, use, model);
