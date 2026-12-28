@@ -120,6 +120,17 @@ test('when the articles of a feed take up more than its limit, the oldest are de
   assert.deepEqual(db.prepare('SELECT guid FROM removed_articles WHERE feed_id = ?').all(feedId).map((r) => r.guid), ['oldest']);
 });
 
+test('of articles taken in together, the ones published first are deleted first', () => {
+  const publish = db.prepare('UPDATE articles SET published_at = ? WHERE feed_id = ? AND guid = ?');
+  // A feed lists the newest first, so the newest gets the lowest ID
+  for (const [guid, published] of [['new', 3], ['middle', 2], ['old', 1]]) {
+    addSized(guid, 'x'.repeat(1000));
+    publish.run(published, feedId, guid);
+  }
+  assert.equal(removeOversized(NOW, { maxBytes: 2500 }), 1);
+  assert.deepEqual(guids(), ['middle', 'new']);
+});
+
 test('the limit of 200 MB for each feed applies when new articles are saved and at the daily cleanup, also when articles are never deleted by age', async () => {
   assert.equal(FEED_MAX_BYTES, 200 * 1024 * 1024);
   setArticleRetentionDays(0);

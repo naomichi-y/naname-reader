@@ -31,7 +31,7 @@ export function removeOversized(now, { feedId = null, maxBytes = FEED_MAX_BYTES 
   const oversized = db
     .prepare(`
       SELECT id FROM (
-        SELECT id, SUM(${ARTICLE_BYTES}) OVER (PARTITION BY feed_id ORDER BY created_at DESC, id DESC ROWS UNBOUNDED PRECEDING) AS total
+        SELECT id, SUM(${ARTICLE_BYTES}) OVER (PARTITION BY feed_id ORDER BY created_at DESC, published_at DESC, id DESC ROWS UNBOUNDED PRECEDING) AS total
         FROM articles WHERE bookmarked_at IS NULL AND (:feedId IS NULL OR feed_id = :feedId)
       ) WHERE total > :maxBytes
     `)
