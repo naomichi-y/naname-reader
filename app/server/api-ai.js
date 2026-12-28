@@ -3,9 +3,9 @@ import { db } from './db.js';
 import { HttpError } from './net.js';
 import { getArticle, ARTICLE_TILE_COLUMNS } from './api-articles.js';
 import { extractFullText } from './fulltext.js';
-import { toText } from './sanitize.js';
+import { parse } from './parse.js';
 import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
-import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS } from './summarize.js';
+import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS, MAX_INPUT_CHARS } from './summarize.js';
 import { askArticle, chatMessages, clearChats, ChatError, MAX_QUESTION_CHARS } from './chat.js';
 import { recommendations, refreshRecommendations, hideFeed, unhideFeed, RecommendError } from './recommend.js';
 import { articleRecommendations, refreshArticleRecommendations } from './recommend-articles.js';
@@ -25,7 +25,7 @@ async function textForLlm(article) {
       console.error('fulltext for the LLM failed:', err.message);
     }
   }
-  return toText(fullHtml || article.content_html);
+  return parse('text', [fullHtml || article.content_html, MAX_INPUT_CHARS]);
 }
 
 async function summarizeArticle(article, language, model) {

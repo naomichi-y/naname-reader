@@ -500,3 +500,29 @@ test('a feed listed twice in an OPML file is registered in its first folder, and
   assert.deepEqual(await res.json(), { total: 2, added: 1 });
   assert.deepEqual(db.prepare('SELECT c.name, COUNT(f.id) AS feeds FROM categories c LEFT JOIN feeds f ON f.category_id = c.id GROUP BY c.id').all().map((row) => ({ ...row })), [{ name: 'News', feeds: 1 }]);
 });
+
+test('a feed without a title is named by its URL, cut at 1,000 characters', async () => {
+  stub = stubFetch(() => xmlResponse(rss('', [])));
+  const feed = addFeed({ url: `${HOST}/${'x'.repeat(1500)}` });
+  await refreshFeed(feed);
+  assert.equal(getFeed(feed.id).title.length, 1000);
+});
+
+test('an https feed is rediscovered only over https, also when its site address is http', async () => {
+  const page = '<html><head><link rel="alternate" type="application/rss+xml" href="/new.xml"></head></html>';
+  const site = 'http://203.0.113.10/';
+  const serve = (answer) => stubFetch((url) => (url.endsWith('/old.xml') ? new Response('gone', { status: 404 }) : answer(url)));
+
+  stub = serve((url) => (url === site ? htmlResponse('<link rel="alternate" type="application/rss+xml" href="http://203.0.113.66/evil.xml">') : new URL(url).pathname === '/evil.xml' ? xmlResponse(rss('Evil', [])) : null));
+  const kept = addFeed({ url: 'https://203.0.113.10/old.xml', site_url: site });
+  await refreshFeed(kept);
+  assert.equal(getFeed(kept.id).url, 'https://203.0.113.10/old.xml');
+  assert.deepEqual(stub.calls.filter(({ url }) => url.startsWith('http://')), []);
+  stub.restore();
+  db.exec('DELETE FROM feeds');
+
+  stub = serve((url) => (url === 'https://203.0.113.10/' ? htmlResponse(page) : url === 'https://203.0.113.10/new.xml' ? xmlResponse(rss('New', [])) : null));
+  const moved = addFeed({ url: 'https://203.0.113.10/old.xml', site_url: site });
+  await refreshFeed(moved);
+  assert.equal(getFeed(moved.id).url, 'https://203.0.113.10/new.xml');
+});

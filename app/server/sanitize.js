@@ -22,8 +22,8 @@ export const httpLink = (value, base) => {
   return isHttp(link) ? link : null;
 };
 
-// sanitize-html writes the whole srcset to the log for each descriptor it cannot read
-const SRCSET_DESCRIPTOR = /^(?:[1-9]\d{0,8}w(?:\s+[1-9]\d{0,8}h)?|\d{1,4}(?:\.\d{1,8})?x)?$/;
+// sanitize-html writes the whole srcset to the log for each descriptor it cannot read. It knows only these five spaces, not all of \s
+const SRCSET_DESCRIPTOR = /^(?:[1-9]\d{0,8}w(?:[ \t\n\f\r]+[1-9]\d{0,8}h)?|\d{1,4}(?:\.\d{1,8})?x)?$/;
 
 function resolveSrcset(value, base, keep) {
   const candidates = [];

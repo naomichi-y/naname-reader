@@ -19,7 +19,7 @@ From "+ Add feed", a feed is added by specifying the URL of a site or feed and a
 An OPML file can be loaded from the add dialog.
 
 - Items that have `xmlUrl` are added as feeds. URLs that are already added are skipped. An item whose `xmlUrl` is not `http` or `https`, or is longer than 2,048 characters, is left out and not counted.
-- Folder names are used as category names. If no category with the same name exists, it is created.
+- Folder names are used as category names. If no category with the same name exists, it is created. A name is cut to 100 characters.
 - Character references in a name or URL (`&#39;`, `&amp;`) are read as the characters they stand for.
 - Articles are fetched in the background. The screen shows "Added M of N feeds".
 
@@ -66,7 +66,7 @@ The following are tried in order, and if all fail, the error details are saved.
 
 1. If the URL is `http://`, it is retried with `https://`. If that succeeds, the feed's URL is rewritten to `https://`.
    - When the site asked to wait (`429`, `503`, or an answer with `Retry-After`), neither this step nor the next one is done, so that the site is not requested again at once. When it is the `https://` retry that is asked to wait, the next step is not done either. A feed that has never been fetched is still looked up (step 2) on a later failure that does not ask to wait.
-2. For a feed that has never been fetched successfully, the feed is looked up again from the site's page. If found, the URL is rewritten.
+2. For a feed that has never been fetched successfully, the feed is looked up again from the site's page. If found, the URL is rewritten. For a feed registered with `https`, only `https` is used for this, also when the address of the site is written with `http`: otherwise someone on the network could put another feed in its place.
 3. The reason for the failure (up to 300 characters) is saved. It is cleared on the next success.
 
 A failing feed gets a "!" in the sidebar, and the reason is shown on the settings page and in Analytics.

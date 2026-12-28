@@ -47,7 +47,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `app/server/fulltext.js` | 本文を取るために、元記事のページを取得する |
 | `app/server/parse.js`、`parse-worker.js`、`parse-tasks.js` | フィード、ページ、OPML のファイルを、時間とメモリの上限を付けてワーカースレッドで解析する（[operations.md](operations.md)） |
 | `app/server/split-html.js` | 翻訳のための本文の分割（ワーカーで動く） |
-| `app/server/limits.js` | URL、タイトル、著者の長さの上限 |
+| `app/server/limits.js` | URL、タイトル、著者、カテゴリ名の長さの上限 |
 | `app/server/thumbnails.js` / `favicons.js` | サムネイルとフィードのアイコンの補完 |
 | `app/server/html-tags.js` | 取ってきたページから、1 種類のタグを 1 回の走査で探す（上の 2 つと、サイトのフィードを探す処理が使う） |
 | `app/server/cleanup.js` | 古い記事と使用量の記録の整理 |

@@ -1,5 +1,6 @@
 // The public domain is not kept in the settings. Anything that needs the domain (passkeys, origin checks) reads it from the destination (Host) of the incoming request
 import { createHmac, randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 import { promisify } from 'node:util';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
@@ -77,6 +78,10 @@ const iconTypeOf = (bytes) => {
 };
 const iconVersion = () => db.prepare('SELECT icon_updated_at FROM users WHERE id = 1').get()?.icon_updated_at ?? null;
 
+// Not a count: with an old copy of the database, whose signing secret may still be in use, the next number could be guessed
+const newTokenVersion = () => randomInt(2 ** 48 - 1);
+const endSessions = () => db.prepare('UPDATE users SET token_version = ? WHERE id = 1').run(newTokenVersion());
+
 const getUser = () => db.prepare('SELECT login, password_hash, token_version FROM users WHERE id = 1').get() ?? null;
 
 const scrypt = promisify(scryptCallback);
@@ -104,13 +109,24 @@ const sameText = (a, b) => {
 const FREE_ATTEMPTS = 5;
 const FIRST_WAIT_MS = 30_000;
 const MAX_WAIT_MS = 15 * 60_000;
+const FORGET_AFTER_MS = 60 * 60_000;
 const attempts = new Map();
+// One IPv6 client usually holds a whole /64 and could take a new address for every attempt
+function networkOf(address) {
+  if (!isIPv6(address) || address.includes('%')) return address;
+  const full = new URL(`http://[${address}]/`).hostname.slice(1, -1);
+  if (full.startsWith('::ffff:')) return full;
+  const [left, right] = full.split('::').map((part) => part.split(':').filter(Boolean));
+  const groups = right ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
 // The client address added by the reverse proxy in front (use the last value; the proxy drops or shifts forward any values written by the sender)
-const clientOf = (c) => (c.req.header('x-forwarded-for') || '').split(',').pop().trim() || 'unknown';
+const clientOf = (c) => networkOf((c.req.header('x-forwarded-for') || '').split(',').pop().trim()) || 'unknown';
 const MAX_TRACKED_CLIENTS = 10_000;
 const waitFor = (client) => Math.max(0, (attempts.get(client)?.until ?? 0) - Date.now());
 function failed(client) {
-  const fails = (attempts.get(client)?.fails ?? 0) + 1;
+  const last = attempts.get(client);
+  const fails = (last && last.until + FORGET_AFTER_MS > Date.now() ? last.fails : 0) + 1;
   const wait = fails < FREE_ATTEMPTS ? 0 : Math.min(FIRST_WAIT_MS * 2 ** (fails - FREE_ATTEMPTS), MAX_WAIT_MS);
   attempts.delete(client); // Re-insert to move it to the end of the oldest-first order
   attempts.set(client, { fails, until: Date.now() + wait });
@@ -299,10 +315,9 @@ function installPasskeys(app) {
 
   app.post('/auth/passkey', async (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403);
-    const client = clientOf(c);
-    const refuse = (status = 401) => c.json({ error: t('auth.passkey.sign_in_error') }, status);
+    // Not slowed down after failures: a signature cannot be guessed, and others at the same address could keep the owner out
+    const refuse = () => c.json({ error: t('auth.passkey.sign_in_error') }, 401);
     if (!getUser()) return refuse();
-    if (waitFor(client)) return c.json({ error: waitMessage(waitFor(client)) }, 429);
     const body = await jsonBody(c);
     const challenge = takeChallenge(c, 'login');
     const row = typeof body.response?.id === 'string' ? db.prepare('SELECT * FROM passkeys WHERE credential_id = ?').get(body.response.id) : null;
@@ -324,15 +339,12 @@ function installPasskeys(app) {
         verified = false;
       }
     }
-    if (!verified) {
-      failed(client);
-      return refuse();
-    }
+    if (!verified) return refuse();
     // The key or the account can have been removed while the signature was checked, and a new key can get the id of a deleted one
     const user = getUser();
     if (!user || !db.prepare('SELECT 1 FROM passkeys WHERE id = ? AND credential_id = ? AND public_key = ?').get(row.id, row.credential_id, row.public_key)) return refuse();
     db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ?, origin = COALESCE(origin, ?) WHERE id = ?').run(newCounter, Date.now(), originIn(body.response), row.id);
-    attempts.delete(client);
+    attempts.delete(clientOf(c));
     startSession(c, user);
     return c.json({ ok: true, next: safeNext(body.next) });
   });
@@ -400,7 +412,7 @@ function installPasskeys(app) {
     const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
     if (!changes) return c.json({ error: t('api.account.passkey_not_found') }, 404);
     // A lost device may hold a session started with this key, so end every session except this one
-    db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = 1').run();
+    endSessions();
     startSession(c, getUser());
     return c.json(passkeyList());
   });
@@ -443,9 +455,7 @@ function installPassword(app) {
         : (passwordProblem(form.password) ?? (form.password !== form.confirm ? t('auth.password.mismatch') : null));
     if (problem) return setupPage(c, 400, { error: problem, login });
     const hash = await hashPassword(form.password);
-    // token_version starts from a different value at each registration (starting from 1 would let an old cookie pass again after deleting the account and registering again with the same ID)
-    const now = Date.now();
-    const { changes } = db.prepare('INSERT OR IGNORE INTO users (id, login, password_hash, token_version, created_at) VALUES (1, ?, ?, ?, ?)').run(login, hash, now, now);
+    const { changes } = db.prepare('INSERT OR IGNORE INTO users (id, login, password_hash, token_version, created_at) VALUES (1, ?, ?, ?, ?)').run(login, hash, newTokenVersion(), Date.now());
     if (!changes) return c.redirect('/auth/login', 303);
     // Passkeys left over from the previous account are not carried over to the new account
     db.exec('DELETE FROM passkeys');
@@ -488,7 +498,8 @@ function installPassword(app) {
     if (problem) return c.json({ error: problem }, 400);
     const hash = await hashPassword(body.next);
     if (!currentSession(c)) return sessionEnded(c);
-    db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = 1').run(hash);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = 1').run(hash);
+    endSessions();
     startSession(c, getUser());
     return c.json({ ok: true });
   });
@@ -499,7 +510,8 @@ function installPassword(app) {
     const login = String(body.login ?? '').trim();
     if (!login || login.length > LOGIN_MAX_CHARS) return c.json({ error: t('auth.id_invalid', { n: LOGIN_MAX_CHARS }) }, 400);
     if (!currentSession(c)) return sessionEnded(c);
-    db.prepare('UPDATE users SET login = ?, token_version = token_version + 1 WHERE id = 1').run(login);
+    db.prepare('UPDATE users SET login = ? WHERE id = 1').run(login);
+    endSessions();
     startSession(c, getUser());
     return c.json({ ok: true, login });
   });
@@ -547,6 +559,11 @@ export function installAuth(app) {
     if (!SAFE_METHODS.includes(c.req.method) && !sameOrigin(c)) return c.json({ error: t('auth.cross_site') }, 403);
     const session = currentSession(c);
     if (session) {
+      if (!SAFE_METHODS.includes(c.req.method)) {
+        // The body can be held back until after a logout or a password change, so it is read here (Hono keeps it for the handler) and the session checked again
+        await c.req.arrayBuffer();
+        if (!currentSession(c)) return sessionEnded(c);
+      }
       c.set('session', session);
       return next();
     }
@@ -559,7 +576,7 @@ export function installAuth(app) {
   app.post('/auth/logout', (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403);
     // A copy of the cookie stops working too. Only for a valid session: this path needs no login, so otherwise anyone could log every device out
-    if (currentSession(c)) db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = 1').run();
+    if (currentSession(c)) endSessions();
     deleteCookie(c, SESSION_COOKIE, cookieOptions);
     return c.json({ ok: true });
   });

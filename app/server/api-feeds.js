@@ -3,6 +3,7 @@ import { HttpError } from './net.js';
 import { addFeed, discoverFeed, saveParsed, refreshFeed, refreshAll, isRefreshing } from './feeds.js';
 import { parseOpml, buildOpml } from './opml.js';
 import { httpLink } from './sanitize.js';
+import { CATEGORY_NAME_MAX_CHARS } from './limits.js';
 import { getHomeHiddenCategories, setHomeHiddenCategories } from './settings.js';
 import { t } from './i18n.js';
 import { fillMissingIcons } from './favicons.js';
@@ -19,7 +20,7 @@ const getFeed = (id) => {
 };
 
 const OPML_FILE_NAME = 'naname-reader-feeds.opml';
-const cleanName = (value) => String(value ?? '').trim().slice(0, 100);
+const cleanName = (value) => String(value ?? '').trim().slice(0, CATEGORY_NAME_MAX_CHARS);
 
 const getCategory = (id) => {
   const category = db.prepare('SELECT id, name FROM categories WHERE id = ?').get(Number(id));

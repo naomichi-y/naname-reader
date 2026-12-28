@@ -12,7 +12,7 @@ Login uses an ID and a password. There is only one account. If you register a pa
 - The session is held in a signed cookie (`naname_session`, 30 days) and is not stored on the server side. The value used for signing is `SESSION_SECRET`; if it is not set, it is created at the first start and kept in the database (`session_secret` in `settings`).
 - The login cookie has `Secure`, so logging in works only when the app is opened over HTTPS (or on `localhost`).
 - Undefined paths under `/auth/` return 404.
-- Logging out is done from the account menu in the sidebar (`POST /auth/logout`). It raises `token_version`, so every cookie issued so far becomes invalid, and all other devices are logged out too (a copy of the cookie cannot be used afterwards). A request without a valid session changes nothing, and a request from another site gets a 403. The sidebar shows the ID and its initial.
+- Logging out is done from the account menu in the sidebar (`POST /auth/logout`). It changes `token_version`, so every cookie issued so far becomes invalid, and all other devices are logged out too (a copy of the cookie cannot be used afterwards). A request without a valid session changes nothing, and a request from another site gets a 403. The sidebar shows the ID and its initial.
 
 ### ID and password
 
@@ -25,13 +25,14 @@ The first time, you register an ID and a password on the setup screen (`/auth/se
 | Password | 10 characters or more (`PASSWORD_MIN_CHARS`), up to 200 characters. There are no conditions on the kinds of characters |
 | Storage | Stored in the `users` table as a scrypt hash (N=32768, r=8, p=1, 16-byte salt). The parameters and the salt are kept with it |
 | Login | The form at `/auth/login`. If the ID or the password is wrong, it returns 401 and does not tell which one is wrong. The password is verified even when the ID is wrong (so that the ID cannot be learned from the time taken) |
-| Protection against brute force | After 5 consecutive failures (`FREE_ATTEMPTS`) from the same client, the client is made to wait 30 seconds, doubled on every failure (15 minutes at most). Shared by the setup code, login, and changing the ID and the password. Cleared on success. The record is only in memory and is lost on restart. The client is the last address in `X-Forwarded-For`: when you serve the app through a proxy, set the proxy to add the address of the connecting client at the end of that header, or the limit does not work per client |
+| Protection against brute force | After 5 consecutive failures (`FREE_ATTEMPTS`) from the same client, the client is made to wait 30 seconds, doubled on every failure (15 minutes at most). Shared by the setup code, login with the password, and the places that ask for the current password. Cleared on success, and forgotten 1 hour after the last wait ended (`FORGET_AFTER_MS`). The record is only in memory and is lost on restart. The client is the last address in `X-Forwarded-For`: when you serve the app through a proxy, set the proxy to add the address of the connecting client at the end of that header, or the limit does not work per client. IPv6 addresses count as one client for each /64, because one line usually holds a whole /64 and could take a new address for every attempt |
 | How failures are counted | One attempt is counted before the password is verified, and the record is cleared if it matches (verification takes time, so if it were counted afterward, all the requests sent at the same time would proceed to verification). Input errors after a correct password (such as a new password that is too short) are not counted |
 | Limit of the record | Up to 10,000 clients (`MAX_TRACKED_CLIENTS`). When exceeded, the ones not being made to wait are discarded, oldest first (deleting everything would also lift the restriction on the clients being made to wait) |
-| Initial value of `token_version` | The time of registration. If it started from 1, deleting the account and registering again with the same ID would let the previous cookie pass again |
+| Value of `token_version` | A random number, drawn again every time it has to change. If it started from 1, deleting the account and registering again with the same ID would let the previous cookie pass again; if it went up by one, an old copy of the database would tell the next value |
 | Origin of API requests | Every request that is not `GET`, `HEAD`, or `OPTIONS` (the whole `/api/`, and anything else outside `/auth/`) gets the same check as form submissions, in the row below, and a 403 when it fails. A login cookie alone is not enough: `SameSite=Lax` still sends the cookie from a sibling subdomain or from another port of `localhost`, and a `text/plain` POST from there needs no preflight. Added on 2026-12-27 |
+| Requests held open | For every request to the API that is not `GET`, `HEAD`, or `OPTIONS`, the session is checked again after the whole body has arrived. A request whose body is held back until after a logout, a password change, or a reset of the account is refused with a 401 |
 | Origin of form submissions | 403 unless the `Sec-Fetch-Site` that the browser adds is `same-origin`. `Origin` is not relied on (this app sets `Referrer-Policy` to `no-referrer`, so the browser sends `Origin` as `null` even for a form on the same site). Only when `Sec-Fetch-Site` is absent is `Origin` used for the check, if it is present |
-| Changing the ID and the password | From the "Account" tab of the settings (`/settings/account`). Changing the ID (`POST /api/account/login`) and changing the password (`POST /api/account/password`) are separate forms, and the input fields are stacked vertically under the item name. Both require the current password. A change raises `token_version`, and all issued cookies become invalid (the screen that made the change is given a new cookie). The session is checked again after the request body has arrived and just before the change, so a request held open while the password was changed or the account was reset is refused with a 401 (registering or renaming a passkey and changing the icon do the same) |
+| Changing the ID and the password | From the "Account" tab of the settings (`/settings/account`). Changing the ID (`POST /api/account/login`) and changing the password (`POST /api/account/password`) are separate forms, and the input fields are stacked vertically under the item name. Both require the current password. Either change also changes `token_version`, and all issued cookies become invalid (the screen that made the change is given a new cookie). The session is checked again just before the change |
 | When you forget it | Run `docker compose exec app node server/reset-account.js` on the server to delete the account, and open `/auth/setup`. A new code appears in the log, and you can register again. Feeds and articles are not deleted. The registered passkeys are deleted |
 
 - Once registration is done, the setup screen is closed (opening it moves you to login).
@@ -74,8 +75,8 @@ This is one more way in that you can add to the account. You can log in with jus
 | When opened on another domain | If there is no passkey registered on that domain, "Sign in with a passkey" is not shown |
 | Keys from before the origin was remembered | A key registered before the `origin` column existed remembers the origin of the first successful login |
 | Challenge | The random value to be signed is held in a short-lived signed cookie (`naname_webauthn`, 5 minutes). One that has been used once is remembered until it expires, and the same response does not pass even if it is sent again |
-| How failures are counted | Failures of login with a passkey are also counted in the same record as the password (5 in a row make the client wait). The same goes for a wrong password at registration |
-| Deletion | From the list in the "Account" tab. Even after deleting, you can get in with the ID and the password. Deleting raises `token_version`, so every other device is logged out, whichever way it logged in (the device that deleted the passkey stays logged in) |
+| How failures are counted | Login with a passkey is not slowed down and its failures are not counted: a signature cannot be guessed, and otherwise others at the same address could keep the owner out by failing on purpose. A wrong password at registration is counted in the same record as login |
+| Deletion | From the list in the "Account" tab. Even after deleting, you can get in with the ID and the password. Deleting changes `token_version`, so every other device is logged out, whichever way it logged in (the device that deleted the passkey stays logged in) |
 | Renaming | "Rename" in the list changes the name in place (up to 50 characters, cannot be empty). The password is not asked for. Only the name changes; the key keeps working |
 | When you lose it | Log in with the ID and the password, and delete the passkey of the lost device. This also ends the login that the lost device still had |
 | Validity period of the login | The same cookie as login with a password (30 days). Changing the ID or the password also ends the login of the devices that got in with a passkey (the passkeys themselves remain) |
@@ -189,12 +190,12 @@ Any processing in which the server goes to fetch a registered URL, such as a fee
 - Only `http` and `https` are accepted.
 - Access to internal networks (localhost, private addresses, link-local, the EC2 metadata, and so on) is rejected. So are the IPv6 ranges that carry an IPv4 address inside (NAT64, 6to4, Teredo).
 - The address is checked twice: before the communication, and when actually connecting. Even if the DNS answer is swapped for an internal address after the check, no connection is made.
-- Redirects are checked one hop at a time and followed up to 5 times.
+- Redirects are checked one hop at a time and followed up to 5 times. A redirect to a URL over 2,048 characters is refused.
 - There are limits on the size of the response (5MB by default) and the time (15 seconds by default).
 
 ### Parsing what was fetched
 
-A crafted feed or page can keep a parser busy for minutes or use up the memory, which would stop the whole app. So feeds, pages for the full text, OPML files, and the splitting of a body for translation are parsed in a worker thread (`parse.js`, `parse-worker.js`, `parse-tasks.js`), never on the main thread.
+A crafted feed or page can keep a parser busy for minutes or use up the memory, which would stop the whole app. So feeds, pages for the full text, OPML files, the splitting of a body for translation, the sanitizing of the translation, and the text given to the LLM for a summary or a chat are processed in a worker thread (`parse.js`, `parse-worker.js`, `parse-tasks.js`), never on the main thread.
 
 | Item | Limit |
 |---|---|
@@ -205,6 +206,7 @@ A crafted feed or page can keep a parser busy for minutes or use up the memory, 
 | `guid` of an article | 2,048 characters (`GUID_MAX_CHARS`). A longer one makes the fetch of the feed fail ([feeds.md](feeds.md)) |
 | Title | 1,000 characters (`TITLE_MAX_CHARS`) |
 | Author | 200 characters (`AUTHOR_MAX_CHARS`) |
+| Folder name in an OPML file | 100 characters (`CATEGORY_NAME_MAX_CHARS`), the same as the name of a category |
 | HTML after sanitizing | 10 million characters for one page, or for all the articles taken in from one feed together (`HTML_MAX_CHARS`). Each link becomes an absolute URL, so a small document can grow a lot |
 
 - When the time or the memory is exceeded, the worker is ended. Then, and when the HTML after sanitizing is too long, the document counts as failed ("The page or feed is too large or too complex to read"). A feed waits like after any other failure ([feeds.md](feeds.md)), and an article shows the content of the feed ([articles.md](articles.md)).

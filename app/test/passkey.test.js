@@ -239,15 +239,16 @@ test('submissions from another site are rejected', async () => {
   assert.equal((await app.request('/auth/passkey', json({ response: device.get(options) }, [challenge], cross))).status, 403);
 });
 
-test('after repeated passkey failures even a correct signature is throttled', async () => {
-  for (let i = 0; i < 5; i++) {
+test('a passkey logs in also while the client has to wait after failures, and a failed passkey login does not make the password wait', async () => {
+  for (let i = 0; i < 6; i++) {
     const { options, challenge } = await loginOptions();
     assert.equal((await finishLogin(authenticator().get(options), challenge)).status, 401);
   }
+  assert.equal((await registerOptions('wrong password!')).res.status, 403);
+  for (let i = 0; i < 4; i++) await registerOptions('wrong password!');
+  assert.equal((await registerOptions()).res.status, 429);
   const { options, challenge } = await loginOptions();
-  const res = await finishLogin(device.get(options), challenge);
-  assert.equal(res.status, 429);
-  assert.equal(cookieOf(res, 'naname_session'), null);
+  assert.equal((await finishLogin(device.get(options), challenge)).status, 200);
 });
 
 test(`at most ${MAX_PASSKEYS} passkeys; registration cannot be started once the limit is reached`, async () => {
@@ -364,12 +365,31 @@ test('a password change held open while the password is changed elsewhere is ref
   assert.equal(db.prepare('SELECT password_hash FROM users').get().password_hash, hash);
 });
 
-test('a body of null counts as a failed passkey login and is throttled like any other', async () => {
+test('a body of null is refused as a failed passkey login', async () => {
   await setupAccount();
-  resetAttempts();
-  const statuses = [];
-  for (let i = 0; i < 6; i++) statuses.push((await app.request('/auth/passkey', json(null))).status);
-  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429]);
+  assert.equal((await app.request('/auth/passkey', json(null))).status, 401);
+});
+
+test('any API request held open while the session ends is refused before it does anything', async () => {
+  let ran = 0;
+  const other = new Hono();
+  installAuth(other);
+  other.post('/api/act', async (c) => {
+    ran++;
+    return c.json(await c.req.json());
+  });
+  await setupAccount();
+  let release;
+  const stream = new ReadableStream({
+    start: (controller) => (release = () => { controller.enqueue(new TextEncoder().encode('{"a":1}')); controller.close(); }),
+  });
+  const send = (body) => other.request(`http://${HOST}/api/act`, { ...json({}, [session]), body, duplex: 'half' });
+  assert.deepEqual(await (await send('{"a":1}')).json(), { a: 1 });
+  const open = send(stream);
+  await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]));
+  release();
+  assert.equal((await open).status, 401);
+  assert.equal(ran, 1);
 });
 
 test('an icon or a passkey name held open while the password is changed is refused', async () => {

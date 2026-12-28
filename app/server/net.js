@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import { Agent } from 'undici';
 import { t } from './i18n.js';
+import { MAX_URL_CHARS } from './limits.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -63,7 +64,7 @@ const blockedCause = (err) => {
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; NanameReader/0.1; feed reader)';
 
-export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1024, timeout = 15000, truncate = false, headers = {} } = {}) {
+export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1024, timeout = 15000, truncate = false, headers = {}, httpsOnly = false } = {}) {
   let url;
   try {
     url = new URL(input);
@@ -73,6 +74,7 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
   const signal = AbortSignal.timeout(timeout);
 
   for (let hop = 0; hop < 6; hop++) {
+    if (httpsOnly && url.protocol !== 'https:') throw new HttpError(400, t('fetch.url.https_only'));
     await assertPublic(url);
     const res = await fetch(url, {
       redirect: 'manual',
@@ -90,6 +92,8 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       await res.body?.cancel();
       url = new URL(res.headers.get('location'), url);
+      // Relative redirects can add to the URL at every hop, and it becomes the base of every link of the page
+      if (url.href.length > MAX_URL_CHARS) throw new HttpError(400, t('fetch.url.too_long'));
       continue;
     }
     if (!res.ok) {

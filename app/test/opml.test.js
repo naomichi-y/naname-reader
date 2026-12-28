@@ -94,3 +94,8 @@ test('entries whose URL is not http or https, or is too long, are left out', asy
   );
   assert.deepEqual(feeds, [{ url: 'https://b.example/rss', title: 'Good', siteUrl: null, category: '' }]);
 });
+
+test('a long folder name is cut to 100 characters before it is copied to each feed', async () => {
+  const [feed] = await parseOpml(opml(`<outline text=" ${'x'.repeat(5000)}"><outline text="A" xmlUrl="https://a.example/rss"/></outline>`));
+  assert.equal(feed.category, 'x'.repeat(100));
+});

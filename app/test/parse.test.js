@@ -102,3 +102,13 @@ test('a server started with node --watch reads feeds too', async () => {
   const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, WATCH_REPORT_DEPENDENCIES: '1' } });
   assert.match(stdout, /title: Watched/);
 });
+
+test('HTML is made plain text, cut at the given length', async () => {
+  assert.equal(await parse('text', ['<p>One</p><p>two &amp; three</p>', 7]), 'One two');
+  assert.equal(await parse('text', [null, 7]), '');
+});
+
+test('HTML that would become longer than the limit after sanitizing is refused as too large', async () => {
+  assert.equal(await parse('clean', ['<p onclick="x">a</p>', null, 1000]), '<p>a</p>');
+  await assert.rejects(parse('clean', ['<a href="/x">x</a>'.repeat(100), 'https://a.example/', 1000]), ParseLimitError);
+});

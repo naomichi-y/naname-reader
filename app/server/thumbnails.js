@@ -1,6 +1,7 @@
 import { db } from './db.js';
 import { safeFetch } from './net.js';
 import { tagsOf } from './html-tags.js';
+import { httpLink } from './sanitize.js';
 
 const MAX_PER_RUN = 500;
 
@@ -15,13 +16,7 @@ export function findOgImage(html, baseUrl) {
     if (content && !found[key]) found[key] = content;
   }
   const value = found['og:image'] || found['og:image:url'] || found['twitter:image'] || found['twitter:image:src'];
-  if (!value) return null;
-  try {
-    const url = new URL(value.replace(/&amp;/g, '&').trim(), baseUrl);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
-  } catch {
-    return null;
-  }
+  return value ? httpLink(value.replace(/&amp;/g, '&'), baseUrl) : null;
 }
 
 const save = db.prepare('UPDATE articles SET image_url = ?, image_checked_at = ? WHERE id = ?');

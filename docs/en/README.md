@@ -47,7 +47,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/fulltext.js` | Fetches the page of the original article for its body text |
 | `app/server/parse.js`, `parse-worker.js`, `parse-tasks.js` | Parsing feeds, pages, and OPML files in a worker thread, with limits on the time and the memory ([operations.md](operations.md)) |
 | `app/server/split-html.js` | Splitting the body text for translation (runs in the worker) |
-| `app/server/limits.js` | The limits on the length of a URL, a title, and an author |
+| `app/server/limits.js` | The limits on the length of a URL, a title, an author, and a category name |
 | `app/server/thumbnails.js` / `favicons.js` | Filling in thumbnails and feed icons |
 | `app/server/html-tags.js` | Finding the tags of one kind in a fetched page, in one pass (used by the two above and to find the feed of a site) |
 | `app/server/cleanup.js` | Cleaning up old articles and usage records |

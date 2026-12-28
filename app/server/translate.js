@@ -1,4 +1,3 @@
-import { cleanHtml } from './sanitize.js';
 import { HttpError } from './net.js';
 import { parse } from './parse.js';
 import { HTML_MAX_CHARS } from './limits.js';
@@ -77,23 +76,22 @@ export function failureReason(err) {
   return [name, err.status ?? err.$metadata?.httpStatusCode ?? err.name].filter(Boolean).join(' ');
 }
 
+const parseBody = (task, args) =>
+  parse(task, args).catch((err) => {
+    throw err instanceof HttpError ? new TranslateError(err.message) : err;
+  });
+
 // Sanitize the translated HTML once more before saving
 export function translateHtml(html, baseUrl, meta, target = 'ja') {
   return recorded(meta, 'body', async (engine, use) => {
     // Read before the wait for the split, during which the setting can change
     const model = getLlmModel();
-    const { pieces, cut } = await parse('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS, MAX_BODY_REQUESTS]).catch((err) => {
-      throw err instanceof HttpError ? new TranslateError(err.message) : err;
-    });
+    const { pieces, cut } = await parseBody('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS, MAX_BODY_REQUESTS]);
     const translated = await engine.html(pieces.filter((piece) => 'html' in piece).map((piece) => piece.html), target, use, model);
     let index = 0;
     const joined = pieces.map((piece) => ('html' in piece ? `${translated[index++]}\n` : piece.literal)).join('');
-    try {
-      // The size of the original is added, so that a body saved before the limit existed is not paid for and then refused
-      return { html: cleanHtml(joined, baseUrl, html.length + HTML_MAX_CHARS), cut };
-    } catch (err) {
-      throw err instanceof RangeError ? new TranslateError(t('fetch.parse_limit')) : err;
-    }
+    // The size of the original is added, so that a body saved before the limit existed is not paid for and then refused
+    return { html: await parseBody('clean', [joined, baseUrl, html.length + HTML_MAX_CHARS]), cut };
   });
 }
 

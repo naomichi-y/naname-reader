@@ -3,6 +3,7 @@ import { safeFetch, HttpError } from './net.js';
 import { parse } from './parse.js';
 import { tagsOf, attrOf, withoutHidden } from './html-tags.js';
 import { httpLink } from './sanitize.js';
+import { TITLE_MAX_CHARS } from './limits.js';
 import { fillMissingThumbnails } from './thumbnails.js';
 import { fillMissingIcons } from './favicons.js';
 import { readSetting, writeSetting } from './settings.js';
@@ -51,14 +52,14 @@ function feedLinkIn(html, baseUrl) {
   return null;
 }
 
-export async function discoverFeed(inputUrl) {
-  const res = await safeFetch(inputUrl, { accept: FEED_ACCEPT });
+export async function discoverFeed(inputUrl, { httpsOnly = false } = {}) {
+  const res = await safeFetch(inputUrl, { accept: FEED_ACCEPT, httpsOnly });
   const direct = await parseFeed(res.text, { feedUrl: res.url });
   if (direct) return { url: res.url, parsed: direct };
 
   const href = feedLinkIn(res.text, res.url);
   if (href) {
-    const feedRes = await safeFetch(href, { accept: FEED_ACCEPT });
+    const feedRes = await safeFetch(href, { accept: FEED_ACCEPT, httpsOnly });
     const parsed = await parseFeed(feedRes.text, { feedUrl: feedRes.url });
     if (parsed) return { url: feedRes.url, parsed };
   }
@@ -157,7 +158,7 @@ const markFailed = db.prepare('UPDATE feeds SET last_fetched_at = ?, last_error 
 
 export function saveParsed(feed, parsed, res = {}) {
   const added = storeItems(feed, parsed);
-  markFetched.run(parsed.title || feed.url, parsed.link, Date.now(), res.etag || null, res.lastModified || null, feed.id);
+  markFetched.run(parsed.title || feed.url.slice(0, TITLE_MAX_CHARS), parsed.link, Date.now(), res.etag || null, res.lastModified || null, feed.id);
   return added;
 }
 
@@ -210,7 +211,9 @@ export async function refreshFeed(feed) {
     }
     if (!feed.last_fetched_at && feed.site_url && !wait) {
       try {
-        const found = await discoverFeed(feed.site_url);
+        // Someone on the network who breaks the https fetch must not be able to choose the feed through a page read over http
+        const httpsOnly = feed.url.startsWith('https://');
+        const found = await discoverFeed(httpsOnly ? feed.site_url.replace(/^http:/, 'https:') : feed.site_url, { httpsOnly });
         if (!db.prepare('SELECT 1 FROM feeds WHERE url = ? AND id <> ?').get(found.url, feed.id)) {
           db.prepare('UPDATE feeds SET url = ? WHERE id = ?').run(found.url, feed.id);
           return saveParsed({ ...feed, url: found.url }, found.parsed);

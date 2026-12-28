@@ -76,3 +76,29 @@ test('an icon given as data: or with another scheme is passed over for the next 
   assert.equal(findIcon(`${placeholder}<link rel=icon href=https://example.com/real.ico>`, BASE), 'https://example.com/real.ico');
   assert.equal(findIcon(`${placeholder}<link rel="icon" href="javascript:alert(1)">`, BASE), 'https://example.com/favicon.ico');
 });
+
+test('an image or icon URL over 2,048 characters is dropped, and so is a page address that long', () => {
+  const long = 'x'.repeat(3000);
+  assert.equal(findOgImage(`<meta property="og:image" content="https://a.example/${long}.png">`, BASE), null);
+  assert.equal(findOgImage('<meta property="og:image" content="a.png">', `https://a.example/${long}/`), null);
+  assert.equal(findIcon(`<link rel="icon" href="https://a.example/${long}.png"><link rel="icon" href="/b.png">`, BASE), 'https://example.com/b.png');
+  assert.equal(findIcon('<link rel="icon" href="a.png">', `https://a.example/${long}/`), 'https://a.example/favicon.ico');
+});
+
+test('a long page address is not copied for each link of a page', () => {
+  const base = `https://a.example/${'x'.repeat(16_000)}/`;
+  let built = 0;
+  const { URL: Original } = globalThis;
+  globalThis.URL = class extends Original {
+    constructor(...args) {
+      super(...args);
+      built += this.href.length;
+    }
+  };
+  try {
+    findIcon('<link href=a>'.repeat(5000), base);
+  } finally {
+    globalThis.URL = Original;
+  }
+  assert.ok(built < 1_000_000, `${built} characters of addresses were built`);
+});
