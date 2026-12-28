@@ -32,10 +32,10 @@ export function removeOversized(now, { feedId = null, maxBytes = FEED_MAX_BYTES 
     .prepare(`
       SELECT id FROM (
         SELECT id, SUM(${ARTICLE_BYTES}) OVER (PARTITION BY feed_id ORDER BY created_at DESC, published_at DESC, id DESC ROWS UNBOUNDED PRECEDING) AS total
-        FROM articles WHERE bookmarked_at IS NULL AND (:feedId IS NULL OR feed_id = :feedId)
+        FROM articles WHERE bookmarked_at IS NULL${feedId === null ? '' : ' AND feed_id = :feedId'}
       ) WHERE total > :maxBytes
     `)
-    .all({ feedId, maxBytes })
+    .all({ maxBytes, ...(feedId === null ? {} : { feedId }) })
     .map((row) => row.id);
   return oversized.length ? removeArticles('id IN (SELECT value FROM json_each(:ids))', { ids: JSON.stringify(oversized) }, now) : 0;
 }
