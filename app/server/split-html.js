@@ -18,13 +18,13 @@ export function splitHtml(html, maxBytes, maxChars = Infinity, maxRequests = Inf
   let sent = 0;
   let requests = 0;
   let cut = false;
-  const add = (part) => {
+  const add = (part, hasText) => {
     const bytes = Buffer.byteLength(part);
     const last = pieces.at(-1);
     const fits = sent + part.length <= maxChars;
     const joins = last && 'html' in last && openBytes + bytes <= maxBytes;
-    // Whitespace on its own is not sent (sending it only costs money), so it does not count either
-    if (!part.trim() && !(fits && joins)) {
+    // Whitespace, a line break or an image on its own is not sent (sending it only costs money), so it does not count either
+    if (!hasText && !(fits && joins)) {
       pieces.push({ literal: part });
       return;
     }
@@ -64,7 +64,7 @@ export function splitHtml(html, maxBytes, maxChars = Infinity, maxRequests = Inf
       } else if (oversized) {
         pieces.push({ literal: part });
       } else {
-        add(part);
+        add(part, Boolean(node.textContent?.trim()));
       }
     }
   };

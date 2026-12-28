@@ -4,7 +4,7 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch } from './helpers/fetch.js';
-import { translateTitle, translateHtml, saveTranslatedBody, MAX_BODY_CHARS, MAX_BODY_REQUESTS, usageReport, TranslateError } from '../server/translate.js';
+import { translateTitle, translateHtml, saveTranslatedBody, MAX_BODY_CHARS, usageReport, TranslateError } from '../server/translate.js';
 import { splitHtml } from '../server/split-html.js';
 import { TRANSLATE_ENGINES, NONE, getTranslateEngine, setTranslateEngine, isEngineAvailable, engineName, setLlmModel } from '../server/settings.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
@@ -395,14 +395,13 @@ test('the limit of one article is 100,000 characters', () => {
 });
 
 test('a body split into many pieces by code blocks is translated up to 200 requests and marked as cut', async () => {
-  assert.equal(MAX_BODY_REQUESTS, 200);
   net = stubFetch(() => json(message('<p>translated</p>')));
   const piece = '<p>a</p><pre>b</pre>';
-  const whole = await translateHtml(piece.repeat(MAX_BODY_REQUESTS), 'https://example.com/', meta);
-  assert.deepEqual([net.calls.length, whole.cut], [MAX_BODY_REQUESTS, false]);
-  const long = await translateHtml(piece.repeat(MAX_BODY_REQUESTS + 50), 'https://example.com/', meta);
-  assert.deepEqual([net.calls.length, long.cut], [MAX_BODY_REQUESTS * 2, true]);
-  assert.equal(long.html.match(/translated/g).length, MAX_BODY_REQUESTS);
+  const whole = await translateHtml(piece.repeat(200), 'https://example.com/', meta);
+  assert.deepEqual([net.calls.length, whole.cut], [200, false]);
+  const long = await translateHtml(piece.repeat(250), 'https://example.com/', meta);
+  assert.deepEqual([net.calls.length, long.cut], [400, true]);
+  assert.equal(long.html.match(/translated/g).length, 200);
 });
 
 test('text that fits in the last request is still sent', () => {
@@ -410,6 +409,14 @@ test('text that fits in the last request is still sent', () => {
     pieces: [{ html: '<p>a</p>' }, { literal: '<pre translate="no">b</pre>' }, { html: '<p>c</p><p>d</p>' }, { literal: '<pre translate="no">e</pre>' }],
     cut: false,
   });
+});
+
+test('a line break or an image between code blocks is not sent and does not use up the requests', () => {
+  const img = '<img loading="lazy" src="https://a.example/a.png">';
+  const { pieces, cut } = splitHtml(`${`<pre>b</pre><br>${img}`.repeat(5)}<p>end</p>`, 1000, Infinity, 1);
+  assert.equal(cut, false);
+  assert.deepEqual(pieces.filter((piece) => 'html' in piece), [{ html: '<p>end</p>' }]);
+  assert.equal(pieces.filter((piece) => piece.literal?.startsWith('<img')).length, 5);
 });
 
 test('whitespace past the limit of one article is returned as is without being sent', () => {
