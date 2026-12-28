@@ -2,7 +2,7 @@ import './helpers/env.js';
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db, transaction } from '../server/db.js';
-import { cleanup, usageCutoff, USAGE_RETENTION_MONTHS } from '../server/cleanup.js';
+import { cleanup, usageCutoff, USAGE_RETENTION_MONTHS, removeOversized, FEED_MAX_BYTES, MAX_REMOVED_PER_FEED } from '../server/cleanup.js';
 import { ARTICLE_RETENTION_CHOICES, DEFAULT_ARTICLE_RETENTION_DAYS, getArticleRetentionDays, setArticleRetentionDays } from '../server/settings.js';
 import { refreshFeed } from '../server/feeds.js';
 import { stubFetch, HOST, rss, xmlResponse } from './helpers/fetch.js';
@@ -96,4 +96,51 @@ test('an error after which SQLite has already rolled back is passed on as it is'
   };
   assert.throws(() => transaction(full), /database or disk is full/);
   assert.equal(transaction(() => 1), 1);
+});
+
+const addSized = (guid, text, options) => {
+  add(guid, options);
+  db.prepare('UPDATE articles SET content_html = ? WHERE feed_id = ? AND guid = ?').run(text, feedId, guid);
+};
+
+test('when the articles of a feed take up more than its limit, the oldest are deleted and remembered; bookmarked ones are kept and not counted, and other feeds are left alone', () => {
+  // Three bytes each: counting characters would let three times as much in
+  const body = 'あ'.repeat(1000);
+  addSized('bookmarked', body, { created: NOW - 5 * DAY, bookmarked: NOW });
+  addSized('oldest', body, { created: NOW - 4 * DAY });
+  addSized('older', body, { created: NOW - 3 * DAY });
+  add('small', { created: NOW - 2 * DAY });
+  addSized('newest', body, { created: NOW - DAY });
+  const other = Number(db.prepare("INSERT INTO feeds (url, title, created_at) VALUES (?, 'G', ?)").run(`${HOST}/other.xml`, NOW).lastInsertRowid);
+  db.prepare("INSERT INTO articles (feed_id, guid, content_html, published_at, created_at) VALUES (?, 'of-another-feed', ?, 0, 0)").run(other, body);
+
+  assert.equal(removeOversized(NOW, { maxBytes: 8000 }), 1);
+  assert.deepEqual(guids(), ['bookmarked', 'newest', 'older', 'small']);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM articles WHERE guid = 'of-another-feed'").get().n, 1);
+  assert.deepEqual(db.prepare('SELECT guid FROM removed_articles WHERE feed_id = ?').all(feedId).map((r) => r.guid), ['oldest']);
+});
+
+test('the limit of 200 MB for each feed applies when new articles are saved and at the daily cleanup, also when articles are never deleted by age', async () => {
+  assert.equal(FEED_MAX_BYTES, 200 * 1024 * 1024);
+  setArticleRetentionDays(0);
+  const large = Buffer.alloc(FEED_MAX_BYTES);
+  addSized('large', large, { created: NOW - 2 * DAY });
+  stub = stubFetch(() => xmlResponse(rss('F', [{ title: 'New article', link: `${HOST}/new`, guid: 'g-new', date: NOW, html: '<p>b</p>' }])));
+  await refreshFeed(db.prepare('SELECT * FROM feeds WHERE id = ?').get(feedId));
+  assert.deepEqual(guids(), ['g-new']);
+
+  addSized('large-again', large, { created: NOW - 2 * DAY });
+  assert.equal(cleanup(NOW).articles, 1);
+  assert.deepEqual(guids(), ['g-new']);
+});
+
+test('only the newest records of deleted articles are kept for each feed', () => {
+  assert.equal(MAX_REMOVED_PER_FEED, 10_000);
+  const insert = db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, ?)');
+  transaction(() => {
+    for (let i = 0; i < MAX_REMOVED_PER_FEED + 2; i++) insert.run(feedId, `r-${i}`, i);
+  });
+  cleanup(NOW);
+  const { n, oldest } = db.prepare('SELECT COUNT(*) AS n, MIN(removed_at) AS oldest FROM removed_articles WHERE feed_id = ?').get(feedId);
+  assert.deepEqual([n, oldest], [MAX_REMOVED_PER_FEED, 2]);
 });

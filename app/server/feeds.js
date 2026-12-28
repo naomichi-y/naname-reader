@@ -7,6 +7,7 @@ import { TITLE_MAX_CHARS } from './limits.js';
 import { fillMissingThumbnails } from './thumbnails.js';
 import { fillMissingIcons } from './favicons.js';
 import { readSetting, writeSetting } from './settings.js';
+import { removeOversized } from './cleanup.js';
 import { t } from './i18n.js';
 
 const FEED_ACCEPT =
@@ -136,7 +137,10 @@ function storeItems(feed, parsed) {
       insertArticle.run(++lastId, feed.id, guid, url, title || t('fetch.feed.untitled'), author, snippet, content, image, publishedAt, now);
       added++;
     }
-    if (added) writeSetting('last_article_id', lastId);
+    if (!added) return;
+    writeSetting('last_article_id', lastId);
+    const removed = removeOversized(now, { feedId: feed.id });
+    if (removed) console.log(`feed ${feed.id}: removed ${removed} of the oldest articles (over the size limit)`);
   });
   return added;
 }

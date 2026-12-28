@@ -132,7 +132,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `feeds.test.js` | フィードの発見、記事の取り込み、タイトル、変わっていないフィード（`304`）、失敗したときの動きと待ち時間 | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | サムネイルとアイコンの探し方 | [feeds.md](feeds.md) |
 | `db.test.js` | 新しい環境は LLM のモデルも翻訳エンジンも選ばれていない状態で始まり、すでにフィードのある環境は以前の初めの値を引き継ぐこと。プロフィールアイコンより前に作ったアカウントが残ること。既読にした方法を記録する前に既読だった記事を、「1 件ずつ」と「すべて既読にする」に分けること | [operations.md](operations.md)、[summary.md](summary.md)、[translation.md](translation.md)、[articles.md](articles.md) |
-| `cleanup.test.js` | 古い記事と使用量の記録を消す条件、消した記事を取り込み直さないこと | [operations.md](operations.md) |
+| `cleanup.test.js` | 古い記事と使用量の記録を消す条件、フィードの容量と消した記事の記録の上限、消した記事を取り込み直さないこと | [operations.md](operations.md) |
 | `opml.test.js` | OPML の読み取りと書き出し（並び順、エスケープ、書き出したファイルを読み戻せること） | [feeds.md](feeds.md) |
 | `translate.test.js` | 翻訳エンジンの選び方とエンジンごとの送り方、訳す先の言語、元の言語の自動判定、分割して送る決まり、使用量の記録と概算額 | [translation.md](translation.md) |
 | `summarize.test.js` | LLM のモデルと提供元の選び方、Bedrock、Anthropic、OpenAI のモデルの一覧の取得、Bedrock（Messages API の形、Converse API）と Anthropic の API、OpenAI の API に送る内容、断られたときの扱い、使用量の記録 | [summary.md](summary.md) |
