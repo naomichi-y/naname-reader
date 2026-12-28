@@ -216,8 +216,8 @@ export async function refreshFeed(feed) {
     if (!feed.last_fetched_at && feed.site_url && !wait) {
       try {
         // Someone on the network who breaks the https fetch must not be able to choose the feed through a page read over http
-        const httpsOnly = feed.url.startsWith('https://');
-        const found = await discoverFeed(httpsOnly ? feed.site_url.replace(/^http:/, 'https:') : feed.site_url, { httpsOnly });
+        const httpsOnly = /^https:/i.test(feed.url);
+        const found = await discoverFeed(httpsOnly ? feed.site_url.replace(/^http:/i, 'https:') : feed.site_url, { httpsOnly });
         if (!db.prepare('SELECT 1 FROM feeds WHERE url = ? AND id <> ?').get(found.url, feed.id)) {
           db.prepare('UPDATE feeds SET url = ? WHERE id = ?').run(found.url, feed.id);
           return saveParsed({ ...feed, url: found.url }, found.parsed);

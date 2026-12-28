@@ -514,12 +514,15 @@ test('an https feed is rediscovered only over https, also when its site address 
   const serve = (answer) => stubFetch((url) => (url.endsWith('/old.xml') ? new Response('gone', { status: 404 }) : answer(url)));
 
   stub = serve((url) => (url === site ? htmlResponse('<link rel="alternate" type="application/rss+xml" href="http://203.0.113.66/evil.xml">') : new URL(url).pathname === '/evil.xml' ? xmlResponse(rss('Evil', [])) : null));
-  const kept = addFeed({ url: 'https://203.0.113.10/old.xml', site_url: site });
-  await refreshFeed(kept);
-  assert.equal(getFeed(kept.id).url, 'https://203.0.113.10/old.xml');
-  assert.deepEqual(stub.calls.filter(({ url }) => url.startsWith('http://')), []);
+  // An address saved from an OPML file by an earlier version can have its scheme in capitals
+  for (const [url, siteUrl] of [['https://203.0.113.10/old.xml', site], ['HTTPS://203.0.113.10/old.xml', site.replace('http', 'HTTP')]]) {
+    const kept = addFeed({ url, site_url: siteUrl });
+    await refreshFeed(kept);
+    assert.equal(getFeed(kept.id).url, url);
+    db.exec('DELETE FROM feeds');
+  }
+  assert.deepEqual(stub.calls.filter(({ url }) => /^http:/i.test(url)), []);
   stub.restore();
-  db.exec('DELETE FROM feeds');
 
   stub = serve((url) => (url === 'https://203.0.113.10/' ? htmlResponse(page) : url === 'https://203.0.113.10/new.xml' ? xmlResponse(rss('New', [])) : null));
   const moved = addFeed({ url: 'https://203.0.113.10/old.xml', site_url: site });
