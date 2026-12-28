@@ -319,8 +319,9 @@ function installPasskeys(app) {
     const refuse = () => c.json({ error: t('auth.passkey.sign_in_error') }, 401);
     if (!getUser()) return refuse();
     const body = await jsonBody(c);
-    const challenge = takeChallenge(c, 'login');
     const row = typeof body.response?.id === 'string' ? db.prepare('SELECT * FROM passkeys WHERE credential_id = ?').get(body.response.id) : null;
+    // Remembered only for a key that exists: anyone can ask for challenges, and the used ones are kept in memory
+    const challenge = row ? takeChallenge(c, 'login') : null;
     let verified = false;
     let newCounter = 0;
     if (challenge && row) {

@@ -232,6 +232,12 @@ test('login fails for a signature without user verification, one made on another
   assert.equal(await attempt(() => ({})), 401);
 });
 
+test('a login with an unknown key does not use up the challenge, so such attempts leave nothing in memory', async () => {
+  const { options, challenge } = await loginOptions();
+  assert.equal((await finishLogin(authenticator().get(options), challenge)).status, 401);
+  assert.equal((await finishLogin(device.get(options), challenge)).status, 200);
+});
+
 test('submissions from another site are rejected', async () => {
   const cross = { 'sec-fetch-site': 'cross-site' };
   assert.equal((await app.request('/auth/passkey/options', json({}, [], cross))).status, 403);
