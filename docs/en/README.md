@@ -144,7 +144,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `i18n.test.js` | Message IDs missing from or unused in the language tables, and tables that do not match each other, the display language setting | [display-language.md](display-language.md) |
 | `auth-password.test.js` | Login (the handling when not logged in, the setup code, registration, verification of the cookie, the return destination, protection against brute force, changing the ID and the password, the profile icon, deleting the account, missing configuration) | [operations.md](operations.md) |
 | `passkey.test.js` | Passkeys (registration and verification, login, rejecting a reused response, required user verification, the limit, renaming, deletion). Instead of a device, the test creates a key and signs with it | [operations.md](operations.md) |
-| `parse.test.js` | That a document that takes too long is given up on without stopping the server, and that the next one is read | [operations.md](operations.md) |
+| `parse.test.js` | That a document that takes too long is given up on without stopping the server, that the next one is read, and that a feed whose articles become too long is refused | [operations.md](operations.md) |
 | `net.test.js` | Fetching external URLs (rejecting internal networks, redirects, limits) | [operations.md](operations.md) |
 | `sanitize.test.js` | Sanitizing the HTML taken in | [operations.md](operations.md) |
 

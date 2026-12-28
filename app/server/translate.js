@@ -1,6 +1,7 @@
 import { cleanHtml } from './sanitize.js';
 import { HttpError } from './net.js';
 import { parse } from './parse.js';
+import { HTML_MAX_CHARS } from './limits.js';
 import { db } from './db.js';
 import { prices, llmPrice, tokenCost } from './pricing.js';
 import { getTranslateEngine, getLlmModel, engineName, llmProviderName, savedIn, NONE } from './settings.js';
@@ -84,7 +85,13 @@ export function translateHtml(html, baseUrl, meta, target = 'ja') {
     });
     const translated = await engine.html(pieces.filter((piece) => 'html' in piece).map((piece) => piece.html), target, use, model);
     let index = 0;
-    return { html: cleanHtml(pieces.map((piece) => ('html' in piece ? `${translated[index++]}\n` : piece.literal)).join(''), baseUrl), cut };
+    const joined = pieces.map((piece) => ('html' in piece ? `${translated[index++]}\n` : piece.literal)).join('');
+    try {
+      // The size of the original is added, so that a body saved before the limit existed is not paid for and then refused
+      return { html: cleanHtml(joined, baseUrl, html.length + HTML_MAX_CHARS), cut };
+    } catch (err) {
+      throw err instanceof RangeError ? new TranslateError(t('fetch.parse_limit')) : err;
+    }
   });
 }
 

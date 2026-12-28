@@ -1,5 +1,5 @@
 import sanitizeHtml from 'sanitize-html';
-import { MAX_URL_CHARS, TITLE_MAX_CHARS } from './limits.js';
+import { MAX_URL_CHARS, TITLE_MAX_CHARS, HTML_MAX_CHARS } from './limits.js';
 import { withoutHidden } from './html-tags.js';
 
 const resolve = (value, base) => {
@@ -23,7 +23,7 @@ export const httpLink = (value, base) => {
 // sanitize-html writes the whole srcset to the log for each descriptor it cannot read
 const SRCSET_DESCRIPTOR = /^(?:[1-9]\d{0,8}w(?:\s+[1-9]\d{0,8}h)?|\d{1,4}(?:\.\d{1,8})?x)?$/;
 
-function resolveSrcset(value, base) {
+function resolveSrcset(value, toAbsolute) {
   const candidates = [];
   let rest = String(value || '');
   for (;;) {
@@ -41,7 +41,7 @@ function resolveSrcset(value, base) {
       descriptor = /^[^,]*/.exec(rest)[0];
       rest = rest.slice(descriptor.length);
     }
-    const absolute = resolve(url, base);
+    const absolute = toAbsolute(url);
     descriptor = descriptor.trim();
     if (isHttp(absolute) && SRCSET_DESCRIPTOR.test(descriptor)) candidates.push([absolute, descriptor].filter(Boolean).join(' '));
   }
@@ -51,8 +51,18 @@ function resolveSrcset(value, base) {
 // Dropped as a tag that is not allowed. exclusiveFilter copies the whole output for each tag it drops
 const DROP = { tagName: 'dropped', attribs: {} };
 
-export function cleanHtml(html, baseUrl) {
-  return sanitizeHtml(withoutHidden(String(html || '')), {
+// Throws a RangeError when the result would be longer than maxChars
+export function cleanHtml(html, baseUrl, maxChars = HTML_MAX_CHARS) {
+  const tooLong = () => new RangeError('The cleaned HTML is too long');
+  let urlChars = 0;
+  // Counted while the links are made absolute: each one gets a copy of the base, so a small document can grow until the memory runs out
+  const toAbsolute = (value) => {
+    const url = resolve(value, baseUrl);
+    urlChars += url?.length ?? 0;
+    if (urlChars > maxChars) throw tooLong();
+    return url;
+  };
+  const cleaned = sanitizeHtml(withoutHidden(String(html || '')), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'picture', 'source', 'del', 'ins'],
     allowedAttributes: {
       a: ['href', 'target', 'rel'],
@@ -67,7 +77,7 @@ export function cleanHtml(html, baseUrl) {
     allowProtocolRelative: false,
     transformTags: {
       a: (tagName, attribs) => {
-        const href = resolve(attribs.href, baseUrl);
+        const href = toAbsolute(attribs.href);
         return {
           tagName,
           attribs: href ? { href, target: '_blank', rel: 'noopener noreferrer' } : {},
@@ -75,14 +85,14 @@ export function cleanHtml(html, baseUrl) {
       },
       img: (tagName, attribs) => {
         // Some sites put the real URL in a lazy-loading attribute
-        const src = resolve(attribs['data-src'] || attribs['data-original'] || attribs.src, baseUrl);
+        const src = toAbsolute(attribs['data-src'] || attribs['data-original'] || attribs.src);
         if (!isHttp(src)) return DROP;
         const out = { loading: 'lazy', src };
         if (attribs.alt) out.alt = attribs.alt;
         return { tagName, attribs: out };
       },
       source: (tagName, attribs) => {
-        const srcset = resolveSrcset(attribs['data-srcset'] || attribs.srcset, baseUrl);
+        const srcset = resolveSrcset(attribs['data-srcset'] || attribs.srcset, toAbsolute);
         if (!srcset) return DROP;
         const out = { srcset };
         if (attribs.type) out.type = attribs.type;
@@ -91,6 +101,8 @@ export function cleanHtml(html, baseUrl) {
       },
     },
   });
+  if (cleaned.length > maxChars) throw tooLong();
+  return cleaned;
 }
 
 const BLOCK_TAG = /<\/?(?:p|div|br|hr|li|ul|ol|dl|dt|dd|h[1-6]|tr|td|th|table|blockquote|pre|section|article|aside|header|footer|figure|figcaption)\b/gi;

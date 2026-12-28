@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch } from './helpers/fetch.js';
 import { translateTitle, translateHtml, saveTranslatedBody, MAX_BODY_CHARS, usageReport, TranslateError } from '../server/translate.js';
+import { HTML_MAX_CHARS } from '../server/limits.js';
 import { splitHtml } from '../server/split-html.js';
 import { TRANSLATE_ENGINES, NONE, getTranslateEngine, setTranslateEngine, isEngineAvailable, engineName, setLlmModel } from '../server/settings.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
@@ -416,4 +417,14 @@ test('LLM: the model is the one chosen when the translation started, even if it 
   assert.equal(net.calls.length, 1);
   assert.ok(decodeURIComponent(net.calls[0].url).includes(MODEL));
   assert.equal(calls()[0].model, MODEL);
+});
+
+test('a translation whose links make it too long is refused with a reason, and a long original is not', async () => {
+  const base = `https://a.example/${'p'.repeat(1900)}/`;
+  net = stubFetch(() => json(message('<a href=a>x</a>'.repeat(6000))));
+  await assert.rejects(translateHtml('<p>Hello</p>', base, meta), (err) => err instanceof TranslateError && /too large/.test(err.message));
+  net.restore();
+  net = stubFetch(() => json(message('<p>translated</p>')));
+  const long = `<pre>${'x'.repeat(HTML_MAX_CHARS)}</pre>`;
+  assert.ok((await translateHtml(`${long}<p>Hello</p>`, base, meta)).html.length > HTML_MAX_CHARS);
 });

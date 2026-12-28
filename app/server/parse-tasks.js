@@ -5,7 +5,7 @@ import { parseHTML } from 'linkedom';
 import { XMLParser } from 'fast-xml-parser';
 import { cleanHtml, toText, toTitle, httpLink } from './sanitize.js';
 import { splitHtml } from './split-html.js';
-import { MAX_URL_CHARS, GUID_MAX_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS } from './limits.js';
+import { MAX_URL_CHARS, GUID_MAX_CHARS, TITLE_MAX_CHARS, AUTHOR_MAX_CHARS, HTML_MAX_CHARS } from './limits.js';
 
 const FEED_OPTIONS = {
   customFields: {
@@ -64,6 +64,7 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
   const base = link || siteUrl || feedUrl;
   const skipped = new Set(skip);
   const items = [];
+  let htmlChars = 0;
   for (const item of (parsed.items || []).slice(0, MAX_ITEMS_PER_FETCH)) {
     const url = httpLink(item.link, base);
     const ownId = firstText(item.guid, item.id);
@@ -74,7 +75,8 @@ export async function feed(text, { feedUrl, siteUrl = null, skip = [] }) {
     const guid = firstText(ownId, url, titleAsGuid).trim();
     // Nothing can be saved without a guid, and an empty item ("") would read methods of String as its fields
     if (!guid || skipped.has(guid)) continue;
-    const content = cleanHtml(firstText(item['content:encoded'], item.content, item.summary), url || base);
+    const content = cleanHtml(firstText(item['content:encoded'], item.content, item.summary), url || base, HTML_MAX_CHARS - htmlChars);
+    htmlChars += content.length;
     const published = Date.parse(firstText(item.isoDate, item.pubDate));
     items.push({
       guid,
