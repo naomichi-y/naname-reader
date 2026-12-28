@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import assert from 'node:assert/strict';
 import { parse, ParseLimitError, PARSE_TIMEOUT_MS, PARSE_MEMORY_MB } from '../server/parse.js';
+import { HTML_MAX_CHARS } from '../server/limits.js';
 import { rss, HOST } from './helpers/fetch.js';
 
 // The longest time the main thread did not answer while work() ran
@@ -34,6 +35,21 @@ test('a feed that keeps the parser busy is given up on at the time limit, withou
   assert.ok(blocked < 500, `blocked for ${blocked} ms`);
   const next = await parse('feed', [feedOf('<p>ok</p>'), { feedUrl: HOST }]);
   assert.equal(next.items[0].content, '<p>ok</p>');
+});
+
+const longLink = `${HOST}/${'p'.repeat(1900)}/`;
+const links = (n) => '<a href=a>x</a>'.repeat(n);
+
+test('a small feed whose links grow past 10 million characters is refused, in one item or over several', async () => {
+  assert.equal(HTML_MAX_CHARS, 10_000_000);
+  const one = rss('F', [{ title: 'A', guid: 'a', link: longLink, html: links(6000) }]);
+  const several = rss('F', Array.from({ length: 6 }, (_, i) => ({ title: 'A', guid: `${i}`, link: longLink, html: links(1000) })));
+  for (const text of [one, several]) {
+    assert.ok(text.length < 200_000);
+    await assert.rejects(parse('feed', [text, { feedUrl: HOST }]), ParseLimitError);
+  }
+  const { items } = await parse('feed', [rss('F', [{ title: 'A', guid: 'a', link: longLink, html: links(1000) }]), { feedUrl: HOST }]);
+  assert.ok(items[0].content.length > 1_900_000);
 });
 
 test('more documents than workers are all answered', async () => {

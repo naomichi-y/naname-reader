@@ -138,3 +138,15 @@ test('what looks like a comment or a tag inside an attribute value does not remo
 test('an iframe that is never closed does not take the text up to the end of a later one', () => {
   assert.equal(cleanHtml('<iframe src="https://x.example/1"><p>body</p><iframe src="https://x.example/2"></iframe><p>end</p>'), '<p>body</p><p>end</p>');
 });
+
+test('HTML that would become longer than the limit is refused, whichever attribute makes it grow', () => {
+  const base = `https://a.example/${'p'.repeat(1000)}/`;
+  for (const html of ['<a href=a>x</a>'.repeat(20), '<img src=a>'.repeat(20), `<picture><source srcset="${'a 1x, '.repeat(20)}"></picture>`, 'x'.repeat(10_001)]) {
+    assert.throws(() => cleanHtml(html, base, 10_000), RangeError);
+    assert.ok(cleanHtml(html, base, 30_000).length > 10_000);
+  }
+  assert.equal(cleanHtml(`<picture><source srcset="${'a bad, '.repeat(20)}"></picture><p>ok</p>`, base, 10_000), '<picture></picture><p>ok</p>', 'a URL that is dropped does not count');
+  const script = `<a href="javascript:${'x'.repeat(1000)}">x</a>`;
+  assert.equal(cleanHtml(script.repeat(20), base, 10_000), '<a>x</a>'.repeat(20), 'a link whose scheme is not allowed does not count');
+  assert.throws(() => cleanHtml(`<a href="mailto:${'x'.repeat(1000)}">x</a>`.repeat(20), base, 10_000), RangeError);
+});

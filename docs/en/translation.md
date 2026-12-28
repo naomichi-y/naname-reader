@@ -166,6 +166,7 @@ When a translation fails, the translation pane shows "Could not translate (reaso
 | Situation | Reason shown |
 |---|---|
 | The LLM refused, the translation was cut off partway, or the translation was empty | A sentence saying so |
+| The body could not be split, or the translated HTML is too long ("Parsing what was fetched" in [operations.md](operations.md)) | "The page or feed is too large or too complex to read" alone. When the translation is too long, it has already been billed |
 | No translation engine is chosen (the API was called directly) | "No translation engine is chosen. Choose one in the settings" alone, with 400. Nothing is called and nothing is recorded |
 | Google Cloud Translation or DeepL returned an error | The service name and the status code (`DeepL 456` is when the character limit of the plan has been reached) |
 | Other (an LLM error, a network timeout, and so on) | The engine name (for LLM, the name of the model's provider) and the status code (or the kind of error if there is none). Examples: `Amazon Bedrock 403`, `Anthropic 401` |

@@ -1,5 +1,5 @@
 import sanitizeHtml from 'sanitize-html';
-import { MAX_URL_CHARS, TITLE_MAX_CHARS } from './limits.js';
+import { MAX_URL_CHARS, TITLE_MAX_CHARS, HTML_MAX_CHARS } from './limits.js';
 import { withoutHidden } from './html-tags.js';
 
 const resolve = (value, base) => {
@@ -12,6 +12,8 @@ const resolve = (value, base) => {
   }
 };
 
+const LINK_SCHEMES = ['http', 'https', 'mailto'];
+const isLink = (url) => LINK_SCHEMES.some((scheme) => url?.startsWith(`${scheme}:`));
 const isHttp = (url) => /^https?:/i.test(url || '');
 
 export const httpLink = (value, base) => {
@@ -23,7 +25,7 @@ export const httpLink = (value, base) => {
 // sanitize-html writes the whole srcset to the log for each descriptor it cannot read
 const SRCSET_DESCRIPTOR = /^(?:[1-9]\d{0,8}w(?:\s+[1-9]\d{0,8}h)?|\d{1,4}(?:\.\d{1,8})?x)?$/;
 
-function resolveSrcset(value, base) {
+function resolveSrcset(value, base, keep) {
   const candidates = [];
   let rest = String(value || '');
   for (;;) {
@@ -43,7 +45,7 @@ function resolveSrcset(value, base) {
     }
     const absolute = resolve(url, base);
     descriptor = descriptor.trim();
-    if (isHttp(absolute) && SRCSET_DESCRIPTOR.test(descriptor)) candidates.push([absolute, descriptor].filter(Boolean).join(' '));
+    if (isHttp(absolute) && SRCSET_DESCRIPTOR.test(descriptor)) candidates.push([keep(absolute), descriptor].filter(Boolean).join(' '));
   }
   return candidates.join(', ');
 }
@@ -51,8 +53,17 @@ function resolveSrcset(value, base) {
 // Dropped as a tag that is not allowed. exclusiveFilter copies the whole output for each tag it drops
 const DROP = { tagName: 'dropped', attribs: {} };
 
-export function cleanHtml(html, baseUrl) {
-  return sanitizeHtml(withoutHidden(String(html || '')), {
+// Throws a RangeError when the result would be longer than maxChars
+export function cleanHtml(html, baseUrl, maxChars = HTML_MAX_CHARS) {
+  const tooLong = () => new RangeError('The cleaned HTML is too long');
+  let urlChars = 0;
+  // Counted while the links are made absolute: each one gets a copy of the base, so a small document can grow until the memory runs out
+  const keep = (url) => {
+    urlChars += url.length;
+    if (urlChars > maxChars) throw tooLong();
+    return url;
+  };
+  const cleaned = sanitizeHtml(withoutHidden(String(html || '')), {
     allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img', 'figure', 'figcaption', 'picture', 'source', 'del', 'ins'],
     allowedAttributes: {
       a: ['href', 'target', 'rel'],
@@ -63,26 +74,26 @@ export function cleanHtml(html, baseUrl) {
     },
     // The default list and iframe, whose content would otherwise be sanitized again for each one
     nonTextTags: ['script', 'style', 'textarea', 'option', 'xmp', 'iframe'],
-    allowedSchemes: ['http', 'https', 'mailto'],
+    allowedSchemes: LINK_SCHEMES,
     allowProtocolRelative: false,
     transformTags: {
       a: (tagName, attribs) => {
         const href = resolve(attribs.href, baseUrl);
         return {
           tagName,
-          attribs: href ? { href, target: '_blank', rel: 'noopener noreferrer' } : {},
+          attribs: isLink(href) ? { href: keep(href), target: '_blank', rel: 'noopener noreferrer' } : {},
         };
       },
       img: (tagName, attribs) => {
         // Some sites put the real URL in a lazy-loading attribute
         const src = resolve(attribs['data-src'] || attribs['data-original'] || attribs.src, baseUrl);
         if (!isHttp(src)) return DROP;
-        const out = { loading: 'lazy', src };
+        const out = { loading: 'lazy', src: keep(src) };
         if (attribs.alt) out.alt = attribs.alt;
         return { tagName, attribs: out };
       },
       source: (tagName, attribs) => {
-        const srcset = resolveSrcset(attribs['data-srcset'] || attribs.srcset, baseUrl);
+        const srcset = resolveSrcset(attribs['data-srcset'] || attribs.srcset, baseUrl, keep);
         if (!srcset) return DROP;
         const out = { srcset };
         if (attribs.type) out.type = attribs.type;
@@ -91,6 +102,8 @@ export function cleanHtml(html, baseUrl) {
       },
     },
   });
+  if (cleaned.length > maxChars) throw tooLong();
+  return cleaned;
 }
 
 const BLOCK_TAG = /<\/?(?:p|div|br|hr|li|ul|ol|dl|dt|dd|h[1-6]|tr|td|th|table|blockquote|pre|section|article|aside|header|footer|figure|figcaption)\b/gi;

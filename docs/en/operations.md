@@ -205,8 +205,9 @@ A crafted feed or page can keep a parser busy for minutes or use up the memory, 
 | `guid` of an article | 2,048 characters (`GUID_MAX_CHARS`). A longer one makes the fetch of the feed fail ([feeds.md](feeds.md)) |
 | Title | 1,000 characters (`TITLE_MAX_CHARS`) |
 | Author | 200 characters (`AUTHOR_MAX_CHARS`) |
+| HTML after sanitizing | 10 million characters for one page, or for all the articles taken in from one feed together (`HTML_MAX_CHARS`). Each link becomes an absolute URL, so a small document can grow a lot |
 
-- When the time or the memory is exceeded, the worker is ended and the document counts as failed ("The page or feed is too large or too complex to read"). A feed waits like after any other failure ([feeds.md](feeds.md)), and an article shows the content of the feed ([articles.md](articles.md)).
+- When the time or the memory is exceeded, the worker is ended. Then, and when the HTML after sanitizing is too long, the document counts as failed ("The page or feed is too large or too complex to read"). A feed waits like after any other failure ([feeds.md](feeds.md)), and an article shows the content of the feed ([articles.md](articles.md)).
 - A new parser is made for each document. After some broken documents, a parser used again never answers for the next one, and the fetching of every feed stopped.
 - Add processing of markup from outside to `parse-tasks.js`, and do not import `db.js` there (each worker would open the database).
 
@@ -214,6 +215,7 @@ A crafted feed or page can keep a parser busy for minutes or use up the memory, 
 
 The body of a feed, the extracted full text, and the translated HTML are sanitized with `cleanHtml` in `sanitize.js` before being saved.
 
+- The length of the result is limited ("Parsing what was fetched" above). For a translation, the length of the original is added to the limit, and one that is longer still fails.
 - Only the allowed tags and attributes are kept. Scripts and event attributes are not kept.
 - Links are converted to absolute URLs and made to open in a new tab (`rel="noopener noreferrer"`).
 - Images are converted to absolute URLs and made to load lazily. An image left with no URL is removed.
