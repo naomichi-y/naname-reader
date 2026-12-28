@@ -141,6 +141,11 @@ test('LLM: a title cannot close the tag it is wrapped in, and a <title> written 
   assert.equal(bodyOf(net.calls[0]).messages[0].content, '<title>Using ‹title> ‹/title> Vec<T></title>');
 });
 
+test('LLM: a ‹title› that a title had itself is not turned into a tag', async () => {
+  net = stubFetch(() => json(message('<lang>ja</lang>\n<translation>Using ‹title› in prose</translation>')));
+  assert.deepEqual(await translateTitle('Using ‹title› in prose', meta, 'ja'), { text: 'Using ‹title› in prose', source: 'ja' });
+});
+
 test('LLM: a title reply not in the expected format is used whole as the translation, leaving the source language unknown', async () => {
   net = stubFetch(() => json(message('Konnichiwa')));
   assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'Konnichiwa', source: null });

@@ -56,7 +56,9 @@ const unwrap = (text) => {
 // Without this a title could close its own tag and put text among the instructions. Put back in the translation, which is shown
 const TITLE_TAG = '(?=\\s*\\/?\\s*title\\b)';
 const inert = (text) => text.replace(new RegExp(`<${TITLE_TAG}`, 'gi'), '‹');
-const restored = (text) => text.replace(new RegExp(`‹${TITLE_TAG}`, 'gi'), '<');
+const ESCAPED = new RegExp(`‹${TITLE_TAG}`, 'gi');
+// A title that had such a ‹ of its own is left as it is: the two cannot be told apart
+const restored = (text, title) => (title.search(ESCAPED) < 0 ? text.replace(ESCAPED, '<') : text);
 
 export const llm = {
   maxChunkBytes: 8 * 1024,
@@ -65,7 +67,7 @@ export const llm = {
     const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${inert(text)}</title>`, TITLE_MAX_TOKENS, use);
     const translation = answer.match(/<translation>([\s\S]*?)<\/translation>/i)?.[1].trim();
     const source = answer.match(/<lang>\s*([a-z]{2,3}(?:-[a-z]{2,4})?)\s*<\/lang>/i)?.[1].toLowerCase() ?? null;
-    return { text: restored(translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer), source };
+    return { text: restored(translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, text), source };
   },
 
   async html(chunks, target, use, model) {
