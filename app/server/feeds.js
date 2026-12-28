@@ -200,7 +200,7 @@ export async function refreshFeed(feed) {
   } catch (err) {
     let wait = asksToWait(err) ? err : null;
     // Some sites return 404 over http:// and serve only over https://, so retry with https
-    if (feed.url.startsWith('http://') && !wait) {
+    if (/^http:\/\//i.test(feed.url) && !wait) {
       const httpsUrl = `https://${feed.url.slice('http://'.length)}`;
       try {
         const res = await safeFetch(httpsUrl, { accept: FEED_ACCEPT });

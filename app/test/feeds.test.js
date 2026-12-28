@@ -223,11 +223,14 @@ test('a response that cannot be read as a feed is recorded as a parse failure', 
 
 test('retries with https:// when http:// fails and rewrites the URL on success', async () => {
   stub = stubFetch((url) => (url.startsWith('https://') ? xmlResponse(rss('https feed', [{ title: 'A', guid: 'a' }])) : null));
-  const feed = addFeed({ url: 'http://203.0.113.10/feed.xml', last_fetched_at: 1 });
-  assert.equal(await refreshFeed(feed), 1);
-  const saved = getFeed(feed.id);
-  assert.equal(saved.url, 'https://203.0.113.10/feed.xml');
-  assert.equal(saved.last_error, null);
+  for (const url of ['http://203.0.113.10/feed.xml', 'HTTP://203.0.113.10/feed.xml']) {
+    const feed = addFeed({ url, last_fetched_at: 1 });
+    assert.equal(await refreshFeed(feed), 1);
+    const saved = getFeed(feed.id);
+    assert.equal(saved.url, 'https://203.0.113.10/feed.xml');
+    assert.equal(saved.last_error, null);
+    db.exec('DELETE FROM feeds');
+  }
 });
 
 test('a site that asks to wait (429, 503, Retry-After) is not requested again at once, with https:// or through the site page', async () => {
