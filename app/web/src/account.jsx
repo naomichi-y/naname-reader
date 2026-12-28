@@ -74,7 +74,6 @@ function PasskeySettings({ passwordChanges }) {
   const version = useRef(0);
   const supported = typeof window.PublicKeyCredential?.parseCreationOptionsFromJSON === 'function';
 
-  // Always read again rather than taking the list from the answer to a change: a key can have been added elsewhere.
   // An answer that arrives after a newer request would bring back an old list
   const load = async () => {
     const requested = ++version.current;
@@ -82,6 +81,14 @@ function PasskeySettings({ passwordChanges }) {
     if (requested !== version.current) return;
     if (list) setData(list);
     setLoadError(error);
+  };
+  // Read again also after a failure: the key can have been deleted elsewhere
+  const change = async (request) => {
+    try {
+      setData(await request);
+    } finally {
+      await load();
+    }
   };
   // A password change asks to check the list
   useEffect(() => {
@@ -99,8 +106,7 @@ function PasskeySettings({ passwordChanges }) {
         // Registering the same device twice gives InvalidStateError; the user cancelling gives NotAllowedError
         throw new Error(err.name === 'InvalidStateError' ? t('account.passkeys.already_registered') : t('account.passkeys.cancelled'));
       }
-      await api.addPasskey(name, credential.toJSON());
-      await load();
+      await change(api.addPasskey(name, credential.toJSON()));
       setName('');
       setCurrent('');
     }, t('account.passkeys.registered'));
@@ -109,8 +115,7 @@ function PasskeySettings({ passwordChanges }) {
   const remove = (e, passkey) => {
     e.preventDefault();
     run(async () => {
-      await api.deletePasskey(passkey.id, deleting.current);
-      await load();
+      await change(api.deletePasskey(passkey.id, deleting.current));
       setDeleting(null);
     }, t('account.passkeys.deleted'));
   };
@@ -119,8 +124,7 @@ function PasskeySettings({ passwordChanges }) {
     e.preventDefault();
     if (editing.name.trim() === passkey.name) return setEditing(null);
     run(async () => {
-      await api.renamePasskey(passkey.id, editing.name);
-      await load();
+      await change(api.renamePasskey(passkey.id, editing.name));
       setEditing(null);
     }, t('account.passkeys.renamed'));
   };

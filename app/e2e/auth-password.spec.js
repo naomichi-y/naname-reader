@@ -204,10 +204,12 @@ test.describe('passkeys', () => {
     await page.keyboard.press('Enter');
     await expect(page.getByText('The current password is wrong.')).toBeVisible();
     await expect(page.locator('.passkey-list li')).toHaveCount(1);
+    await page.route('**/api/account/passkeys', (route) => route.abort());
     await removePassword.fill(NEW_PASSWORD);
     await page.locator('.passkey-delete').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Passkey deleted.')).toBeVisible();
     await expect(page.locator('.passkey-list li')).toHaveCount(0);
+    await page.unroute('**/api/account/passkeys');
     await accountButton(page).click();
     await page.getByRole('menuitem', { name: 'Log out' }).click();
     await page.getByRole('link', { name: 'Log in' }).click();
