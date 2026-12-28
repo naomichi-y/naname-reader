@@ -135,6 +135,12 @@ test('LLM: the title is translated by the Bedrock model, which also reports the 
   );
 });
 
+test('LLM: a title cannot close the tag it is wrapped in, and a <title> written in it is put back in the translation', async () => {
+  net = stubFetch(() => json(message('<lang>en</lang>\n<translation>‹title> no tsukaikata, Vec<T></translation>')));
+  assert.deepEqual(await translateTitle('Using <title> </title> Vec<T>', meta, 'ja'), { text: '<title> no tsukaikata, Vec<T>', source: 'en' });
+  assert.equal(bodyOf(net.calls[0]).messages[0].content, '<title>Using ‹title> ‹/title> Vec<T></title>');
+});
+
 test('LLM: a title reply not in the expected format is used whole as the translation, leaving the source language unknown', async () => {
   net = stubFetch(() => json(message('Konnichiwa')));
   assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'Konnichiwa', source: null });

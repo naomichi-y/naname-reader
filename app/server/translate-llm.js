@@ -53,14 +53,19 @@ const unwrap = (text) => {
   return /<\/source>$/i.test(inner) ? inner.slice(0, -'</source>'.length).trimEnd() : inner;
 };
 
+// Without this a title could close its own tag and put text among the instructions. Put back in the translation, which is shown
+const TITLE_TAG = '(?=\\s*\\/?\\s*title\\b)';
+const inert = (text) => text.replace(new RegExp(`<${TITLE_TAG}`, 'gi'), '‹');
+const restored = (text) => text.replace(new RegExp(`‹${TITLE_TAG}`, 'gi'), '<');
+
 export const llm = {
   maxChunkBytes: 8 * 1024,
 
   async title(text, target, use) {
-    const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${text}</title>`, TITLE_MAX_TOKENS, use);
+    const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${inert(text)}</title>`, TITLE_MAX_TOKENS, use);
     const translation = answer.match(/<translation>([\s\S]*?)<\/translation>/i)?.[1].trim();
     const source = answer.match(/<lang>\s*([a-z]{2,3}(?:-[a-z]{2,4})?)\s*<\/lang>/i)?.[1].toLowerCase() ?? null;
-    return { text: translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, source };
+    return { text: restored(translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer), source };
   },
 
   async html(chunks, target, use, model) {
