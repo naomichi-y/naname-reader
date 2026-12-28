@@ -274,11 +274,12 @@ test('only the origin of a subscribed feed is sent, so that a secret in its URL 
   readMany(MIN_ARTICLES);
   db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('https://example.com/private.xml?token=secret', 'Private', 0)").run();
   db.prepare("UPDATE feeds SET title = ' https://example.org/untitled.xml?token=secret\n' WHERE id = ?").run(feedId);
-  db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('https://status.example.com/feed', 'HTTP:Status', 0), ('https://news.example.com/feed', 'News (https://example.net/a.xml?token=secret and more)', 0)").run();
+  db.prepare("INSERT INTO feeds (url, title, created_at) VALUES ('https://status.example.com/feed', 'HTTP:Status', 0), ('https://space.example.com/feed', 'https://example.edu/my feed.xml?token=secret', 0), ('https://news.example.com/feed', 'News (https://example.net/a.xml?token=secret and more)', 0)").run();
   net = stubFetch((url) => (isLlm(url) ? answer('[]') : null));
   await refreshRecommendations();
   const { content } = sent().messages[0];
   assert.match(content, /^- News \(https:\/\/example\.net and more\) https:\/\/news\.example\.com$/m);
+  assert.match(content, /^- https:\/\/example\.edu https:\/\/space\.example\.com$/m);
   assert.match(content, /^- HTTP:Status https:\/\/status\.example\.com$/m);
   assert.match(content, /^- Opened 1 \(https:\/\/example\.org\)$/m);
   assert.match(content, /^- Private https:\/\/example\.com$/m);

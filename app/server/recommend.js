@@ -66,8 +66,11 @@ const originOf = (value) => {
   return url ? new URL(url).origin : '';
 };
 
-// A feed without a title of its own is named by its URL
-export const promptFeedName = (title) => promptTitle(String(title ?? '').replace(/https?:\/\/\S+/gi, originOf));
+// A feed without a title of its own is named by its URL, which can have a space in it when it came from an OPML file
+export const promptFeedName = (title) => {
+  const name = line(title);
+  return (/^https?:\/\//i.test(name) && originOf(name)) || promptTitle(name.replace(/https?:\/\/\S+/gi, (url) => originOf(url)));
+};
 
 export function parseArray(text) {
   let list;
