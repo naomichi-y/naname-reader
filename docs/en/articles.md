@@ -24,7 +24,7 @@ Pressing an article in the list opens it in the preview on the right.
 
 1. The article is marked as read.
 2. If there is a URL of the original page and the full text has not been fetched yet, the text is extracted from the original page and saved (using Readability). While fetching, "Fetching full text…" is shown.
-3. If the full text could not be fetched, or the page takes too long to read ("Parsing what was fetched" in [operations.md](operations.md)), the content that was in the feed is shown.
+3. If the full text could not be fetched, or the page takes too long to read or its text is too long ("Parsing what was fetched" in [operations.md](operations.md)), the content that was in the feed is shown.
 4. At first, only the original is shown. Choosing "Show {language} translation" with the icon below the title splits the view into top and bottom panes and shows the translation in the translation language (see [translation.md](translation.md)).
 
 The fetched full text is saved, and the saved copy is used from then on.
