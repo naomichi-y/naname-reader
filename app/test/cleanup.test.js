@@ -137,7 +137,7 @@ test('the limit of 200 MB for each feed applies when new articles are saved and 
   const large = Buffer.alloc(FEED_MAX_BYTES);
   addSized('large', large, { created: NOW - 2 * DAY });
   stub = stubFetch(() => xmlResponse(rss('F', [{ title: 'New article', link: `${HOST}/new`, guid: 'g-new', date: NOW, html: '<p>b</p>' }])));
-  await refreshFeed(db.prepare('SELECT * FROM feeds WHERE id = ?').get(feedId));
+  assert.equal(await refreshFeed(db.prepare('SELECT * FROM feeds WHERE id = ?').get(feedId)), 1);
   assert.deepEqual(guids(), ['g-new']);
 
   addSized('large-again', large, { created: NOW - 2 * DAY });

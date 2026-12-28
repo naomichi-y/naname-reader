@@ -87,6 +87,7 @@ const insertArticle = db.prepare(`
   INSERT OR IGNORE INTO articles (id, feed_id, guid, url, title, author, snippet, content_html, image_url, published_at, created_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
+const countAfter = db.prepare('SELECT COUNT(*) AS n FROM articles WHERE feed_id = ? AND id > ?');
 const highestId = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM articles');
 
 // The guids of a feed for which another fetch changes nothing: already saved with the image looked up, or removed after the retention period (cleanup.js).
@@ -110,7 +111,8 @@ function storeItems(feed, parsed) {
 
   transaction(() => {
     // SQLite would give the ID of a deleted article to the next one, and a summary or full text still being made for the deleted one would be saved to it
-    let lastId = Math.max(highestId.get().id, Number(readSetting('last_article_id') ?? 0));
+    const formerLastId = Math.max(highestId.get().id, Number(readSetting('last_article_id') ?? 0));
+    let lastId = formerLastId;
     for (const { guid, formerGuids, url, title, author, snippet, content, image, published } of parsed.items) {
       if (!guid) continue;
       let existing = findArticle.get(feed.id, guid);
@@ -140,7 +142,9 @@ function storeItems(feed, parsed) {
     if (!added) return;
     writeSetting('last_article_id', lastId);
     const removed = removeOversized(now, { feedId: feed.id });
-    if (removed) console.log(`feed ${feed.id}: removed ${removed} of the oldest articles (over the size limit)`);
+    if (!removed) return;
+    added = countAfter.get(feed.id, formerLastId).n;
+    console.log(`feed ${feed.id}: removed ${removed} of the oldest articles (over the size limit)`);
   });
   return added;
 }
