@@ -129,6 +129,10 @@ test('of articles taken in together, the ones published first are deleted first'
   }
   assert.equal(removeOversized(NOW, { maxBytes: 2500 }), 1);
   assert.deepEqual(guids(), ['middle', 'new']);
+  // Without dates, the order of the feed decides
+  db.prepare('UPDATE articles SET published_at = 1 WHERE feed_id = ?').run(feedId);
+  removeOversized(NOW, { maxBytes: 1500 });
+  assert.deepEqual(guids(), ['new']);
 });
 
 test('the limit of 200 MB for each feed applies when new articles are saved and at the daily cleanup, also when articles are never deleted by age', async () => {
