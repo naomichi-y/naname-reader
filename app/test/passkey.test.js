@@ -339,6 +339,18 @@ test('passkeys of the previous account are not carried over when the account is 
   assert.doesNotMatch(await (await app.request('/auth/login')).text(), /passkey/);
 });
 
+test('when the passkeys of the previous account cannot be deleted, the new account is not created', async () => {
+  db.exec("CREATE TEMP TRIGGER disk_full BEFORE DELETE ON passkeys BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  try {
+    await setupAccount();
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
+  } finally {
+    db.exec('DROP TRIGGER disk_full');
+  }
+  await setupAccount();
+  assert.equal((await register(device)).status, 201);
+});
+
 test('a passkey works only on the domain where it was registered; on another host no button is shown and login cannot be started', async () => {
   assert.equal((await register(device)).status, 201);
   assert.equal(db.prepare('SELECT origin FROM passkeys').get().origin, ORIGIN);

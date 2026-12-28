@@ -463,10 +463,13 @@ function installPassword(app) {
         : (passwordProblem(form.password) ?? (form.password !== form.confirm ? t('auth.password.mismatch') : null));
     if (problem) return setupPage(c, 400, { error: problem, login });
     const hash = await hashPassword(form.password);
-    const { changes } = db.prepare('INSERT OR IGNORE INTO users (id, login, password_hash, token_version, created_at) VALUES (1, ?, ?, ?, ?)').run(login, hash, newTokenVersion(), Date.now());
-    if (!changes) return c.redirect('/auth/login', 303);
-    // Passkeys left over from the previous account are not carried over to the new account
-    db.exec('DELETE FROM passkeys');
+    const created = transaction(() => {
+      const { changes } = db.prepare('INSERT OR IGNORE INTO users (id, login, password_hash, token_version, created_at) VALUES (1, ?, ?, ?, ?)').run(login, hash, newTokenVersion(), Date.now());
+      // Passkeys left over from the previous account are not carried over to the new account
+      if (changes) db.exec('DELETE FROM passkeys');
+      return changes > 0;
+    });
+    if (!created) return c.redirect('/auth/login', 303);
     setupCode = null;
     attempts.delete(client);
     console.log(`[setup] ${t('auth.setup.registered')}: ${login}`);
