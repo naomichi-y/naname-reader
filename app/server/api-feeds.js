@@ -20,7 +20,7 @@ const getFeed = (id) => {
 };
 
 const OPML_FILE_NAME = 'naname-reader-feeds.opml';
-const cleanName = (value) => String(value ?? '').trim().slice(0, CATEGORY_NAME_MAX_CHARS);
+const cleanName = (value) => String(value ?? '').trim().slice(0, CATEGORY_NAME_MAX_CHARS).trim();
 
 const getCategory = (id) => {
   const category = db.prepare('SELECT id, name FROM categories WHERE id = ?').get(Number(id));

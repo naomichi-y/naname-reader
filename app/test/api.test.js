@@ -729,6 +729,16 @@ test('adding a feed returns 400 when the URL is missing or is an internal addres
   assert.equal((await call('/feeds', { method: 'POST', json: { url: 'http://127.0.0.1/x', category_id: 999999 } })).status, 404);
 });
 
+test('a long folder name of an OPML file goes to the category that was created in the app from the same name', async () => {
+  const name = `${'n'.repeat(99)} and more`;
+  const { data } = await call('/categories', { method: 'POST', json: { name } });
+  assert.equal(data.category.name, 'n'.repeat(99));
+  await call('/opml', { method: 'POST', body: `<opml version="2.0"><body><outline text="${name}"><outline text="Long" xmlUrl="http://127.0.0.1/long-folder.xml"/></outline></body></opml>`, headers: { 'content-type': 'text/xml' } });
+  assert.equal(db.prepare("SELECT category_id FROM feeds WHERE url = 'http://127.0.0.1/long-folder.xml'").get().category_id, data.category.id);
+  db.exec("DELETE FROM feeds WHERE url = 'http://127.0.0.1/long-folder.xml'");
+  db.prepare('DELETE FROM categories WHERE id = ?').run(data.category.id);
+});
+
 test('importing OPML creates categories from folder names, skips already registered URLs and records fetch failures', async () => {
   const xml = `<?xml version="1.0"?><opml version="2.0"><body>
     <outline text="Imported">
