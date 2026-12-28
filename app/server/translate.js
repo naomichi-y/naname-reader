@@ -15,7 +15,7 @@ export { TranslateError } from './translate-error.js';
 const ENGINES = { llm, google, deepl };
 // Only what is sent counts. A longer body is translated up to here, and the screen says so
 export const MAX_BODY_CHARS = 100_000;
-// Every code block starts a new request, and the LLM is billed for the instructions sent with each one
+// Text after a code block that is not sent starts a new request, and the LLM is billed for the instructions sent with each one
 export const MAX_BODY_REQUESTS = 200;
 
 // A body whose translation finishes after the row moved to another language is dropped, so one row never holds two languages
