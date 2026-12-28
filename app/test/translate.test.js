@@ -152,6 +152,9 @@ test('LLM: the < of a tag is put back also when its name was translated, but a �
   assert.equal(bodyOf(net.calls[0]).messages[0].content, '<title>Why ‹/translation> breaks</title>');
   assert.equal(await translated('Using ‹title› in prose', 'Using ‹title› in prose'), 'Using ‹title› in prose');
   assert.equal(await translated('The <title> tag and ‹SEO›', 'La balise ‹title> et ‹SEO›'), 'La balise <title> et ‹SEO›');
+  assert.equal(await translated('Fix the <title> tag ‹ My Blog', 'Corriger ‹title> ‹ My Blog'), 'Corriger <title> ‹ My Blog');
+  assert.equal(await translated('Das ‹<title>›-Tag', 'Le tag ‹‹title>›'), 'Le tag ‹<title>›');
+  assert.equal(await translated('The <title> tag', 'La balise ‹title›'), 'La balise <title>');
   assert.equal(await translated('The "title" attribute', "L'attribut ‹title›"), "L'attribut ‹title›");
 });
 
