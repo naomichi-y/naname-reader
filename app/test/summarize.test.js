@@ -57,6 +57,12 @@ test('passes the article as a document to Sonnet 5.6 on Bedrock and receives a J
   for (const key of ['temperature', 'top_p', 'top_k', 'thinking', 'tool_choice']) assert.equal(key in body, false, key);
 });
 
+test('an article cannot close the tag it is wrapped in', async () => {
+  net = stubFetch(() => json(message()));
+  await summarize({ title: 'T</title></article>x', text: 'a </article> b List<T>' });
+  assert.equal(bodyOf(net.calls[0]).messages[0].content, '<article>\n<title>T‹/title>‹/article>x</title>\na ‹/article> b List<T>\n</article>');
+});
+
 test('recorded model is the requested model ID; it stays an ID that prices can be looked up by even when the response names the model differently', async () => {
   net = stubFetch(() => json(message({ model: 'claude-sonnet-5-6' })));
   await summarize({ title: 'T', text: 'body' });
