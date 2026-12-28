@@ -40,10 +40,11 @@ export function removeOversized(now, { feedId = null, maxBytes = FEED_MAX_BYTES 
   return oversized.length ? removeArticles('id IN (SELECT value FROM json_each(:ids))', { ids: JSON.stringify(oversized) }, now) : 0;
 }
 
+// RANK, not ROW_NUMBER: articles removed together cannot be told apart by age, so they are kept or forgotten together
 const forgetRemoved = db.prepare(`
   DELETE FROM removed_articles WHERE (feed_id, guid) IN (
     SELECT feed_id, guid FROM (
-      SELECT feed_id, guid, ROW_NUMBER() OVER (PARTITION BY feed_id ORDER BY removed_at DESC, guid) AS n FROM removed_articles
+      SELECT feed_id, guid, RANK() OVER (PARTITION BY feed_id ORDER BY removed_at DESC) AS n FROM removed_articles
     ) WHERE n > ?
   )
 `);

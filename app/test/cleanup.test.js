@@ -155,3 +155,17 @@ test('only the newest records of deleted articles are kept for each feed', () =>
   const { n, oldest } = db.prepare('SELECT COUNT(*) AS n, MIN(removed_at) AS oldest FROM removed_articles WHERE feed_id = ?').get(feedId);
   assert.deepEqual([n, oldest], [MAX_REMOVED_PER_FEED, 2]);
 });
+
+test('articles deleted in one cleanup are remembered together even when they are more than the limit, until newer records reach it', () => {
+  const insert = db.prepare('INSERT INTO removed_articles (feed_id, guid, removed_at) VALUES (?, ?, ?)');
+  const fill = (name, count, at) => transaction(() => {
+    for (let i = 0; i < count; i++) insert.run(feedId, `${name}-${i}`, at);
+  });
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM removed_articles WHERE feed_id = ?').get(feedId).n;
+  fill('together', MAX_REMOVED_PER_FEED + 5, 1);
+  cleanup(NOW);
+  assert.equal(count(), MAX_REMOVED_PER_FEED + 5);
+  fill('newer', MAX_REMOVED_PER_FEED, 2);
+  cleanup(NOW);
+  assert.equal(count(), MAX_REMOVED_PER_FEED);
+});
