@@ -182,10 +182,12 @@ test.describe('passkeys', () => {
       const { passkeys } = await (await fetch('/api/account/passkeys')).json();
       await fetch(`/api/account/passkeys/${passkeys[0].id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Changed elsewhere' }) });
     });
-    await page.route('**/api/account/passkeys', (route) => route.abort());
-    await page.reload();
-    await expect(page.locator('.dialog-error')).toHaveCount(1);
-    await page.unroute('**/api/account/passkeys');
+    for (const answer of [(route) => route.fulfill({ contentType: 'text/html', body: '<p>Proxy</p>' }), (route) => route.abort()]) {
+      await page.route('**/api/account/passkeys', answer);
+      await page.reload();
+      await expect(page.locator('.dialog-error')).toHaveCount(1);
+      await page.unroute('**/api/account/passkeys');
+    }
     await page.getByLabel('Current password', { exact: true }).fill(PASSWORD);
     await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
     await page.getByLabel('New password (confirm)').fill(NEW_PASSWORD);

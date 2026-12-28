@@ -80,7 +80,8 @@ function PasskeySettings({ passwordChanges }) {
     const [list, error] = await api.passkeys().then((data) => [data, null], (err) => [null, err.message]);
     if (requested !== version.current) return;
     if (list?.passkeys) setData(list);
-    setLoadError(error);
+    // A proxy can answer 200 with a page of its own
+    setLoadError(error ?? (list?.passkeys ? null : t('common.error', { status: 200 })));
   };
   // Read again also after a failure: the key can have been deleted elsewhere
   const change = async (request) => {
