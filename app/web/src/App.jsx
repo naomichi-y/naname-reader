@@ -596,7 +596,7 @@ export default function App() {
             <div key={notice.key} className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} onClick={() => setNotice(null)}>
               {notice.text}
               {notice.kind === 'error' && (
-                <button className="notice-close" aria-label={t('common.close')}>
+                <button type="button" className="notice-close" aria-label={t('common.close')}>
                   ×
                 </button>
               )}
