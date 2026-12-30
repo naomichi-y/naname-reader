@@ -147,10 +147,11 @@ export default function App() {
         return [...added, ...list].sort((a, b) => b.published_at - a.published_at || b.id - a.id);
       });
       setNext((current) => current ?? data.next);
+      settle('merge');
     } catch (err) {
-      if (seq === requestSeq.current) fail(err);
+      if (seq === requestSeq.current) failAs('merge', err);
     }
-  }, [scope, unreadOnly, fail]);
+  }, [scope, unreadOnly, failAs, settle]);
   const wasRefreshing = useRef(false);
   useEffect(() => {
     if (wasRefreshing.current && !refreshing) mergeNewArticles();
@@ -182,10 +183,11 @@ export default function App() {
         return [...list, ...data.articles.filter((a) => !known.has(a.id))];
       });
       setNext(data.next);
+      settle('more');
       const shown = new Set(articles.map((a) => a.id));
       return data.articles.filter((a) => !shown.has(a.id));
     } catch (err) {
-      if (seq === requestSeq.current) fail(err);
+      if (seq === requestSeq.current) failAs('more', err);
       return [];
     }
   };
@@ -202,16 +204,20 @@ export default function App() {
 
   // Do not send again if asked before the same article's toggle completes (so the unread count is not adjusted twice)
   const readPending = useRef(new Set());
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   const setRead = useCallback(
-    async (target, read) => {
+    async (target, read, { auto = false } = {}) => {
       if (Boolean(target.read_at) === read || readPending.current.has(target.id)) return;
       readPending.current.add(target.id);
+      const screen = scopeRef.current;
       try {
         const { read_at } = await api.setRead(target.id, read);
         applyRead(target.id, target.feed_id, read_at);
         settle('read');
       } catch (err) {
-        failAs('read', err);
+        // Marking as read on opening was not asked for: once another screen is open, its failure says nothing to the user there
+        if (!auto || screen === scopeRef.current) failAs('read', err);
       } finally {
         readPending.current.delete(target.id);
       }
@@ -233,12 +239,13 @@ export default function App() {
         // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
         if (!window.history.state?.tile) window.history.pushState({ tile: true }, '', window.location.href);
         setTileArticle(data.article);
-        setRead(data.article, true);
+        settle('open');
+        setRead(data.article, true, { auto: true });
       } catch (err) {
-        fail(err);
+        failAs('open', err);
       }
     },
-    [setRead, fail],
+    [setRead, failAs, settle],
   );
   const tileOpen = useRef(false);
   tileOpen.current = Boolean(tileArticle);
@@ -260,6 +267,8 @@ export default function App() {
     setTimeout(() => {
       if (tileBack.current !== pending) return;
       tileBack.current = null;
+      // The entry is still the current one: left marked, Forward could never get past it later
+      if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
       finish();
     }, TILE_BACK_WAIT_MS);
   }, [dropTileArticle]);
@@ -297,7 +306,8 @@ export default function App() {
         const needsFull = Boolean(data.article.url && !data.article.full_html);
         setArticle(data.article);
         setFullLoading(needsFull);
-        setRead(data.article, true);
+        settle('open');
+        setRead(data.article, true, { auto: true });
         if (needsFull) {
           const current = () => selectedIdRef.current === item.id;
           try {
@@ -310,10 +320,10 @@ export default function App() {
         }
       } catch (err) {
         setSelectedId((id) => (id === item.id ? null : id));
-        fail(err);
+        failAs('open', err);
       }
     },
-    [setRead, fail],
+    [setRead, failAs, settle],
   );
 
   useEffect(() => {
@@ -427,8 +437,19 @@ export default function App() {
     try {
       await api.markAllRead(scope);
       await Promise.all([loadFeeds(), loadArticles()]);
+      settle('markAllRead');
     } catch (err) {
-      fail(err);
+      failAs('markAllRead', err);
+    }
+  };
+
+  const refreshAll = async () => {
+    try {
+      await api.refreshAll();
+      await loadFeeds();
+      settle('refreshAll');
+    } catch (err) {
+      failAs('refreshAll', err);
     }
   };
 
@@ -440,8 +461,9 @@ export default function App() {
       await api.clearBookmarks();
       closeArticle();
       await Promise.all([loadFeeds(), loadArticles()]);
+      settle('clearBookmarks');
     } catch (err) {
-      fail(err);
+      failAs('clearBookmarks', err);
     } finally {
       clearingBookmarks.current = false;
     }
@@ -452,8 +474,9 @@ export default function App() {
     try {
       await api.removeFeed(feed.id);
       await loadFeeds();
+      settle('removeFeed');
     } catch (err) {
-      fail(err);
+      failAs('removeFeed', err);
     }
   };
 
@@ -465,8 +488,9 @@ export default function App() {
     try {
       await api.removeCategory(group.id);
       await loadFeeds();
+      settle('removeCategory');
     } catch (err) {
-      fail(err);
+      failAs('removeCategory', err);
     }
   };
 
@@ -484,6 +508,7 @@ export default function App() {
         bookmarkCount={bookmarkCount}
         refreshing={refreshing}
         onReload={loadFeeds}
+        onRefreshAll={refreshAll}
         onError={fail}
       />
       <div className="backdrop" onClick={() => setSidebarOpen(false)} />

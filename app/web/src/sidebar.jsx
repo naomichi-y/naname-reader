@@ -83,7 +83,7 @@ function AccountMenu({ me, scope, onSelect, onError }) {
   );
 }
 
-export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onError }) {
+export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onError }) {
   const language = useLanguage();
   const totalUnread = feeds.reduce((sum, f) => sum + f.unread, 0);
   const { sortable, groupSortable, dropClass, scrollWhileDragging } = useFeedSorting({
@@ -165,7 +165,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFee
         <button
           className="link"
           disabled={refreshing}
-          onClick={() => api.refreshAll().then(onReload).catch(onError)}
+          onClick={onRefreshAll}
         >
           {refreshing ? t('nav.refreshing') : t('nav.refresh_all')}
         </button>

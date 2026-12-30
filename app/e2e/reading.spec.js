@@ -551,3 +551,50 @@ test('an error notice goes away when the same action succeeds afterwards, and wh
   await expect(page).toHaveURL('/feeds');
   await expect(error).toHaveCount(0);
 });
+
+test('the error of a failed "load more" goes away when a retry succeeds; marking as read on opening that fails after another list was opened is not reported there', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  let failing = true;
+  await page.route('**/api/articles?*before=*', (route) => (failing ? route.fulfill({ status: 500, json: { error: 'Could not load more' } }) : route.fallback()));
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  const error = page.getByRole('alert');
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(error).toContainText('Could not load more');
+  failing = false;
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(page.locator('.list .item')).toHaveCount(61);
+  await expect(error).toHaveCount(0);
+
+  let answered = false;
+  await page.route('**/api/articles/*/read', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    answered = true;
+    await route.fulfill({ status: 500, json: { error: 'Could not mark as read' } });
+  });
+  await page.locator('.list .item', { hasText: 'Bulk 10' }).click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 10');
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await expect.poll(() => answered).toBe(true);
+  await page.waitForTimeout(200);
+  await expect(error).toHaveCount(0);
+});
+
+test('when the browser does not report the Back that closes the full-text modal of a tile, its entry is no longer marked and tiles open again', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  await page.evaluate(() => {
+    window.history.back = () => {};
+  });
+  await reader.locator('.reader-head .reader-close').click();
+  await expect(reader).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null), { timeout: 3000 }).toBeNull();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader.locator('h1').first()).toHaveText('Weekend weather');
+});
