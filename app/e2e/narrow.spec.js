@@ -28,4 +28,16 @@ test.describe('when the viewport is 720px wide or less', () => {
     await expect(page.locator('.list')).toBeVisible();
     await expect(page).toHaveURL(`/feeds/${app.ids.alpha}`);
   });
+
+  test('a table of Analytics that is wider than the screen scrolls by itself, and the page does not move sideways', async ({ page }) => {
+    await page.goto('/analytics');
+    const table = page.locator('.table-scroll');
+    await expect(table.locator('tbody tr').first()).toBeVisible();
+    const body = await page.locator('.page-body').evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    expect(body[0]).toBe(body[1]);
+    const scroll = await table.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    expect(scroll[0]).toBeGreaterThan(scroll[1]);
+    const name = await table.locator('tbody td').first().boundingBox();
+    expect(name.width).toBeGreaterThanOrEqual(120);
+  });
 });

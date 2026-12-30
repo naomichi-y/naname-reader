@@ -43,7 +43,7 @@ export default function App() {
   const fail = useCallback((err) => notify(err.message, 'error'), [notify]);
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.kind === 'error') return;
     const timer = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -140,23 +140,28 @@ export default function App() {
   // If another list was opened while loading, discard the result
   const loadingMore = useRef(false);
   const loadMore = async () => {
-    if (!next || loadingMore.current) return;
+    if (!next || loadingMore.current) return [];
     loadingMore.current = true;
     const seq = requestSeq.current;
     try {
       const data = await api.articles(scope, { unread: unreadOnly, before: next });
-      if (seq !== requestSeq.current) return;
+      if (seq !== requestSeq.current) return [];
       setArticles((list) => {
         const known = new Set(list.map((a) => a.id));
         return [...list, ...data.articles.filter((a) => !known.has(a.id))];
       });
       setNext(data.next);
+      const shown = new Set(articles.map((a) => a.id));
+      return data.articles.filter((a) => !shown.has(a.id));
     } catch (err) {
       if (seq === requestSeq.current) fail(err);
+      return [];
     } finally {
       loadingMore.current = false;
     }
   };
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
 
   const applyRead = useCallback((id, feedId, readAt) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
@@ -193,6 +198,8 @@ export default function App() {
       try {
         const data = await api.article(item.id);
         if (seq !== tileSeq.current) return;
+        // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
+        if (!window.history.state?.tile) window.history.pushState({ tile: true }, '', window.location.href);
         setTileArticle(data.article);
         setRead(data.article, true);
       } catch (err) {
@@ -201,12 +208,16 @@ export default function App() {
     },
     [setRead, fail],
   );
-  const closeTileArticle = useCallback(() => {
+  const dropTileArticle = useCallback(() => {
     // There is no preview, so reverting "show translation too" to original only is done here
     shownStore.set(null);
     tileSeq.current++; // Even if an article is loading, do not open it after closing
     setTileArticle(null);
   }, []);
+  const closeTileArticle = useCallback(() => {
+    dropTileArticle();
+    if (window.history.state?.tile) window.history.back();
+  }, [dropTileArticle]);
 
   // Removing a bookmark in the bookmark list does not remove it from the list right away (a mistaken press can be undone)
   const setBookmark = useCallback(
@@ -277,6 +288,7 @@ export default function App() {
       const loc = parsePath(window.location.pathname, window.location.search);
       setScope((prev) => (sameScope(prev, loc.scope) ? prev : loc.scope));
       setReaderOpen(false);
+      dropTileArticle();
       if (!loc.articleId) {
         setSelectedId(null);
         setArticle(null);
@@ -286,7 +298,7 @@ export default function App() {
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [openArticle]);
+  }, [openArticle, dropTileArticle]);
 
   useEffect(() => {
     document.title = article?.title ? `${article.title} - Naname Reader` : 'Naname Reader';
@@ -307,6 +319,10 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       const index = articles.findIndex((a) => a.id === selectedId);
       if (e.key === 'j' && articles[index + 1]) openArticle(articles[index + 1]);
+      else if (e.key === 'j' && articles.length && index === articles.length - 1) {
+        // If another article was opened while the next page was loading, leave it open
+        loadMoreRef.current().then(([first]) => first && selectedIdRef.current === selectedId && openArticle(first));
+      }
       else if (e.key === 'k' && index > 0) openArticle(articles[index - 1]);
       else if (e.key === 'v' && /^https?:\/\//i.test(article?.url ?? '')) window.open(article.url, '_blank', 'noopener');
       else if (e.key === 'm' && article) setRead(article, !article.read_at);
@@ -531,8 +547,13 @@ export default function App() {
       {tileArticle && <ReaderDialog key={tileArticle.id} article={tileArticle} me={me} onClose={closeTileArticle} onBookmark={setBookmark} onLoaded={() => {}} />}
 
       {notice && (
-        <div key={notice.key} className={`notice ${notice.kind}`} role="status" onClick={() => setNotice(null)}>
+        <div key={notice.key} className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} onClick={() => setNotice(null)}>
           {notice.text}
+          {notice.kind === 'error' && (
+            <button className="notice-close" aria-label={t('common.close')}>
+              ×
+            </button>
+          )}
         </div>
       )}
     </div>

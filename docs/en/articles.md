@@ -66,7 +66,7 @@ Available when the focus is not in an input field.
 
 | Key | Action |
 |---|---|
-| `j` / `k` | Open the next article / the previous article |
+| `j` / `k` | Open the next article / the previous article. On the last article of the list, `j` loads the next 50 (the same as "Load more") and opens the first of them |
 | `v` | Open the original article in a new tab |
 | `m` | Toggle read and unread |
 | `b` | Toggle the bookmark |

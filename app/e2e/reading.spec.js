@@ -331,3 +331,76 @@ test('when a summary fails, the reason is shown with a gap below the "Summary" l
   const label = await page.locator('.summary-label').boundingBox();
   expect((await reason.boundingBox()).y - (label.y + label.height)).toBeCloseTo(8, 0);
 });
+
+test('the browser\'s Back closes the full-text modal of a home tile and stays on Home; closing it with × leaves Back for the previous screen', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await expect(page).toHaveURL('/');
+  const reader = page.locator('dialog.reader');
+
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  await expect(reader).toBeVisible();
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.tile').first()).toBeVisible();
+
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader.locator('h1').first()).toHaveText('Weekend weather');
+  await reader.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+  await expect(reader).toHaveCount(0);
+});
+
+test('j on the last listed article loads the next page and opens its first article', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await expect(page.locator('.list .item')).toHaveCount(50);
+
+  await page.locator('.list .item').last().click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 48');
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 49');
+  await expect(page.locator('.list .item')).toHaveCount(61);
+  await expect(page.locator('.list .item.selected')).toContainText('Bulk 49');
+});
+
+test('an error notice stays until it is closed, while other notices go away by themselves', async ({ page, app }) => {
+  await page.clock.install();
+  await page.route('**/api/articles/*/read', (route) => route.fulfill({ status: 500, json: { error: 'Could not save' } }));
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+  const error = page.getByRole('alert');
+  await expect(error).toContainText('Could not save');
+  await page.clock.fastForward(60_000);
+  await expect(error).toBeVisible();
+  await error.getByRole('button', { name: 'Close' }).click();
+  await expect(error).toHaveCount(0);
+
+  await page.goto('/settings/feeds');
+  await page.route('**/api/feeds', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ json: { feed: { id: 999, title: 'Added feed' }, added: 3 } }) : route.fallback(),
+  );
+  await page.getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
+  await page.locator('dialog.dialog button[type="submit"]').click();
+  const info = page.getByRole('status').filter({ hasText: 'Added feed' });
+  await expect(info).toBeVisible();
+  await page.clock.fastForward(6_000);
+  await expect(info).toHaveCount(0);
+});
+
+test('hovering a feed or a category in the sidebar shows its full name above the reordering hint', async ({ page }) => {
+  await page.goto('/feeds');
+  await expect(page.locator('.sidebar .nav-row.feed', { hasText: 'Alpha News' })).toHaveAttribute('title', 'Alpha News\nDrag, or press Alt + ↑ / ↓, to reorder');
+  await expect(page.locator('.sidebar .nav-row.category', { hasText: 'Engineering' })).toHaveAttribute('title', 'Engineering\nDrag, or press Alt + ↑ / ↓, to reorder');
+  await expect(page.locator('.sidebar .nav-row.category', { hasText: 'Uncategorized' })).toHaveAttribute('title', 'Uncategorized');
+});

@@ -293,6 +293,7 @@ a { color: var(--accent); }
 .stat { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .stat span { color: var(--muted); font-size: 12px; }
 .stat strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.table-scroll { overflow-x: auto; }
 .usage { width: 100%; border-collapse: collapse; font-size: 13px; }
 .usage th, .usage td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 .usage th { color: var(--muted); font-size: 12px; font-weight: 600; }
@@ -307,6 +308,8 @@ a { color: var(--accent); }
 .usage .bar { display: block; height: 8px; min-width: 2px; border-radius: 4px; background: var(--accent); }
 .usage td:nth-child(3):not(.num), .usage td:first-child, .usage td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .usage td.nowrap { white-space: nowrap; }
+/* A column that wraps is otherwise squeezed to a few letters a line when the table is wider than the screen */
+.usage.feed-status td:first-child, .usage:not(.feed-status) td:nth-child(3):not(.num), .usage td.wrap { min-width: 10em; }
 .usage .failed {
   display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px;
   background: var(--error); color: var(--bg);
@@ -487,6 +490,7 @@ a { color: var(--accent); }
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
+  width: max-content;
   max-width: min(90vw, 560px);
   padding: 10px 16px;
   border-radius: 8px;
@@ -496,7 +500,8 @@ a { color: var(--accent); }
   cursor: pointer;
   z-index: 30;
 }
-.notice.error { background: #b3261e; color: #fff; }
+.notice.error { display: flex; align-items: flex-start; gap: 12px; background: #b3261e; color: #fff; overflow-wrap: anywhere; }
+.notice-close { flex: none; margin-top: -2px; font-size: 18px; line-height: 1.4; }
 .backdrop { display: none; }
 
 .open-reader, .preview h1 a.open-reader {

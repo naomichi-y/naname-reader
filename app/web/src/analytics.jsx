@@ -82,7 +82,7 @@ function FeedStatus({ onError }) {
       <h2>{t('analytics.feeds.status_title')}</h2>
       {!feeds.length && <p className="empty">{t('feeds.empty')}</p>}
       {feeds.length > 0 && (
-        <table className="usage feed-status">
+        <div className="table-scroll"><table className="usage feed-status">
           <thead>
             <tr>
               <th>{t('analytics.feeds.title')}</th>
@@ -116,7 +116,7 @@ function FeedStatus({ onError }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       <p className="hint">{t('analytics.feeds.sort_note')}</p>
     </>
@@ -127,7 +127,7 @@ const SOURCE_LABELS = { article: t('analytics.translation.source_article'), x: t
 
 function TranslateBreakdown({ title, rows }) {
   return (
-    <table className="usage">
+    <div className="table-scroll"><table className="usage">
       <thead>
         <tr>
           <th>{title}</th>
@@ -146,7 +146,7 @@ function TranslateBreakdown({ title, rows }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></div>
   );
 }
 
@@ -186,7 +186,7 @@ function TranslateUsage({ onError }) {
       <h2>{t('analytics.usage_by_month')}</h2>
       {!months.length && <p className="empty">{t('analytics.translation.empty')}</p>}
       {months.length > 0 && (
-        <table className="usage">
+        <div className="table-scroll"><table className="usage">
           <thead>
             <tr>
               <th>{t('analytics.month')}</th>
@@ -215,7 +215,7 @@ function TranslateUsage({ onError }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       <p className="hint">{t('analytics.translation.period_note')}</p>
 
@@ -232,7 +232,7 @@ function TranslateUsage({ onError }) {
       <h2>{t('analytics.translation.history')}</h2>
       {!data.calls.length && <p className="empty">{t('analytics.empty')}</p>}
       {data.calls.length > 0 && (
-        <table className="usage">
+        <div className="table-scroll"><table className="usage">
           <thead>
             <tr>
               <th>{t('analytics.time')}</th>
@@ -258,7 +258,7 @@ function TranslateUsage({ onError }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </>
   );
@@ -289,7 +289,7 @@ function SummaryUsage({ onError }) {
       <h2>{t('analytics.usage_by_month')}</h2>
       {!data.months.length && <p className="empty">{t('analytics.empty')}</p>}
       {data.months.length > 0 && (
-        <table className="usage">
+        <div className="table-scroll"><table className="usage">
           <thead>
             <tr>
               <th>{t('analytics.month')}</th>
@@ -316,7 +316,7 @@ function SummaryUsage({ onError }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
       <p className="hint">
         {t('analytics.summary.cost_note', { input: usd(data.cost_per_million?.input), output: usd(data.cost_per_million?.output), model: data.model === NONE ? t('analytics.summary.no_model') : data.model })}
@@ -325,7 +325,7 @@ function SummaryUsage({ onError }) {
       <h2>{t('analytics.summary.history')}</h2>
       {!data.calls.length && <p className="empty">{t('analytics.empty')}</p>}
       {data.calls.length > 0 && (
-        <table className="usage">
+        <div className="table-scroll"><table className="usage">
           <thead>
             <tr>
               <th>{t('analytics.time')}</th>
@@ -350,7 +350,7 @@ function SummaryUsage({ onError }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </>
   );
