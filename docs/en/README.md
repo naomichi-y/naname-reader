@@ -129,7 +129,7 @@ The result of an action that has no place of its own on the screen (a feed was a
 | Kind | How it goes away |
 |---|---|
 | Result (not an error) | By itself after 5 seconds, or when pressed |
-| Error | Stays until it is pressed (it has a × button), so that a long reason can be read to the end. It is announced as an alert |
+| Error | Stays until it is pressed (it has a × button), so that a long reason can be read to the end. It also goes away when it is no longer true: when another screen or list is opened, or when the same action (marking as read, a bookmark, loading the list or the feeds) succeeds afterwards. It is announced as an alert |
 
 ## Tests
 

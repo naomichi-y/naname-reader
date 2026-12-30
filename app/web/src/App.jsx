@@ -41,8 +41,11 @@ export default function App() {
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
 
-  const notify = useCallback((text, kind = 'info') => setNotice({ text, kind, key: Date.now() }), []);
+  const notify = useCallback((text, kind = 'info', source = null) => setNotice({ text, kind, source, key: Date.now() }), []);
   const fail = useCallback((err) => notify(err.message, 'error'), [notify]);
+  // An error is shown until it is closed, so the action that raised it names itself and takes it away when it succeeds later
+  const failAs = useCallback((source, err) => notify(err.message, 'error', source), [notify]);
+  const settle = useCallback((source) => setNotice((shown) => (shown?.kind === 'error' && shown.source === source ? null : shown)), []);
 
   useEffect(() => {
     if (!notice || notice.kind === 'error') return;
@@ -71,17 +74,19 @@ export default function App() {
     setCategories(data.categories);
     setBookmarkCount(data.bookmarks);
     setRefreshing(data.refreshing);
-  }, []);
+    settle('feeds');
+  }, [settle]);
+  const failFeeds = useCallback((err) => failAs('feeds', err), [failAs]);
 
   const opmlImported = async ({ total, added }) => {
     setAdding(false);
     notify(t('feeds.opml_imported', { total, added }));
-    await loadFeeds().catch(fail);
+    await loadFeeds().catch(failFeeds);
   };
 
   useEffect(() => {
-    loadFeeds().catch(fail);
-  }, [loadFeeds, fail]);
+    loadFeeds().catch(failFeeds);
+  }, [loadFeeds, failFeeds]);
 
   useEffect(() => {
     const timer = setInterval(() => loadFeeds().catch(() => {}), refreshing ? 3000 : 60000);
@@ -110,12 +115,13 @@ export default function App() {
       if (seq !== requestSeq.current) return;
       setArticles(data.articles);
       setNext(data.next);
+      settle('list');
     } catch (err) {
-      if (seq === requestSeq.current) fail(err);
+      if (seq === requestSeq.current) failAs('list', err);
     } finally {
       if (seq === requestSeq.current) setListLoading(false);
     }
-  }, [scope, unreadOnly, fail]);
+  }, [scope, unreadOnly, failAs, settle]);
 
   useEffect(() => {
     loadArticles();
@@ -197,13 +203,14 @@ export default function App() {
       try {
         const { read_at } = await api.setRead(target.id, read);
         applyRead(target.id, target.feed_id, read_at);
+        settle('read');
       } catch (err) {
-        fail(err);
+        failAs('read', err);
       } finally {
         readPending.current.delete(target.id);
       }
     },
-    [applyRead, fail],
+    [applyRead, failAs, settle],
   );
 
   const [tileArticle, setTileArticle] = useState(null);
@@ -260,11 +267,12 @@ export default function App() {
         setArticle((a) => (a && a.id === target.id ? { ...a, bookmarked_at } : a));
         setTileArticle((a) => (a && a.id === target.id ? { ...a, bookmarked_at } : a));
         if (Boolean(target.bookmarked_at) !== bookmarked) setBookmarkCount((n) => Math.max(0, n + (bookmarked ? 1 : -1)));
+        settle('bookmark');
       } catch (err) {
-        fail(err);
+        failAs('bookmark', err);
       }
     },
-    [fail],
+    [failAs, settle],
   );
 
   const selectedIdRef = useRef(selectedId);
@@ -308,6 +316,11 @@ export default function App() {
     if (initialLocation.articleId) openArticle({ id: initialLocation.articleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // An error belongs to the screen it was raised on
+  useEffect(() => {
+    setNotice((shown) => (shown?.kind === 'error' ? null : shown));
+  }, [scope]);
 
   const urlSynced = useRef(false);
   useEffect(() => {

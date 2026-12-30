@@ -527,3 +527,25 @@ test('"load more" works in a list opened while the next page of another list was
   await page.waitForTimeout(300);
   expect(opened).toHaveLength(1);
 });
+
+test('an error notice goes away when the same action succeeds afterwards, and when another list is opened', async ({ page, app }) => {
+  let failing = true;
+  await page.route('**/api/articles/*/bookmark', (route) => (failing ? route.fulfill({ status: 500, json: { error: 'Could not save the bookmark' } }) : route.fallback()));
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+  const error = page.getByRole('alert');
+  const bookmark = page.locator('.preview').getByRole('button', { name: 'Add bookmark' });
+
+  await bookmark.click();
+  await expect(error).toContainText('Could not save the bookmark');
+  failing = false;
+  await bookmark.click();
+  await expect(error).toHaveCount(0);
+
+  failing = true;
+  await page.locator('.preview').getByRole('button', { name: 'Remove bookmark' }).click();
+  await expect(error).toBeVisible();
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await expect(error).toHaveCount(0);
+});
