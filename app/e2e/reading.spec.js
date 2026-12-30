@@ -331,3 +331,276 @@ test('when a summary fails, the reason is shown with a gap below the "Summary" l
   const label = await page.locator('.summary-label').boundingBox();
   expect((await reason.boundingBox()).y - (label.y + label.height)).toBeCloseTo(8, 0);
 });
+
+test('the browser\'s Back closes the full-text modal of a home tile and stays on Home; closing it with × leaves Back for the previous screen', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await expect(page).toHaveURL('/');
+  const reader = page.locator('dialog.reader');
+
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  await expect(reader).toBeVisible();
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.tile').first()).toBeVisible();
+
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader.locator('h1').first()).toHaveText('Weekend weather');
+  await reader.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+  await expect(reader).toHaveCount(0);
+});
+
+test('j on the last listed article loads the next page and opens its first article', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await expect(page.locator('.list .item')).toHaveCount(50);
+
+  await page.locator('.list .item').last().click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 48');
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 49');
+  await expect(page.locator('.list .item')).toHaveCount(61);
+  await expect(page.locator('.list .item.selected')).toContainText('Bulk 49');
+});
+
+test('an error notice stays until it is closed, while other notices go away by themselves', async ({ page, app }) => {
+  await page.clock.install();
+  await page.route('**/api/articles/*/read', (route) => route.fulfill({ status: 500, json: { error: 'Could not save' } }));
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+  const error = page.getByRole('alert');
+  await expect(error).toContainText('Could not save');
+  await page.clock.fastForward(60_000);
+  await expect(error).toBeVisible();
+  await error.getByRole('button', { name: 'Close' }).click();
+  await expect(error).toHaveCount(0);
+
+  await page.goto('/settings/feeds');
+  await page.route('**/api/feeds', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ json: { feed: { id: 999, title: 'Added feed' }, added: 3 } }) : route.fallback(),
+  );
+  await page.getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
+  await page.locator('dialog.dialog button[type="submit"]').click();
+  const info = page.getByRole('status').filter({ hasText: 'Added feed' });
+  await expect(info).toBeVisible();
+  await page.clock.fastForward(6_000);
+  await expect(info).toHaveCount(0);
+});
+
+test('hovering a feed or a category in the sidebar shows its full name above the reordering hint', async ({ page }) => {
+  await page.goto('/feeds');
+  await expect(page.locator('.sidebar .nav-row.feed', { hasText: 'Alpha News' })).toHaveAttribute('title', 'Alpha News\nDrag, or press Alt + ↑ / ↓, to reorder');
+  await expect(page.locator('.sidebar .nav-row.category', { hasText: 'Engineering' })).toHaveAttribute('title', 'Engineering\nDrag, or press Alt + ↑ / ↓, to reorder');
+  await expect(page.locator('.sidebar .nav-row.category', { hasText: 'Uncategorized' })).toHaveAttribute('title', 'Uncategorized');
+});
+
+test('Forward after the full-text modal of a tile was closed with Back leaves no entry that does nothing, and a tile pressed right after × opens with Back still closing it', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  const reader = page.locator('dialog.reader');
+
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  await expect(reader).toBeVisible();
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await page.goForward();
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(page).toHaveURL('/');
+
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader.locator('h1').first()).toHaveText('Weekend weather');
+  await page.evaluate(() => {
+    document.querySelector('dialog.reader .reader-head .reader-close').click();
+    [...document.querySelectorAll('.tile')].find((tile) => tile.textContent.includes('Budget plan for next year')).click();
+  });
+  await expect(reader.locator('h1').first()).toHaveText('Budget plan for next year');
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+});
+
+test('j pressed while "load more" is loading opens the first article of that page', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  await page.route('**/api/articles?*before=*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await page.locator('.list .item').last().click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 48');
+
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await page.locator('.preview').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 49');
+  await expect(page.locator('.list .item')).toHaveCount(61);
+});
+
+test('an error notice raised while the full-text modal is open is shown inside the modal and can be closed there; one left open stays on the screen after the modal is closed, as the same element', async ({ page }) => {
+  await page.route('**/api/articles/*/bookmark', (route) => route.fulfill({ status: 500, json: { error: 'Could not save the bookmark' } }));
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  const error = page.getByRole('alert');
+
+  await reader.getByRole('button', { name: 'Add bookmark' }).click();
+  await expect(reader.getByRole('alert')).toContainText('Could not save the bookmark');
+  await error.getByRole('button', { name: 'Close' }).click();
+  await expect(error).toHaveCount(0);
+  await expect(reader).toBeVisible();
+
+  await reader.getByRole('button', { name: 'Add bookmark' }).click();
+  await expect(reader.getByRole('alert')).toBeVisible();
+  await error.evaluate((node) => (node.dataset.kept = 'yes'));
+  await reader.locator('.reader-head .reader-close').click();
+  await expect(reader).toHaveCount(0);
+  await expect(error).toContainText('Could not save the bookmark');
+  await expect(error).toHaveAttribute('data-kept', 'yes');
+  await error.getByRole('button', { name: 'Close' }).click();
+  await expect(error).toHaveCount(0);
+});
+
+test('after a reload with the full-text modal of a tile open, Forward still reaches the screen opened after it', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(reader).toHaveCount(0);
+
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await expect(page).toHaveURL('/feeds');
+});
+
+test('"load more" works in a list opened while the next page of another list was still loading, and j pressed twice while a page loads opens its first article once', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  let slowMs = 3000;
+  await page.route('**/api/articles?*before=*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, slowMs));
+    await route.continue().catch(() => {});
+  });
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await expect(page.locator('.list .item')).toHaveCount(50);
+  await page.getByRole('button', { name: 'Load more' }).click();
+
+  slowMs = 300;
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await expect(page.locator('.list .item')).toHaveCount(50);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect.poll(() => page.locator('.list .item').count(), { timeout: 2000 }).toBeGreaterThan(50);
+
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await page.locator('.list .item').last().click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 48');
+  const opened = [];
+  page.on('request', (request) => /\/api\/articles\/\d+$/.test(request.url()) && request.method() === 'GET' && opened.push(request.url()));
+  await page.locator('.preview').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 49');
+  await page.waitForTimeout(300);
+  expect(opened).toHaveLength(1);
+});
+
+test('an error notice goes away when the same action succeeds afterwards, and when another list is opened', async ({ page, app }) => {
+  let failing = true;
+  await page.route('**/api/articles/*/bookmark', (route) => (failing ? route.fulfill({ status: 500, json: { error: 'Could not save the bookmark' } }) : route.fallback()));
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+  const error = page.getByRole('alert');
+  const bookmark = page.locator('.preview').getByRole('button', { name: 'Add bookmark' });
+
+  await bookmark.click();
+  await expect(error).toContainText('Could not save the bookmark');
+  failing = false;
+  await bookmark.click();
+  await expect(error).toHaveCount(0);
+
+  failing = true;
+  await page.locator('.preview').getByRole('button', { name: 'Remove bookmark' }).click();
+  await expect(error).toBeVisible();
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await expect(error).toHaveCount(0);
+});
+
+test('the error of a failed "load more" goes away when "Unread only" is changed and when a retry succeeds; marking as read on opening that fails after another list was opened is not reported there', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  let failing = true;
+  await page.route('**/api/articles?*before=*', (route) => (failing ? route.fulfill({ status: 500, json: { error: 'Could not load more' } }) : route.fallback()));
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  const error = page.getByRole('alert');
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(error).toContainText('Could not load more');
+  await page.getByLabel('Unread only').uncheck();
+  await expect(error).toHaveCount(0);
+  await page.getByLabel('Unread only').check();
+  await expect(page.locator('.list .item')).toHaveCount(50);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(error).toContainText('Could not load more');
+  failing = false;
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(page.locator('.list .item')).toHaveCount(61);
+  await expect(error).toHaveCount(0);
+
+  let answered = false;
+  await page.route('**/api/articles/*/read', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    answered = true;
+    await route.fulfill({ status: 500, json: { error: 'Could not mark as read' } });
+  });
+  await page.locator('.list .item', { hasText: 'Bulk 10' }).click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 10');
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await expect.poll(() => answered).toBe(true);
+  await page.waitForTimeout(200);
+  await expect(error).toHaveCount(0);
+});
+
+test('when the browser does not report the Back that closes the full-text modal of a tile, its entry is no longer marked and tiles open again', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  await page.evaluate(() => {
+    window.history.back = () => {};
+  });
+  await reader.locator('.reader-head .reader-close').click();
+  await expect(reader).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null), { timeout: 3000 }).toBeNull();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader.locator('h1').first()).toHaveText('Weekend weather');
+});

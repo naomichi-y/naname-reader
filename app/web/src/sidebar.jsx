@@ -83,7 +83,7 @@ function AccountMenu({ me, scope, onSelect, onError }) {
   );
 }
 
-export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onError }) {
+export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onError }) {
   const language = useLanguage();
   const totalUnread = feeds.reduce((sum, f) => sum + f.unread, 0);
   const { sortable, groupSortable, dropClass, scrollWhileDragging } = useFeedSorting({
@@ -129,7 +129,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFee
           <div key={group.id ?? 'none'} className={`group${dropClass('group', group.id)}`} {...groupSortable(group.id)}>
             <div
               className={`nav-row category ${sameScope(scope, { type: 'category', id: group.id }) ? 'active' : ''}${dropClass('category', group.id)}`}
-              title={group.id == null ? undefined : t('nav.reorder_hint')}
+              title={group.id == null ? group.name : `${group.name}\n${t('nav.reorder_hint')}`}
               {...sortable('category', group.id, group.id != null)}
             >
               <button className="nav-main" onClick={() => onSelect({ type: 'category', id: group.id })}>
@@ -141,7 +141,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFee
               <div
                 key={feed.id}
                 className={`nav-row feed ${sameScope(scope, { type: 'feed', id: feed.id }) ? 'active' : ''}${dropClass('feed', feed.id)}`}
-                title={t('nav.reorder_hint')}
+                title={`${feed.title || feed.url}\n${t('nav.reorder_hint')}`}
                 {...sortable('feed', feed.id)}
               >
                 <button className="nav-main" onClick={() => onSelect({ type: 'feed', id: feed.id })}>
@@ -165,7 +165,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFee
         <button
           className="link"
           disabled={refreshing}
-          onClick={() => api.refreshAll().then(onReload).catch(onError)}
+          onClick={onRefreshAll}
         >
           {refreshing ? t('nav.refreshing') : t('nav.refresh_all')}
         </button>

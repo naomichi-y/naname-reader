@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api } from './api.js';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { api, onRequestSuccess } from './api.js';
 import { buildPath, parsePath, sameScope } from './routes.js';
 import { t } from './i18n.js';
 import { applySettings } from './language.js';
@@ -16,6 +17,7 @@ import { SettingsView } from './settings.jsx';
 import { AddFeedDialog, EditDialog } from './feed-dialogs.jsx';
 
 const SCREENS_WITHOUT_LIST = ['home', 'search', 'recommendations', 'analytics', 'settings'];
+const TILE_BACK_WAIT_MS = 1000;
 
 export default function App() {
   const [feeds, setFeeds] = useState([]);
@@ -39,11 +41,15 @@ export default function App() {
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
 
-  const notify = useCallback((text, kind = 'info') => setNotice({ text, kind, key: Date.now() }), []);
-  const fail = useCallback((err) => notify(err.message, 'error'), [notify]);
+  const notify = useCallback((text, kind = 'info', source = null) => setNotice({ text, kind, source, key: Date.now() }), []);
+  // An error is shown until it is closed, so it remembers what raised it and goes away when that succeeds later: the request that failed, or an action of several requests that names itself
+  const fail = useCallback((err) => notify(err.message, 'error', err.request ?? null), [notify]);
+  const failAs = useCallback((source, err) => notify(err.message, 'error', source), [notify]);
+  const settle = useCallback((source) => setNotice((shown) => (shown?.kind === 'error' && shown.source === source ? null : shown)), []);
+  useEffect(() => onRequestSuccess(settle), [settle]);
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.kind === 'error') return;
     const timer = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -56,6 +62,18 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // Everything outside an open modal dialog is inert and under its backdrop, so a notice is drawn inside the dialog while one is open
+  // The notice lives in one element that is moved, so that it is not drawn again (and announced again) when a dialog opens or closes
+  const [noticeBox] = useState(() => document.createElement('div'));
+  const placeNotice = () => {
+    const host = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
+    if (noticeBox.parentNode !== host) host.append(noticeBox);
+  };
+  // Before the screen is painted, and once more after a dialog mounted in the same render has opened
+  useLayoutEffect(placeNotice);
+  useEffect(placeNotice);
+  useEffect(() => () => noticeBox.remove(), [noticeBox]);
+
   const loadFeeds = useCallback(async () => {
     const data = await api.feeds();
     setFeeds(data.feeds);
@@ -63,17 +81,19 @@ export default function App() {
     setCategories(data.categories);
     setBookmarkCount(data.bookmarks);
     setRefreshing(data.refreshing);
-  }, []);
+    settle('feeds');
+  }, [settle]);
+  const failFeeds = useCallback((err) => failAs('feeds', err), [failAs]);
 
   const opmlImported = async ({ total, added }) => {
     setAdding(false);
     notify(t('feeds.opml_imported', { total, added }));
-    await loadFeeds().catch(fail);
+    await loadFeeds().catch(failFeeds);
   };
 
   useEffect(() => {
-    loadFeeds().catch(fail);
-  }, [loadFeeds, fail]);
+    loadFeeds().catch(failFeeds);
+  }, [loadFeeds, failFeeds]);
 
   useEffect(() => {
     const timer = setInterval(() => loadFeeds().catch(() => {}), refreshing ? 3000 : 60000);
@@ -102,12 +122,13 @@ export default function App() {
       if (seq !== requestSeq.current) return;
       setArticles(data.articles);
       setNext(data.next);
+      settle('list');
     } catch (err) {
-      if (seq === requestSeq.current) fail(err);
+      if (seq === requestSeq.current) failAs('list', err);
     } finally {
       if (seq === requestSeq.current) setListLoading(false);
     }
-  }, [scope, unreadOnly, fail]);
+  }, [scope, unreadOnly, failAs, settle]);
 
   useEffect(() => {
     loadArticles();
@@ -127,10 +148,11 @@ export default function App() {
         return [...added, ...list].sort((a, b) => b.published_at - a.published_at || b.id - a.id);
       });
       setNext((current) => current ?? data.next);
+      settle('merge');
     } catch (err) {
-      if (seq === requestSeq.current) fail(err);
+      if (seq === requestSeq.current) failAs('merge', err);
     }
-  }, [scope, unreadOnly, fail]);
+  }, [scope, unreadOnly, failAs, settle]);
   const wasRefreshing = useRef(false);
   useEffect(() => {
     if (wasRefreshing.current && !refreshing) mergeNewArticles();
@@ -138,25 +160,40 @@ export default function App() {
   }, [refreshing, mergeNewArticles]);
 
   // If another list was opened while loading, discard the result
-  const loadingMore = useRef(false);
-  const loadMore = async () => {
-    if (!next || loadingMore.current) return;
-    loadingMore.current = true;
+  const loadingMore = useRef(null);
+  const loadMore = () => {
+    if (!next) return Promise.resolve([]);
+    // A load still running for the list shown before is not the one asked for now
+    const seq = requestSeq.current;
+    if (loadingMore.current?.seq !== seq) {
+      const pending = { seq };
+      pending.promise = fetchMore().finally(() => {
+        if (loadingMore.current === pending) loadingMore.current = null;
+      });
+      loadingMore.current = pending;
+    }
+    return loadingMore.current.promise;
+  };
+  const fetchMore = async () => {
     const seq = requestSeq.current;
     try {
       const data = await api.articles(scope, { unread: unreadOnly, before: next });
-      if (seq !== requestSeq.current) return;
+      if (seq !== requestSeq.current) return [];
       setArticles((list) => {
         const known = new Set(list.map((a) => a.id));
         return [...list, ...data.articles.filter((a) => !known.has(a.id))];
       });
       setNext(data.next);
+      settle('more');
+      const shown = new Set(articles.map((a) => a.id));
+      return data.articles.filter((a) => !shown.has(a.id));
     } catch (err) {
-      if (seq === requestSeq.current) fail(err);
-    } finally {
-      loadingMore.current = false;
+      if (seq === requestSeq.current) failAs('more', err);
+      return [];
     }
   };
+  const loadMoreRef = useRef(loadMore);
+  loadMoreRef.current = loadMore;
 
   const applyRead = useCallback((id, feedId, readAt) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
@@ -168,20 +205,25 @@ export default function App() {
 
   // Do not send again if asked before the same article's toggle completes (so the unread count is not adjusted twice)
   const readPending = useRef(new Set());
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   const setRead = useCallback(
-    async (target, read) => {
+    async (target, read, { auto = false } = {}) => {
       if (Boolean(target.read_at) === read || readPending.current.has(target.id)) return;
       readPending.current.add(target.id);
+      const screen = scopeRef.current;
       try {
         const { read_at } = await api.setRead(target.id, read);
         applyRead(target.id, target.feed_id, read_at);
+        settle('read');
       } catch (err) {
-        fail(err);
+        // Marking as read on opening was not asked for: once another screen is open, its failure says nothing to the user there
+        if (!auto || screen === scopeRef.current) failAs('read', err);
       } finally {
         readPending.current.delete(target.id);
       }
     },
-    [applyRead, fail],
+    [applyRead, failAs, settle],
   );
 
   const [tileArticle, setTileArticle] = useState(null);
@@ -192,21 +234,45 @@ export default function App() {
       const seq = ++tileSeq.current;
       try {
         const data = await api.article(item.id);
+        // The entry of the dialog closed just before is still being taken out of the history
+        await tileBack.current?.done;
         if (seq !== tileSeq.current) return;
+        // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
+        if (!window.history.state?.tile) window.history.pushState({ tile: true }, '', window.location.href);
         setTileArticle(data.article);
-        setRead(data.article, true);
+        settle('open');
+        setRead(data.article, true, { auto: true });
       } catch (err) {
-        fail(err);
+        failAs('open', err);
       }
     },
-    [setRead, fail],
+    [setRead, failAs, settle],
   );
-  const closeTileArticle = useCallback(() => {
+  const tileOpen = useRef(false);
+  tileOpen.current = Boolean(tileArticle);
+  const dropTileArticle = useCallback(() => {
     // There is no preview, so reverting "show translation too" to original only is done here
-    shownStore.set(null);
+    if (tileOpen.current) shownStore.set(null);
     tileSeq.current++; // Even if an article is loading, do not open it after closing
     setTileArticle(null);
   }, []);
+  const tileBack = useRef(null);
+  const closeTileArticle = useCallback(() => {
+    dropTileArticle();
+    if (!window.history.state?.tile || tileBack.current) return;
+    let finish;
+    const pending = { done: new Promise((resolve) => (finish = resolve)), finish };
+    tileBack.current = pending;
+    window.history.back();
+    // Without this, a Back that the browser never reports would keep every later tile from opening
+    setTimeout(() => {
+      if (tileBack.current !== pending) return;
+      tileBack.current = null;
+      // The entry is still the current one: left marked, Forward could never get past it later
+      if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
+      finish();
+    }, TILE_BACK_WAIT_MS);
+  }, [dropTileArticle]);
 
   // Removing a bookmark in the bookmark list does not remove it from the list right away (a mistaken press can be undone)
   const setBookmark = useCallback(
@@ -217,15 +283,21 @@ export default function App() {
         setArticle((a) => (a && a.id === target.id ? { ...a, bookmarked_at } : a));
         setTileArticle((a) => (a && a.id === target.id ? { ...a, bookmarked_at } : a));
         if (Boolean(target.bookmarked_at) !== bookmarked) setBookmarkCount((n) => Math.max(0, n + (bookmarked ? 1 : -1)));
+        settle('bookmark');
       } catch (err) {
-        fail(err);
+        failAs('bookmark', err);
       }
     },
-    [fail],
+    [failAs, settle],
   );
+
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
 
   const openArticle = useCallback(
     async (item) => {
+      // Set at once, so that what is asked for before the next render sees this article as the one open
+      selectedIdRef.current = item.id;
       setSelectedId(item.id);
       setArticle(null);
       try {
@@ -235,7 +307,8 @@ export default function App() {
         const needsFull = Boolean(data.article.url && !data.article.full_html);
         setArticle(data.article);
         setFullLoading(needsFull);
-        setRead(data.article, true);
+        settle('open');
+        setRead(data.article, true, { auto: true });
         if (needsFull) {
           const current = () => selectedIdRef.current === item.id;
           try {
@@ -248,19 +321,23 @@ export default function App() {
         }
       } catch (err) {
         setSelectedId((id) => (id === item.id ? null : id));
-        fail(err);
+        failAs('open', err);
       }
     },
-    [setRead, fail],
+    [setRead, failAs, settle],
   );
 
-  const selectedIdRef = useRef(selectedId);
-  selectedIdRef.current = selectedId;
-
   useEffect(() => {
+    // A reload drops the tile dialog but keeps its entry: left as it is, Forward could never get past it
+    if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
     if (initialLocation.articleId) openArticle({ id: initialLocation.articleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // An error belongs to the screen and the list it was raised on
+  useEffect(() => {
+    setNotice((shown) => (shown?.kind === 'error' ? null : shown));
+  }, [scope, unreadOnly]);
 
   const urlSynced = useRef(false);
   useEffect(() => {
@@ -274,9 +351,18 @@ export default function App() {
 
   useEffect(() => {
     const onPop = () => {
+      // The entry of a tile dialog that is no longer open (reached with Forward) shows nothing of its own
+      if (window.history.state?.tile) return window.history.back();
+      if (tileBack.current) {
+        // The dialog was closed on the screen already: a tile pressed since then must not be dropped
+        tileBack.current.finish();
+        tileBack.current = null;
+        return;
+      }
       const loc = parsePath(window.location.pathname, window.location.search);
       setScope((prev) => (sameScope(prev, loc.scope) ? prev : loc.scope));
       setReaderOpen(false);
+      dropTileArticle();
       if (!loc.articleId) {
         setSelectedId(null);
         setArticle(null);
@@ -286,7 +372,7 @@ export default function App() {
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, [openArticle]);
+  }, [openArticle, dropTileArticle]);
 
   useEffect(() => {
     document.title = article?.title ? `${article.title} - Naname Reader` : 'Naname Reader';
@@ -307,6 +393,10 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       const index = articles.findIndex((a) => a.id === selectedId);
       if (e.key === 'j' && articles[index + 1]) openArticle(articles[index + 1]);
+      else if (e.key === 'j' && articles.length && index === articles.length - 1) {
+        // If another article was opened while the next page was loading, leave it open
+        loadMoreRef.current().then(([first]) => first && selectedIdRef.current === selectedId && openArticle(first));
+      }
       else if (e.key === 'k' && index > 0) openArticle(articles[index - 1]);
       else if (e.key === 'v' && /^https?:\/\//i.test(article?.url ?? '')) window.open(article.url, '_blank', 'noopener');
       else if (e.key === 'm' && article) setRead(article, !article.read_at);
@@ -348,8 +438,19 @@ export default function App() {
     try {
       await api.markAllRead(scope);
       await Promise.all([loadFeeds(), loadArticles()]);
+      settle('markAllRead');
     } catch (err) {
-      fail(err);
+      failAs('markAllRead', err);
+    }
+  };
+
+  const refreshAll = async () => {
+    try {
+      await api.refreshAll();
+      await loadFeeds();
+      settle('refreshAll');
+    } catch (err) {
+      failAs('refreshAll', err);
     }
   };
 
@@ -361,8 +462,9 @@ export default function App() {
       await api.clearBookmarks();
       closeArticle();
       await Promise.all([loadFeeds(), loadArticles()]);
+      settle('clearBookmarks');
     } catch (err) {
-      fail(err);
+      failAs('clearBookmarks', err);
     } finally {
       clearingBookmarks.current = false;
     }
@@ -373,8 +475,9 @@ export default function App() {
     try {
       await api.removeFeed(feed.id);
       await loadFeeds();
+      settle('removeFeed');
     } catch (err) {
-      fail(err);
+      failAs('removeFeed', err);
     }
   };
 
@@ -386,8 +489,9 @@ export default function App() {
     try {
       await api.removeCategory(group.id);
       await loadFeeds();
+      settle('removeCategory');
     } catch (err) {
-      fail(err);
+      failAs('removeCategory', err);
     }
   };
 
@@ -405,6 +509,7 @@ export default function App() {
         bookmarkCount={bookmarkCount}
         refreshing={refreshing}
         onReload={loadFeeds}
+        onRefreshAll={refreshAll}
         onError={fail}
       />
       <div className="backdrop" onClick={() => setSidebarOpen(false)} />
@@ -530,11 +635,18 @@ export default function App() {
 
       {tileArticle && <ReaderDialog key={tileArticle.id} article={tileArticle} me={me} onClose={closeTileArticle} onBookmark={setBookmark} onLoaded={() => {}} />}
 
-      {notice && (
-        <div key={notice.key} className={`notice ${notice.kind}`} role="status" onClick={() => setNotice(null)}>
-          {notice.text}
-        </div>
-      )}
+      {notice &&
+        createPortal(
+          <div key={notice.key} className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} onClick={() => setNotice(null)}>
+            {notice.text}
+            {notice.kind === 'error' && (
+              <button type="button" className="notice-close" aria-label={t('common.close')}>
+                ×
+              </button>
+            )}
+          </div>,
+          noticeBox,
+        )}
     </div>
   );
 }

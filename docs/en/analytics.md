@@ -8,7 +8,7 @@ This screen shows the usage of external services and the fetch status of feeds. 
 | Translation | `/analytics/translate` |
 | Summary | `/analytics/summary` |
 
-The former `/analytics/feeds` also opens "Feeds". The maximum width of the content is 960px.
+The former `/analytics/feeds` also opens "Feeds". The maximum width of the content is 960px. A table that is wider than the screen (on a narrow screen) scrolls sideways by itself, and the rest of the page stays in place.
 
 ## Feeds
 

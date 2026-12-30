@@ -119,7 +119,17 @@ The footer has "Refresh all" and the account menu (Analytics, Settings, Log out)
 - For a category, grab the category name and drop it anywhere in the group of another category (the category name and the feeds in it). When brought from below, it goes before that category; when brought from above, after it (dropping it on the adjacent category swaps them). The target group is colored, and a line appears on the side where it will go. "Uncategorized" is always last, and dropping onto it puts the category just before Uncategorized.
 - When you bring the pointer close to the top or bottom edge of the sidebar while dragging, the list scrolls automatically.
 - Items that have not been reordered come after the reordered ones, in name order.
+- Hovering the row of a feed or a category shows its full name (a long name is cut off in the row), with the hint for reordering on the line below. "Uncategorized" cannot be reordered, so it shows only its name.
 - At a screen width of 1100px or less, the sidebar becomes a drawer and is opened with the ☰ button. At 720px or less, the article list and the preview are shown one at a time, switching between them.
+
+## Notices
+
+The result of an action that has no place of its own on the screen (a feed was added, an OPML file was imported, a request failed) is shown in a notice at the bottom center of the screen (at the top on a narrow screen while the chat panel is open, which takes up the bottom). Only one is shown at a time, and a new one replaces it. While a modal dialog is open (the full-text modal, or adding or editing a feed), the notice is shown inside that dialog, because the rest of the screen cannot be pressed then; when the dialog is closed, a notice that is still there moves back to the screen.
+
+| Kind | How it goes away |
+|---|---|
+| Result (not an error) | By itself after 5 seconds, or when pressed |
+| Error | Stays until it is pressed (it has a × button), so that a long reason can be read to the end. It also goes away when it is no longer true: when another screen or list is opened or "Unread only" is changed, or when the same action (the same request to the server, such as a bookmark of that article, "Load more" or saving a setting) succeeds afterwards. A failure to mark an article as read on opening it is not reported once another screen is open. It is announced as an alert |
 
 ## Tests
 
@@ -162,7 +172,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | File | What it checks | Corresponding document |
 |---|---|---|
 | `sidebar-sort.spec.js` | Reordering in the sidebar (categories, feeds, moving to a category, automatic scrolling while dragging, reordering with the keyboard) | "Sidebar" in this document |
-| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, read state, bookmarks, search, URLs | [articles.md](articles.md), [home-search.md](home-search.md) |
+| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, read state, bookmarks, search, URLs, the browser's Back while the full-text modal of a tile is open, `j` at the end of the listed articles, notices, the full names in the sidebar | [articles.md](articles.md), [home-search.md](home-search.md) |
 | `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
 | `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, the close button of the translation pane, and the note on a translation that was cut partway | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
@@ -171,7 +181,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `home-recommended.spec.js` | AI picks on Home: the switch and its URL, the saved result, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
-| `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview | "Sidebar" in this document |
+| `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview, the tables of Analytics, that no screen scrolls sideways at 390px (every screen is opened; add a new screen to its list) | "Sidebar" in this document, [analytics.md](analytics.md) |
 | `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, renaming, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
 | `server.spec.js` | That the test server starts on another port when the chosen one was taken in the meantime | — |
 | `fixtures.js` | Shared preparation (the data, a logged-in page) | — |
