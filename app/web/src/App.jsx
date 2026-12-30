@@ -17,6 +17,7 @@ import { SettingsView } from './settings.jsx';
 import { AddFeedDialog, EditDialog } from './feed-dialogs.jsx';
 
 const SCREENS_WITHOUT_LIST = ['home', 'search', 'recommendations', 'analytics', 'settings'];
+const TILE_BACK_WAIT_MS = 1000;
 
 export default function App() {
   const [feeds, setFeeds] = useState([]);
@@ -233,8 +234,15 @@ export default function App() {
     dropTileArticle();
     if (!window.history.state?.tile || tileBack.current) return;
     let finish;
-    tileBack.current = { done: new Promise((resolve) => (finish = resolve)), finish };
+    const pending = { done: new Promise((resolve) => (finish = resolve)), finish };
+    tileBack.current = pending;
     window.history.back();
+    // Without this, a Back that the browser never reports would keep every later tile from opening
+    setTimeout(() => {
+      if (tileBack.current !== pending) return;
+      tileBack.current = null;
+      finish();
+    }, TILE_BACK_WAIT_MS);
   }, [dropTileArticle]);
 
   // Removing a bookmark in the bookmark list does not remove it from the list right away (a mistaken press can be undone)
