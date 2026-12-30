@@ -138,10 +138,15 @@ export default function App() {
   }, [refreshing, mergeNewArticles]);
 
   // If another list was opened while loading, discard the result
-  const loadingMore = useRef(false);
-  const loadMore = async () => {
-    if (!next || loadingMore.current) return [];
-    loadingMore.current = true;
+  const loadingMore = useRef(null);
+  const loadMore = () => {
+    if (!next) return Promise.resolve([]);
+    loadingMore.current ??= fetchMore().finally(() => {
+      loadingMore.current = null;
+    });
+    return loadingMore.current;
+  };
+  const fetchMore = async () => {
     const seq = requestSeq.current;
     try {
       const data = await api.articles(scope, { unread: unreadOnly, before: next });
@@ -156,8 +161,6 @@ export default function App() {
     } catch (err) {
       if (seq === requestSeq.current) fail(err);
       return [];
-    } finally {
-      loadingMore.current = false;
     }
   };
   const loadMoreRef = useRef(loadMore);
