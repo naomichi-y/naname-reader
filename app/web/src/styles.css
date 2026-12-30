@@ -638,6 +638,7 @@ a { color: var(--accent); }
   .reader { width: 100vw; height: 100vh; max-width: none; border: 0; border-radius: 0; }
   .reader article { padding: 0 16px 40px; }
   .chat-head { cursor: default; touch-action: auto; }
+  :root:has(.chat) .notice { top: 12px; bottom: auto; }
   .chat, .reader .chat { transform: none !important; position: fixed; left: 0; right: 0; bottom: 0; width: auto; height: min(70vh, 560px); border-width: 1px 0 0; border-radius: 12px 12px 0 0; }
   .page-body { padding: 4px 12px 40px; }
   .home-body { padding: 12px 12px 40px; }

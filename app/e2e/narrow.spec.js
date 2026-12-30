@@ -1,4 +1,4 @@
-import { test, expect, sidebar, feedRow } from './fixtures.js';
+import { test, expect, sidebar, feedRow, chooseLlm } from './fixtures.js';
 
 test.describe('when the viewport is 720px wide or less', () => {
   test.use({ viewport: { width: 390, height: 800 } });
@@ -79,4 +79,20 @@ test.describe('when the viewport is 720px wide or less', () => {
     await page.goto('/analytics/summary');
     for (const cell of await page.locator('.usage tbody td:first-child').all()) expect((await cell.boundingBox()).width).toBeGreaterThanOrEqual(100);
   });
+});
+
+test('at phone width an error notice does not cover the chat panel that is open', async ({ page, app }) => {
+  chooseLlm(app.db);
+  await page.route('**/api/articles/*/bookmark', (route) => route.fulfill({ status: 500, json: { error: 'Could not save the bookmark' } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview h1:visible')).toHaveText('AWS Lambda update');
+  await page.locator('.preview').getByRole('button', { name: 'Add bookmark' }).click();
+  const error = page.getByRole('alert');
+  await expect(error).toBeVisible();
+  await page.locator('.preview').getByRole('button', { name: 'Ask about this article' }).click();
+  const panel = page.getByRole('complementary', { name: 'Chat' });
+  await expect(panel).toBeVisible();
+  const [notice, chat] = [await error.boundingBox(), await panel.boundingBox()];
+  expect(notice.y + notice.height).toBeLessThanOrEqual(chat.y);
 });

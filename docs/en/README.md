@@ -124,7 +124,7 @@ The footer has "Refresh all" and the account menu (Analytics, Settings, Log out)
 
 ## Notices
 
-The result of an action that has no place of its own on the screen (a feed was added, an OPML file was imported, a request failed) is shown in a notice at the bottom center of the screen. Only one is shown at a time, and a new one replaces it. While a modal dialog is open (the full-text modal, or adding or editing a feed), the notice is shown inside that dialog, because the rest of the screen cannot be pressed then; when the dialog is closed, a notice that is still there moves back to the screen.
+The result of an action that has no place of its own on the screen (a feed was added, an OPML file was imported, a request failed) is shown in a notice at the bottom center of the screen (at the top on a narrow screen while the chat panel is open, which takes up the bottom). Only one is shown at a time, and a new one replaces it. While a modal dialog is open (the full-text modal, or adding or editing a feed), the notice is shown inside that dialog, because the rest of the screen cannot be pressed then; when the dialog is closed, a notice that is still there moves back to the screen.
 
 | Kind | How it goes away |
 |---|---|
