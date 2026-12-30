@@ -474,3 +474,20 @@ test('an error notice raised while the full-text modal is open is shown inside t
   await error.getByRole('button', { name: 'Close' }).click();
   await expect(error).toHaveCount(0);
 });
+
+test('after a reload with the full-text modal of a tile open, Forward still reaches the screen opened after it', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(reader).toHaveCount(0);
+
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await expect(page).toHaveURL('/feeds');
+});

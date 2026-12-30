@@ -287,6 +287,8 @@ export default function App() {
   selectedIdRef.current = selectedId;
 
   useEffect(() => {
+    // A reload drops the tile dialog but keeps its entry: left as it is, Forward could never get past it
+    if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
     if (initialLocation.articleId) openArticle({ id: initialLocation.articleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -303,7 +305,7 @@ export default function App() {
 
   useEffect(() => {
     const onPop = () => {
-      // The entry of a tile dialog that is no longer open (reached with Forward, or kept over a reload) shows nothing of its own
+      // The entry of a tile dialog that is no longer open (reached with Forward) shows nothing of its own
       if (window.history.state?.tile) return window.history.back();
       if (tileBack.current) {
         // The dialog was closed on the screen already: a tile pressed since then must not be dropped

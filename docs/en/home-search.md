@@ -53,7 +53,7 @@ A tile shows the image, title, feed name, and time elapsed since publication. If
 - The minimum tile width is 340px, and the number of columns changes with the screen width. On narrow screens there is 1 column.
 - On mouse hover, a tile is enlarged by 5% and gets a shadow. It is not enlarged on touch devices or when the OS is set to reduce motion.
 - Pressing a tile opens the full-text modal of the original article on the spot (the same one that "Expand" in the article preview opens; [translation.md](translation.md)). The opened article becomes read, and the tile also takes the read appearance. When tiles are pressed one after another, only the last pressed article is opened.
-- Opening the modal does not change the URL, and closing it returns to the tile layout. The browser's Back also closes the modal and stays on the tiles (the modal has an entry of its own in the history, under the same URL; closing it with × or Esc takes that entry out again).
+- Opening the modal does not change the URL, and closing it returns to the tile layout. The browser's Back also closes the modal and stays on the tiles (the modal has an entry of its own in the history, under the same URL; closing it with × or Esc steps back over that entry, and a reload while the modal is open leaves the tiles without it).
 
 ### Automatic loading
 
