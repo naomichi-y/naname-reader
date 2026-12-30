@@ -394,6 +394,11 @@ export default function App() {
     setSidebarOpen(false);
   };
 
+  // The full-text dialog belongs to the open article: with none open (another screen, a failed load) it must not come back with the next one
+  useEffect(() => {
+    if (selectedId == null) setReaderOpen(false);
+  }, [selectedId]);
+
   // Not while the full-text dialog is open: it is taken down while its next article loads, and would come back over the list
   const openShortcuts = useCallback(() => {
     if (!readerOpen) setShortcutsOpen(true);

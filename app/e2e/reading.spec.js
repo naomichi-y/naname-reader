@@ -692,3 +692,33 @@ test('? does not show the list of keyboard shortcuts while the full-text dialog 
   await expect(reader.locator('h1').first()).not.toHaveText(title);
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
 });
+
+test('after another screen is opened while the full-text dialog waits for its next article, the dialog does not come back with a later article and ? shows the list of keyboard shortcuts', async ({ page, app }) => {
+  app.db.prepare("UPDATE articles SET url = 'http://127.0.0.1/lambda' WHERE id = ?").run(app.ids.lambda);
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await page.locator('.preview').getByRole('button', { name: 'Open the full article in a dialog' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+
+  await page.route('**/api/articles/*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fallback();
+  });
+  await page.keyboard.press('j');
+  await expect(reader).toHaveCount(0);
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await expect(page).toHaveURL('/');
+  await page.unroute('**/api/articles/*');
+  await page.waitForTimeout(800);
+
+  await page.locator('.home-body, .page-body').first().click({ position: { x: 2, y: 2 } });
+  await page.keyboard.press('?');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(shortcuts).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await page.locator('.list .item').first().click();
+  await expect(page.locator('.preview h1')).toBeVisible();
+  await expect(reader).toHaveCount(0);
+});
