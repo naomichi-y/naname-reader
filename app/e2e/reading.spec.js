@@ -637,3 +637,40 @@ test('? typed into the search field does not show the list of keyboard shortcuts
   await page.getByRole('searchbox', { name: 'Search articles' }).first().pressSequentially('what?');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('? does nothing while the account menu is open, a tile pressed just before ? does not open over the list of keyboard shortcuts, and the keys do not act on the list behind the dialog of a feed', async ({ page, app }) => {
+  await page.goto('/');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await page.locator('.account-button').click();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(shortcuts).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await page.route('**/api/articles/*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fallback();
+  });
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  await page.keyboard.press('?');
+  await expect(shortcuts).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(page.locator('dialog.reader')).toHaveCount(0);
+  await expect(shortcuts).toBeVisible();
+  await shortcuts.getByRole('button', { name: 'Close' }).click();
+  await page.unroute('**/api/articles/*');
+
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await page.locator('.list .item').first().click();
+  const title = await page.locator('.preview h1').innerText();
+  await page.evaluate(() => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'dialog';
+    dialog.innerHTML = '<button>ok</button>';
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  await page.keyboard.press('j');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.preview h1')).toHaveText(title);
+});

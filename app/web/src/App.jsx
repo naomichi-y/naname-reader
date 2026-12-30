@@ -19,6 +19,7 @@ import { AddFeedDialog, EditDialog } from './feed-dialogs.jsx';
 
 const SCREENS_WITHOUT_LIST = ['home', 'search', 'recommendations', 'analytics', 'settings'];
 const TILE_BACK_WAIT_MS = 1000;
+const formDialogOpen = () => Boolean(document.querySelector('dialog.dialog[open]'));
 
 export default function App() {
   const [feeds, setFeeds] = useState([]);
@@ -239,7 +240,8 @@ export default function App() {
         const data = await api.article(item.id);
         // The entry of the dialog closed just before is still being taken out of the history
         await tileBack.current?.done;
-        if (seq !== tileSeq.current) return;
+        // Not over a dialog that was opened while the article was loading (the list of keyboard shortcuts)
+        if (seq !== tileSeq.current || document.querySelector('dialog[open]')) return;
         // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
         if (!window.history.state?.tile) window.history.pushState({ tile: true }, '', window.location.href);
         setTileArticle(data.article);
@@ -365,6 +367,7 @@ export default function App() {
       const loc = parsePath(window.location.pathname, window.location.search);
       setScope((prev) => (sameScope(prev, loc.scope) ? prev : loc.scope));
       setReaderOpen(false);
+      setShortcutsOpen(false);
       dropTileArticle();
       if (!loc.articleId) {
         setSelectedId(null);
@@ -394,14 +397,14 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-      // The keys of the list act on the screen behind the dialog that shows them: not while it is open
-      if (shortcutsOpen) return;
-      if (e.key === '?') return void (document.querySelector('dialog[open]') || setShortcutsOpen(true));
+      // The keys act on the list behind a small dialog (a feed, a category, the list of keys): not while one is open. The full-text dialog shows the open article, so they stay
+      if (formDialogOpen()) return;
+      if (e.key === '?') return void (document.querySelector('dialog[open], [role="menu"]') || setShortcutsOpen(true));
       const index = articles.findIndex((a) => a.id === selectedId);
       if (e.key === 'j' && articles[index + 1]) openArticle(articles[index + 1]);
       else if (e.key === 'j' && articles.length && index === articles.length - 1) {
         // If another article was opened while the next page was loading, leave it open
-        loadMoreRef.current().then(([first]) => first && selectedIdRef.current === selectedId && openArticle(first));
+        loadMoreRef.current().then(([first]) => first && selectedIdRef.current === selectedId && !formDialogOpen() && openArticle(first));
       }
       else if (e.key === 'k' && index > 0) openArticle(articles[index - 1]);
       else if (e.key === 'v' && /^https?:\/\//i.test(article?.url ?? '')) window.open(article.url, '_blank', 'noopener');
@@ -410,7 +413,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [articles, selectedId, article, openArticle, setRead, setBookmark, shortcutsOpen]);
+  }, [articles, selectedId, article, openArticle, setRead, setBookmark]);
 
   useEffect(() => {
     document.querySelector('.item.selected')?.scrollIntoView({ block: 'nearest' });
