@@ -135,6 +135,17 @@ Found on 2026-12-27.
 - In development mode a saved file is live at once. Save related changes together and do not leave a broken state for long.
 - Hooks go before any early return, and a changed screen is opened or covered by its E2E test: the build and the unit tests pass even when the screen is blank (a hook placed after an early return blanked the settings page).
 
+**Screen (modals, lists that load in pages, messages)**
+
+Found in the review of the screens on 2026-12-30.
+
+- Something that opens over the screen (a modal) has a decided answer for the browser's Back, Forward and a reload, and an E2E test for it. The Back gesture of a phone is the usual way to close one (the full-text modal of a tile stayed open while the screen behind it changed).
+- A message that can appear while a modal dialog is open is drawn inside that dialog: everything outside it is inert and under its backdrop, so it can be neither read nor closed there.
+- An operation that walks through a list (a key, a next button) goes on past the last item that is loaded when there is more to load (`j` stopped at the 50th article).
+- An error does not go away by a timer: a long reason takes longer to read than any fixed time. Only the result of a successful action may.
+- A `title` on a row whose text can be cut off shows the full text. A hint goes after it, not in its place.
+- A new screen is added to the list in `narrow.spec.js` that opens every screen at 390px and checks that nothing scrolls sideways. "Does not break on narrow screens" was already a rule here when a table of Analytics pushed the page sideways: the test is what keeps it.
+
 ## 4. Verify
 
 - For what was decided as specification, add tests to `app/test/`. If an existing specification was changed, fix the corresponding tests too (which file checks what is in "Tests" in `docs/en/README.md`).
