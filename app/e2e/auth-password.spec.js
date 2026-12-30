@@ -68,6 +68,7 @@ test('registers on the setup page on first run and logs in with ID and password 
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+  await expect(accountButton(page)).toBeFocused();
 
   await accountButton(page).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();

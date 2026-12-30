@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { sameScope } from './routes.js';
 import { t } from './i18n.js';
@@ -19,6 +19,7 @@ function NavRow({ type, label, count, scope, onSelect }) {
 
 function AccountMenu({ me, scope, onSelect, onShortcuts, onError }) {
   const [accountMenu, setAccountMenu] = useState(false);
+  const button = useRef(null);
 
   useEffect(() => {
     if (!accountMenu) return;
@@ -64,6 +65,8 @@ function AccountMenu({ me, scope, onSelect, onShortcuts, onError }) {
             <button
               role="menuitem"
               onClick={() => {
+                // The menu item is about to go: the dialog puts the focus back on what had it when it opened
+                button.current.focus();
                 setAccountMenu(false);
                 onShortcuts();
               }}
@@ -78,6 +81,7 @@ function AccountMenu({ me, scope, onSelect, onShortcuts, onError }) {
       )}
       <button
         className="account-button"
+        ref={button}
         aria-haspopup="menu"
         aria-expanded={accountMenu}
         onClick={() => setAccountMenu((open) => !open)}

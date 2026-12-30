@@ -399,7 +399,8 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       // The keys act on the list behind a small dialog (a feed, a category, the list of keys): not while one is open. The full-text dialog shows the open article, so they stay
       if (formDialogOpen()) return;
-      if (e.key === '?') return void (document.querySelector('dialog[open], [role="menu"]') || setShortcutsOpen(true));
+      // readerOpen too: the full-text dialog is taken down while its next article loads, and comes back
+      if (e.key === '?') return void (readerOpen || document.querySelector('dialog[open], [role="menu"]') || setShortcutsOpen(true));
       const index = articles.findIndex((a) => a.id === selectedId);
       if (e.key === 'j' && articles[index + 1]) openArticle(articles[index + 1]);
       else if (e.key === 'j' && articles.length && index === articles.length - 1) {
@@ -413,7 +414,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [articles, selectedId, article, openArticle, setRead, setBookmark]);
+  }, [articles, selectedId, article, openArticle, setRead, setBookmark, readerOpen]);
 
   useEffect(() => {
     document.querySelector('.item.selected')?.scrollIntoView({ block: 'nearest' });
@@ -519,10 +520,7 @@ export default function App() {
         refreshing={refreshing}
         onReload={loadFeeds}
         onRefreshAll={refreshAll}
-        onShortcuts={() => {
-          setSidebarOpen(false);
-          setShortcutsOpen(true);
-        }}
+        onShortcuts={() => setShortcutsOpen(true)}
         onError={fail}
       />
       <div className="backdrop" onClick={() => setSidebarOpen(false)} />

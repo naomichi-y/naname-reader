@@ -674,3 +674,21 @@ test('? does nothing while the account menu is open, a tile pressed just before 
   await page.waitForTimeout(300);
   await expect(page.locator('.preview h1')).toHaveText(title);
 });
+
+test('? does not show the list of keyboard shortcuts while the full-text dialog waits for the next article after j', async ({ page, app }) => {
+  app.db.prepare("UPDATE articles SET url = 'http://127.0.0.1/lambda' WHERE id = ?").run(app.ids.lambda);
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await page.locator('.preview').getByRole('button', { name: 'Open the full article in a dialog' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  const title = await reader.locator('h1').first().innerText();
+
+  await page.route('**/api/articles/*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.fallback();
+  });
+  await page.keyboard.press('j');
+  await page.keyboard.press('?');
+  await expect(reader.locator('h1').first()).not.toHaveText(title);
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+});
