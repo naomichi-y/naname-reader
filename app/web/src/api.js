@@ -10,15 +10,30 @@ async function checked(res) {
   throw new Error(data.error || t('common.error', { status: res.status }));
 }
 
+// An error that is shown until it is closed is taken away when the same request succeeds later: each failure carries the name of its request, and each success is announced
+const successListeners = new Set();
+export const onRequestSuccess = (listener) => {
+  successListeners.add(listener);
+  return () => successListeners.delete(listener);
+};
+
 async function request(path, { method = 'GET', json, body, headers } = {}) {
-  const res = await checked(
-    await fetch(`/api${path}`, {
-      method,
-      headers: json ? { 'content-type': 'application/json', ...headers } : headers,
-      body: json ? JSON.stringify(json) : body,
-    }),
-  );
-  return res.json().catch(() => ({}));
+  const name = `${method} ${path}`;
+  try {
+    const res = await checked(
+      await fetch(`/api${path}`, {
+        method,
+        headers: json ? { 'content-type': 'application/json', ...headers } : headers,
+        body: json ? JSON.stringify(json) : body,
+      }),
+    );
+    const data = await res.json().catch(() => ({}));
+    for (const listener of successListeners) listener(name);
+    return data;
+  } catch (err) {
+    err.request = name;
+    throw err;
+  }
 }
 
 // The answer arrives as one JSON object per line: pieces of text, then the saved conversation or an error

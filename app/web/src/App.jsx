@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api } from './api.js';
+import { api, onRequestSuccess } from './api.js';
 import { buildPath, parsePath, sameScope } from './routes.js';
 import { t } from './i18n.js';
 import { applySettings } from './language.js';
@@ -42,10 +42,11 @@ export default function App() {
   const [adding, setAdding] = useState(false);
 
   const notify = useCallback((text, kind = 'info', source = null) => setNotice({ text, kind, source, key: Date.now() }), []);
-  const fail = useCallback((err) => notify(err.message, 'error'), [notify]);
-  // An error is shown until it is closed, so the action that raised it names itself and takes it away when it succeeds later
+  // An error is shown until it is closed, so it remembers what raised it and goes away when that succeeds later: the request that failed, or an action of several requests that names itself
+  const fail = useCallback((err) => notify(err.message, 'error', err.request ?? null), [notify]);
   const failAs = useCallback((source, err) => notify(err.message, 'error', source), [notify]);
   const settle = useCallback((source) => setNotice((shown) => (shown?.kind === 'error' && shown.source === source ? null : shown)), []);
+  useEffect(() => onRequestSuccess(settle), [settle]);
 
   useEffect(() => {
     if (!notice || notice.kind === 'error') return;
@@ -333,10 +334,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // An error belongs to the screen it was raised on
+  // An error belongs to the screen and the list it was raised on
   useEffect(() => {
     setNotice((shown) => (shown?.kind === 'error' ? null : shown));
-  }, [scope]);
+  }, [scope, unreadOnly]);
 
   const urlSynced = useRef(false);
   useEffect(() => {

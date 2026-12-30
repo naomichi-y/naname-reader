@@ -552,7 +552,7 @@ test('an error notice goes away when the same action succeeds afterwards, and wh
   await expect(error).toHaveCount(0);
 });
 
-test('the error of a failed "load more" goes away when a retry succeeds; marking as read on opening that fails after another list was opened is not reported there', async ({ page, app }) => {
+test('the error of a failed "load more" goes away when "Unread only" is changed and when a retry succeeds; marking as read on opening that fails after another list was opened is not reported there', async ({ page, app }) => {
   const now = Date.now();
   const insert = app.db.prepare(
     "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
@@ -562,6 +562,12 @@ test('the error of a failed "load more" goes away when a retry succeeds; marking
   await page.route('**/api/articles?*before=*', (route) => (failing ? route.fulfill({ status: 500, json: { error: 'Could not load more' } }) : route.fallback()));
   await page.goto(`/feeds/${app.ids.gamma}`);
   const error = page.getByRole('alert');
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(error).toContainText('Could not load more');
+  await page.getByLabel('Unread only').uncheck();
+  await expect(error).toHaveCount(0);
+  await page.getByLabel('Unread only').check();
+  await expect(page.locator('.list .item')).toHaveCount(50);
   await page.getByRole('button', { name: 'Load more' }).click();
   await expect(error).toContainText('Could not load more');
   failing = false;

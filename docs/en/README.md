@@ -129,7 +129,7 @@ The result of an action that has no place of its own on the screen (a feed was a
 | Kind | How it goes away |
 |---|---|
 | Result (not an error) | By itself after 5 seconds, or when pressed |
-| Error | Stays until it is pressed (it has a × button), so that a long reason can be read to the end. It also goes away when it is no longer true: when another screen or list is opened, or when the same action (a bookmark, "Load more", "Refresh all" and so on) succeeds afterwards. A failure to mark an article as read on opening it is not reported once another screen is open. It is announced as an alert |
+| Error | Stays until it is pressed (it has a × button), so that a long reason can be read to the end. It also goes away when it is no longer true: when another screen or list is opened or "Unread only" is changed, or when the same action (the same request to the server, such as a bookmark of that article, "Load more" or saving a setting) succeeds afterwards. A failure to mark an article as read on opening it is not reported once another screen is open. It is announced as an alert |
 
 ## Tests
 

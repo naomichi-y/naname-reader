@@ -114,6 +114,22 @@ test('retention period for articles is chosen in the General tab of settings; it
   await expect(page.getByLabel('Keep articles for')).toHaveValue('0');
 });
 
+test('the error of a setting that could not be saved goes away when saving it succeeds afterwards', async ({ page }) => {
+  let failing = true;
+  await page.route('**/api/settings', (route) =>
+    failing && route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'Could not save the setting' } }) : route.fallback(),
+  );
+  await page.goto('/settings');
+  const select = page.getByLabel('Keep articles for');
+  const error = page.getByRole('alert');
+  await select.selectOption({ label: 'Never delete' });
+  await expect(error).toContainText('Could not save the setting');
+  failing = false;
+  await select.selectOption({ label: 'Never delete' });
+  await select.selectOption({ index: 1 });
+  await expect(error).toHaveCount(0);
+});
+
 test('"Export OPML" downloads a file that lists the feeds under their categories', async ({ page }) => {
   await openFeedSettings(page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Export OPML' }).click()]);
