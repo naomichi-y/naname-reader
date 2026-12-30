@@ -453,7 +453,7 @@ test('j pressed while "load more" is loading opens the first article of that pag
   await expect(page.locator('.list .item')).toHaveCount(61);
 });
 
-test('an error notice raised while the full-text modal is open is shown inside the modal and can be closed there; one left open stays on the screen after the modal is closed', async ({ page }) => {
+test('an error notice raised while the full-text modal is open is shown inside the modal and can be closed there; one left open stays on the screen after the modal is closed, as the same element', async ({ page }) => {
   await page.route('**/api/articles/*/bookmark', (route) => route.fulfill({ status: 500, json: { error: 'Could not save the bookmark' } }));
   await page.goto('/');
   await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
@@ -468,9 +468,11 @@ test('an error notice raised while the full-text modal is open is shown inside t
 
   await reader.getByRole('button', { name: 'Add bookmark' }).click();
   await expect(reader.getByRole('alert')).toBeVisible();
+  await error.evaluate((node) => (node.dataset.kept = 'yes'));
   await reader.locator('.reader-head .reader-close').click();
   await expect(reader).toHaveCount(0);
   await expect(error).toContainText('Could not save the bookmark');
+  await expect(error).toHaveAttribute('data-kept', 'yes');
   await error.getByRole('button', { name: 'Close' }).click();
   await expect(error).toHaveCount(0);
 });

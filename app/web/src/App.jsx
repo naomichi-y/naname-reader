@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { buildPath, parsePath, sameScope } from './routes.js';
@@ -62,10 +62,16 @@ export default function App() {
   }, []);
 
   // Everything outside an open modal dialog is inert and under its backdrop, so a notice is drawn inside the dialog while one is open
-  const [noticeHost, setNoticeHost] = useState(null);
-  useEffect(() => {
-    setNoticeHost((notice && [...document.querySelectorAll('dialog[open]')].at(-1)) || null);
-  });
+  // The notice lives in one element that is moved, so that it is not drawn again (and announced again) when a dialog opens or closes
+  const [noticeBox] = useState(() => document.createElement('div'));
+  const placeNotice = () => {
+    const host = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
+    if (noticeBox.parentNode !== host) host.append(noticeBox);
+  };
+  // Before the screen is painted, and once more after a dialog mounted in the same render has opened
+  useLayoutEffect(placeNotice);
+  useEffect(placeNotice);
+  useEffect(() => () => noticeBox.remove(), [noticeBox]);
 
   const loadFeeds = useCallback(async () => {
     const data = await api.feeds();
@@ -604,19 +610,17 @@ export default function App() {
       {tileArticle && <ReaderDialog key={tileArticle.id} article={tileArticle} me={me} onClose={closeTileArticle} onBookmark={setBookmark} onLoaded={() => {}} />}
 
       {notice &&
-        (() => {
-          const box = (
-            <div key={notice.key} className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} onClick={() => setNotice(null)}>
-              {notice.text}
-              {notice.kind === 'error' && (
-                <button type="button" className="notice-close" aria-label={t('common.close')}>
-                  ×
-                </button>
-              )}
-            </div>
-          );
-          return noticeHost?.isConnected ? createPortal(box, noticeHost) : box;
-        })()}
+        createPortal(
+          <div key={notice.key} className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} onClick={() => setNotice(null)}>
+            {notice.text}
+            {notice.kind === 'error' && (
+              <button type="button" className="notice-close" aria-label={t('common.close')}>
+                ×
+              </button>
+            )}
+          </div>,
+          noticeBox,
+        )}
     </div>
   );
 }
