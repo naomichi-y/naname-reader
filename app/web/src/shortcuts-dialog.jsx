@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { t } from './i18n.js';
 import { useModal } from './ui.jsx';
 
@@ -16,37 +15,42 @@ const SHORTCUTS = [
 export function ShortcutsDialog({ onClose }) {
   const modal = useModal();
 
-  // The dialog has no entry in the history: Back and Forward change the screen behind it, so it closes
-  useEffect(() => {
-    window.addEventListener('popstate', onClose);
-    return () => window.removeEventListener('popstate', onClose);
-  }, [onClose]);
-
   return (
-    <dialog className="dialog shortcuts" onClose={onClose} aria-labelledby="shortcuts-title" {...modal}>
-      <h2 id="shortcuts-title">{t('shortcuts.title')}</h2>
-      <p className="hint">{t('shortcuts.note')}</p>
-      <table>
-        <tbody>
-          {SHORTCUTS.map(({ keys, id, text }) => (
-            <tr key={id}>
-              <th scope="row">
-                {keys.map((key, i) => (
-                  <span key={key}>
-                    {i > 0 && ' + '}
-                    <kbd>{key}</kbd>
-                  </span>
-                ))}
-              </th>
-              <td>{text()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="dialog-actions">
-        <button type="button" className="primary" onClick={onClose} autoFocus>
-          {t('common.close')}
-        </button>
+    <dialog className="dialog" onClose={onClose} aria-labelledby="shortcuts-title" {...modal}>
+      <div className="shortcuts">
+        <h2 id="shortcuts-title">{t('shortcuts.title')}</h2>
+        <p className="hint">{t('shortcuts.note')}</p>
+        <table>
+          <tbody>
+            {SHORTCUTS.map(({ keys, id, text }) => (
+              <tr key={id}>
+                <th scope="row">
+                  {keys.map((key, i) => (
+                    <span key={key}>
+                      {i > 0 && ' + '}
+                      <kbd>{key}</kbd>
+                    </span>
+                  ))}
+                </th>
+                <td>{text()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="dialog-actions">
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              // close() first, so that the browser puts the focus back where it was
+              modal.ref.current.close();
+              onClose();
+            }}
+            autoFocus
+          >
+            {t('common.close')}
+          </button>
+        </div>
       </div>
     </dialog>
   );

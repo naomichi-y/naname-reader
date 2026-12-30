@@ -606,8 +606,8 @@ a { color: var(--accent); }
   color: var(--text);
   font-size: 14px;
 }
-.dialog.shortcuts[open] { display: grid; gap: 12px; }
-.dialog.shortcuts .hint { margin: 0; padding: 0; font-size: 13px; }
+.shortcuts { display: grid; gap: 12px; }
+.shortcuts .hint { margin: 0; padding: 0; font-size: 13px; }
 .shortcuts table { border-collapse: collapse; font-size: 13px; }
 .shortcuts th, .shortcuts td { padding: 6px 0; border-bottom: 1px solid var(--border); text-align: left; font-weight: 400; vertical-align: top; }
 .shortcuts th { padding-right: 16px; white-space: nowrap; }
