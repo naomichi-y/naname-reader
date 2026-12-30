@@ -303,7 +303,7 @@ export default {
   'settings.theme.title': 'テーマ',
   'settings.title': '設定',
   'shortcuts.next': '次の記事を開く',
-  'shortcuts.note': '入力欄にいないときに使えます。',
+  'shortcuts.note': '文字のキーと ? は、入力欄にいないときに使えます。',
   'shortcuts.open_original': '元記事を新しいタブで開く',
   'shortcuts.previous': '前の記事を開く',
   'shortcuts.reorder': 'サイドバーでフォーカスしているフィードやカテゴリを上下に動かす',

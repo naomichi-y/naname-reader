@@ -303,7 +303,7 @@ export default {
   'settings.theme.title': 'Theme',
   'settings.title': 'Settings',
   'shortcuts.next': 'Open the next article',
-  'shortcuts.note': 'The keys work when the focus is not in an input field.',
+  'shortcuts.note': 'The letter keys and ? work when the focus is not in an input field.',
   'shortcuts.open_original': 'Open the original article in a new tab',
   'shortcuts.previous': 'Open the previous article',
   'shortcuts.reorder': 'Move the focused feed or category of the sidebar up or down',
