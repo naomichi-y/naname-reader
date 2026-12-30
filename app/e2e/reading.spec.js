@@ -491,3 +491,39 @@ test('after a reload with the full-text modal of a tile open, Forward still reac
   await page.goForward();
   await expect(page).toHaveURL('/feeds');
 });
+
+test('"load more" works in a list opened while the next page of another list was still loading, and j pressed twice while a page loads opens its first article once', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  let slowMs = 3000;
+  await page.route('**/api/articles?*before=*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, slowMs));
+    await route.continue().catch(() => {});
+  });
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await expect(page.locator('.list .item')).toHaveCount(50);
+  await page.getByRole('button', { name: 'Load more' }).click();
+
+  slowMs = 300;
+  await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
+  await expect(page).toHaveURL('/feeds');
+  await expect(page.locator('.list .item')).toHaveCount(50);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect.poll(() => page.locator('.list .item').count(), { timeout: 2000 }).toBeGreaterThan(50);
+
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await page.locator('.list .item').last().click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 48');
+  const opened = [];
+  page.on('request', (request) => /\/api\/articles\/\d+$/.test(request.url()) && request.method() === 'GET' && opened.push(request.url()));
+  await page.locator('.preview').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 49');
+  await page.waitForTimeout(300);
+  expect(opened).toHaveLength(1);
+});

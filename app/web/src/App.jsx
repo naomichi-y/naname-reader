@@ -149,10 +149,16 @@ export default function App() {
   const loadingMore = useRef(null);
   const loadMore = () => {
     if (!next) return Promise.resolve([]);
-    loadingMore.current ??= fetchMore().finally(() => {
-      loadingMore.current = null;
-    });
-    return loadingMore.current;
+    // A load still running for the list shown before is not the one asked for now
+    const seq = requestSeq.current;
+    if (loadingMore.current?.seq !== seq) {
+      const pending = { seq };
+      pending.promise = fetchMore().finally(() => {
+        if (loadingMore.current === pending) loadingMore.current = null;
+      });
+      loadingMore.current = pending;
+    }
+    return loadingMore.current.promise;
   };
   const fetchMore = async () => {
     const seq = requestSeq.current;
