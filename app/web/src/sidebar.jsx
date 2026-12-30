@@ -17,7 +17,7 @@ function NavRow({ type, label, count, scope, onSelect }) {
   );
 }
 
-function AccountMenu({ me, scope, onSelect, onError }) {
+function AccountMenu({ me, scope, onSelect, onShortcuts, onError }) {
   const [accountMenu, setAccountMenu] = useState(false);
 
   useEffect(() => {
@@ -61,6 +61,15 @@ function AccountMenu({ me, scope, onSelect, onError }) {
             >
               {t('settings.title')}
             </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                setAccountMenu(false);
+                onShortcuts();
+              }}
+            >
+              {t('shortcuts.title')}
+            </button>
             <button role="menuitem" onClick={logout}>
               {t('nav.log_out')}
             </button>
@@ -83,7 +92,7 @@ function AccountMenu({ me, scope, onSelect, onError }) {
   );
 }
 
-export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onError }) {
+export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onShortcuts, onError }) {
   const language = useLanguage();
   const totalUnread = feeds.reduce((sum, f) => sum + f.unread, 0);
   const { sortable, groupSortable, dropClass, scrollWhileDragging } = useFeedSorting({
@@ -170,7 +179,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFee
           {refreshing ? t('nav.refreshing') : t('nav.refresh_all')}
         </button>
       </div>
-      {me?.login && <AccountMenu me={me} scope={scope} onSelect={onSelect} onError={onError} />}
+      {me?.login && <AccountMenu me={me} scope={scope} onSelect={onSelect} onShortcuts={onShortcuts} onError={onError} />}
     </aside>
   );
 }

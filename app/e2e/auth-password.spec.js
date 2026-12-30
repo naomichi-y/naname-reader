@@ -64,6 +64,12 @@ test('registers on the setup page on first run and logs in with ID and password 
   await page.unroute('**/auth/logout');
 
   await accountButton(page).click();
+  await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+
+  await accountButton(page).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page.getByRole('heading', { name: 'Logged out' })).toBeVisible();
   await page.goto('/settings');

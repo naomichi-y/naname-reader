@@ -10,6 +10,7 @@ import { Sidebar } from './sidebar.jsx';
 import { ArticleList } from './article-list.jsx';
 import { ArticlePreview } from './article-preview.jsx';
 import { ReaderDialog } from './reader-dialog.jsx';
+import { ShortcutsDialog } from './shortcuts-dialog.jsx';
 import { HomeView, SearchView } from './home.jsx';
 import { RecommendationsView } from './recommendations.jsx';
 import { AnalyticsView } from './analytics.jsx';
@@ -40,6 +41,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
   const notify = useCallback((text, kind = 'info', source = null) => setNotice({ text, kind, source, key: Date.now() }), []);
   // An error is shown until it is closed, so it remembers what raised it and goes away when that succeeds later: the request that failed, or an action of several requests that names itself
@@ -391,6 +394,9 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      // The keys of the list act on the screen behind the dialog that shows them: not while it is open
+      if (shortcutsOpen) return;
+      if (e.key === '?') return void (document.querySelector('dialog[open]') || setShortcutsOpen(true));
       const index = articles.findIndex((a) => a.id === selectedId);
       if (e.key === 'j' && articles[index + 1]) openArticle(articles[index + 1]);
       else if (e.key === 'j' && articles.length && index === articles.length - 1) {
@@ -404,7 +410,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [articles, selectedId, article, openArticle, setRead, setBookmark]);
+  }, [articles, selectedId, article, openArticle, setRead, setBookmark, shortcutsOpen]);
 
   useEffect(() => {
     document.querySelector('.item.selected')?.scrollIntoView({ block: 'nearest' });
@@ -510,6 +516,10 @@ export default function App() {
         refreshing={refreshing}
         onReload={loadFeeds}
         onRefreshAll={refreshAll}
+        onShortcuts={() => {
+          setSidebarOpen(false);
+          setShortcutsOpen(true);
+        }}
         onError={fail}
       />
       <div className="backdrop" onClick={() => setSidebarOpen(false)} />
@@ -634,6 +644,8 @@ export default function App() {
       )}
 
       {tileArticle && <ReaderDialog key={tileArticle.id} article={tileArticle} me={me} onClose={closeTileArticle} onBookmark={setBookmark} onLoaded={() => {}} />}
+
+      {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
 
       {notice &&
         createPortal(

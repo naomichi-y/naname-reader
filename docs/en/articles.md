@@ -70,6 +70,9 @@ Available when the focus is not in an input field.
 | `v` | Open the original article in a new tab |
 | `m` | Toggle read and unread |
 | `b` | Toggle the bookmark |
+| `?` | Show the list of these keys |
+
+The list is a dialog that also opens from "Keyboard shortcuts" in the account menu. Besides the keys above it shows Alt + ↑ / ↓, which reorders the sidebar ([README.md](README.md), "Sidebar"). While it is open the other keys do nothing, so that the list behind it does not move. It closes with Esc, with its "Close" button, by pressing outside it, and with the browser's Back or Forward (it has no URL and no entry in the history, so those change the screen behind it). `?` does nothing while another dialog is open.
 
 ## API
 

@@ -604,3 +604,36 @@ test('when the browser does not report the Back that closes the full-text modal 
   await page.locator('.tile', { hasText: 'Weekend weather' }).click();
   await expect(reader.locator('h1').first()).toHaveText('Weekend weather');
 });
+
+test('? shows the list of keyboard shortcuts; while it is open the keys do not act on the list behind it, and Escape, the button and the browser\'s Back close it', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await page.locator('.list .item').first().click();
+  const title = await page.locator('.preview h1').innerText();
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+
+  await page.locator('.preview').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('?');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('tr')).toHaveText([/^j\s*Open the next article$/, /^k/, /^v/, /^m/, /^b/, /^Alt \+ ↑ \/ ↓/, /^\?\s*Show this list$/]);
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText(title);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).not.toHaveText(title);
+
+  await page.keyboard.press('?');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.keyboard.press('?');
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('? typed into the search field does not show the list of keyboard shortcuts', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('searchbox', { name: 'Search articles' }).first().pressSequentially('what?');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

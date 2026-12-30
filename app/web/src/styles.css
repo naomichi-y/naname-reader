@@ -606,6 +606,12 @@ a { color: var(--accent); }
   color: var(--text);
   font-size: 14px;
 }
+.dialog.shortcuts[open] { display: grid; gap: 12px; }
+.dialog.shortcuts .hint { margin: 0; padding: 0; font-size: 13px; }
+.shortcuts table { border-collapse: collapse; font-size: 13px; }
+.shortcuts th, .shortcuts td { padding: 6px 0; border-bottom: 1px solid var(--border); text-align: left; font-weight: 400; vertical-align: top; }
+.shortcuts th { padding-right: 16px; white-space: nowrap; }
+.shortcuts kbd { display: inline-block; min-width: 1.6em; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--hover); font: inherit; font-size: 12px; text-align: center; }
 .dialog-error { margin-top: 0; margin-bottom: 0; color: var(--error); font-size: 13px; overflow-wrap: anywhere; }
 .dialog-actions .import { margin-right: auto; }
 .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 16px; }
