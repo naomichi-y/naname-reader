@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from './api.js';
 import { buildPath, parsePath, sameScope } from './routes.js';
 import { t } from './i18n.js';
@@ -55,6 +56,12 @@ export default function App() {
       .then(applySettings)
       .catch(() => {});
   }, []);
+
+  // Everything outside an open modal dialog is inert and under its backdrop, so a notice is drawn inside the dialog while one is open
+  const [noticeHost, setNoticeHost] = useState(null);
+  useEffect(() => {
+    setNoticeHost((notice && [...document.querySelectorAll('dialog[open]')].at(-1)) || null);
+  });
 
   const loadFeeds = useCallback(async () => {
     const data = await api.feeds();
@@ -565,16 +572,20 @@ export default function App() {
 
       {tileArticle && <ReaderDialog key={tileArticle.id} article={tileArticle} me={me} onClose={closeTileArticle} onBookmark={setBookmark} onLoaded={() => {}} />}
 
-      {notice && (
-        <div key={notice.key} className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} onClick={() => setNotice(null)}>
-          {notice.text}
-          {notice.kind === 'error' && (
-            <button className="notice-close" aria-label={t('common.close')}>
-              ×
-            </button>
-          )}
-        </div>
-      )}
+      {notice &&
+        (() => {
+          const box = (
+            <div key={notice.key} className={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'} onClick={() => setNotice(null)}>
+              {notice.text}
+              {notice.kind === 'error' && (
+                <button className="notice-close" aria-label={t('common.close')}>
+                  ×
+                </button>
+              )}
+            </div>
+          );
+          return noticeHost?.isConnected ? createPortal(box, noticeHost) : box;
+        })()}
     </div>
   );
 }
