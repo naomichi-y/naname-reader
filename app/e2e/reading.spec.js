@@ -404,3 +404,51 @@ test('hovering a feed or a category in the sidebar shows its full name above the
   await expect(page.locator('.sidebar .nav-row.category', { hasText: 'Engineering' })).toHaveAttribute('title', 'Engineering\nDrag, or press Alt + ↑ / ↓, to reorder');
   await expect(page.locator('.sidebar .nav-row.category', { hasText: 'Uncategorized' })).toHaveAttribute('title', 'Uncategorized');
 });
+
+test('Forward after the full-text modal of a tile was closed with Back leaves no entry that does nothing, and a tile pressed right after × opens with Back still closing it', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  const reader = page.locator('dialog.reader');
+
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  await expect(reader).toBeVisible();
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await page.goForward();
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(page).toHaveURL('/');
+
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader.locator('h1').first()).toHaveText('Weekend weather');
+  await page.evaluate(() => {
+    document.querySelector('dialog.reader .reader-head .reader-close').click();
+    [...document.querySelectorAll('.tile')].find((tile) => tile.textContent.includes('Budget plan for next year')).click();
+  });
+  await expect(reader.locator('h1').first()).toHaveText('Budget plan for next year');
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+});
+
+test('j pressed while "load more" is loading opens the first article of that page', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `bulk-${i}`, `Bulk ${String(i).padStart(2, '0')}`, now - 40 * 3600_000 - i * 1000, now, now);
+  await page.route('**/api/articles?*before=*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.continue();
+  });
+  await page.goto(`/feeds/${app.ids.gamma}`);
+  await page.locator('.list .item').last().click();
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 48');
+
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await page.locator('.preview').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press('j');
+  await expect(page.locator('.preview h1')).toHaveText('Bulk 49');
+  await expect(page.locator('.list .item')).toHaveCount(61);
+});
