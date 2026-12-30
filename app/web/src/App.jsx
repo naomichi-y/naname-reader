@@ -197,6 +197,8 @@ export default function App() {
       const seq = ++tileSeq.current;
       try {
         const data = await api.article(item.id);
+        // The entry of the dialog closed just before is still being taken out of the history
+        await tileBack.current?.done;
         if (seq !== tileSeq.current) return;
         // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
         if (!window.history.state?.tile) window.history.pushState({ tile: true }, '', window.location.href);
@@ -216,9 +218,13 @@ export default function App() {
     tileSeq.current++; // Even if an article is loading, do not open it after closing
     setTileArticle(null);
   }, []);
+  const tileBack = useRef(null);
   const closeTileArticle = useCallback(() => {
     dropTileArticle();
-    if (window.history.state?.tile) window.history.back();
+    if (!window.history.state?.tile || tileBack.current) return;
+    let finish;
+    tileBack.current = { done: new Promise((resolve) => (finish = resolve)), finish };
+    window.history.back();
   }, [dropTileArticle]);
 
   // Removing a bookmark in the bookmark list does not remove it from the list right away (a mistaken press can be undone)
@@ -289,6 +295,12 @@ export default function App() {
     const onPop = () => {
       // The entry of a tile dialog that is no longer open (reached with Forward, or kept over a reload) shows nothing of its own
       if (window.history.state?.tile) return window.history.back();
+      if (tileBack.current) {
+        // The dialog was closed on the screen already: a tile pressed since then must not be dropped
+        tileBack.current.finish();
+        tileBack.current = null;
+        return;
+      }
       const loc = parsePath(window.location.pathname, window.location.search);
       setScope((prev) => (sameScope(prev, loc.scope) ? prev : loc.scope));
       setReaderOpen(false);
