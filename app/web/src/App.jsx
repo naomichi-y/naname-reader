@@ -253,8 +253,13 @@ export default function App() {
     [fail],
   );
 
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+
   const openArticle = useCallback(
     async (item) => {
+      // Set at once, so that what is asked for before the next render sees this article as the one open
+      selectedIdRef.current = item.id;
       setSelectedId(item.id);
       setArticle(null);
       try {
@@ -282,9 +287,6 @@ export default function App() {
     },
     [setRead, fail],
   );
-
-  const selectedIdRef = useRef(selectedId);
-  selectedIdRef.current = selectedId;
 
   useEffect(() => {
     // A reload drops the tile dialog but keeps its entry: left as it is, Forward could never get past it
