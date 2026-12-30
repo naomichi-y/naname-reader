@@ -309,6 +309,7 @@ a { color: var(--accent); }
 .usage td:nth-child(3):not(.num), .usage td:first-child, .usage td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .usage td.nowrap { white-space: nowrap; }
 /* A column that wraps is otherwise squeezed to a few letters a line when the table is wider than the screen */
+.usage td:first-child { min-width: 8em; }
 .usage.feed-status td:first-child, .usage:not(.feed-status) td:nth-child(3):not(.num), .usage td.wrap { min-width: 10em; }
 .usage .failed {
   display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px;
