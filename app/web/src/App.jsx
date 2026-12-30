@@ -287,6 +287,8 @@ export default function App() {
 
   useEffect(() => {
     const onPop = () => {
+      // The entry of a tile dialog that is no longer open (reached with Forward, or kept over a reload) shows nothing of its own
+      if (window.history.state?.tile) return window.history.back();
       const loc = parsePath(window.location.pathname, window.location.search);
       setScope((prev) => (sameScope(prev, loc.scope) ? prev : loc.scope));
       setReaderOpen(false);
