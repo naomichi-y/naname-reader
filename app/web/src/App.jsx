@@ -208,9 +208,11 @@ export default function App() {
     },
     [setRead, fail],
   );
+  const tileOpen = useRef(false);
+  tileOpen.current = Boolean(tileArticle);
   const dropTileArticle = useCallback(() => {
     // There is no preview, so reverting "show translation too" to original only is done here
-    shownStore.set(null);
+    if (tileOpen.current) shownStore.set(null);
     tileSeq.current++; // Even if an article is loading, do not open it after closing
     setTileArticle(null);
   }, []);
