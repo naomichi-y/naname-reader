@@ -53,7 +53,7 @@ export function parsePicks(text, articles) {
     if (article) picks.add(article.id);
     if (picks.size === MAX_PICKS) break;
   }
-  return { ids: [...picks], summary: picks.size ? line(answer.summary).slice(0, MAX_SUMMARY_CHARS) : '' };
+  return { ids: [...picks], summary: picks.size ? [...line(answer.summary)].slice(0, MAX_SUMMARY_CHARS).join('') : '' };
 }
 
 async function run() {

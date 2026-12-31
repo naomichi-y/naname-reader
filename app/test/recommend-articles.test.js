@@ -96,6 +96,7 @@ test(`the summary written with the picks is saved with them, as one line of at m
   net = stubFetch(() => answer(JSON.stringify({ picks: [1], summary: 's'.repeat(MAX_SUMMARY_CHARS + 50) })));
   await refreshArticleRecommendations();
   assert.equal(articleRecommendations('a.id').summary, 's'.repeat(MAX_SUMMARY_CHARS));
+  assert.equal(parsePicks(JSON.stringify({ picks: [1], summary: 's'.repeat(MAX_SUMMARY_CHARS - 1) + '😀😀' }), [{ id: 1 }]).summary, 's'.repeat(MAX_SUMMARY_CHARS - 1) + '😀');
 });
 
 test('there is no summary when the answer is the array alone, when nothing is chosen, and when the summary is not text', () => {
