@@ -147,8 +147,8 @@ test('a category is collapsed and opened with its button, stays collapsed after 
   expect(await page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe('[]');
 });
 
-test('the collapsed state of a category that no longer exists is forgotten, so that a later category with its ID starts open', async ({ page, app }) => {
-  await page.evaluate((keys) => localStorage.setItem('collapsedCategories', JSON.stringify(keys)), ['99999', String(app.ids.news), 'none']);
+test('the collapsed state of a category that no longer exists or has no feeds is forgotten, so that a feed put into it later is not hidden', async ({ page, app }) => {
+  await page.evaluate((keys) => localStorage.setItem('collapsedCategories', JSON.stringify(keys)), ['99999', String(app.ids.later), String(app.ids.news), 'none']);
   await page.reload();
 
   await expect(feedNames(page, 'News')).toHaveCount(0);
@@ -162,4 +162,14 @@ test('the button that collapses a category is at least 24px square and does not 
   expect(toggle.width).toBeGreaterThanOrEqual(24);
   expect(toggle.height).toBeGreaterThanOrEqual(24);
   expect(toggle.x + toggle.width).toBeLessThanOrEqual(name.x);
+});
+
+test('a collapsed category whose feed is open is marked as the open place, and a change is applied to what another tab saved', async ({ page, app }) => {
+  await feedRow(page, 'Alpha News').locator('.nav-main').click();
+  await expect(categoryRow(page, 'News')).not.toHaveClass(/active/);
+  await page.evaluate((keys) => localStorage.setItem('collapsedCategories', JSON.stringify(keys)), [String(app.ids.engineering)]);
+
+  await group(page, 'News').getByRole('button', { name: 'Collapse News' }).click();
+  await expect(categoryRow(page, 'News')).toHaveClass(/active/);
+  expect(await page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe(JSON.stringify([String(app.ids.engineering), String(app.ids.news)]));
 });

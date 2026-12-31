@@ -118,20 +118,24 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
   const language = useLanguage();
   const totalUnread = feeds.reduce((sum, f) => sum + f.unread, 0);
   const [collapsed, setCollapsed] = useState(savedCollapsed);
-  const toggleGroup = (id) => {
-    const key = groupKey(id);
-    const next = collapsed.includes(key) ? collapsed.filter((k) => k !== key) : [...collapsed, key];
+  // Another tab may have saved since this one read the state: a change is applied to what is saved now
+  const changeCollapsed = (change) => {
+    const next = change(savedCollapsed());
     setCollapsed(next);
     saveCollapsed(next);
   };
-  // The ID of a deleted category is given to a later one, which must not start collapsed: forget it once the categories are known
+  const toggleGroup = (id) => {
+    const key = groupKey(id);
+    const open = !collapsed.includes(key);
+    changeCollapsed((keys) => (open ? [...keys.filter((k) => k !== key), key] : keys.filter((k) => k !== key)));
+  };
+  // A group without feeds has no button and is shown open, and the ID of a deleted category is given to a later one:
+  // the state of a group is forgotten once it has no feeds, so that the next feed put into it is not hidden
   useEffect(() => {
     if (!feedsLoaded) return;
-    const kept = collapsed.filter((key) => key === groupKey(null) || categories.some((c) => groupKey(c.id) === key));
-    if (kept.length === collapsed.length) return;
-    setCollapsed(kept);
-    saveCollapsed(kept);
-  }, [feedsLoaded, categories, collapsed]);
+    const hasFeeds = (key) => feeds.some((f) => groupKey(f.category_id) === key);
+    if (!collapsed.every(hasFeeds)) changeCollapsed((keys) => keys.filter(hasFeeds));
+  }, [feedsLoaded, feeds, collapsed]);
   const { sortable, groupSortable, dropClass, scrollWhileDragging } = useFeedSorting({
     feeds,
     categories,
@@ -176,7 +180,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
           return (
           <div key={group.id ?? 'none'} className={`group${dropClass('group', group.id)}`} {...groupSortable(group.id)}>
             <div
-              className={`nav-row category ${sameScope(scope, { type: 'category', id: group.id }) ? 'active' : ''}${dropClass('category', group.id)}`}
+              className={`nav-row category ${sameScope(scope, { type: 'category', id: group.id }) || (!open && scope.type === 'feed' && group.items.some((f) => f.id === scope.id)) ? 'active' : ''}${dropClass('category', group.id)}`}
               title={group.id == null ? group.name : `${group.name}\n${t('nav.reorder_hint')}`}
               {...sortable('category', group.id, group.id != null)}
             >
