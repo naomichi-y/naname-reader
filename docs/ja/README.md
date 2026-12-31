@@ -181,7 +181,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `home-recommended.spec.js` | ホームの AI のおすすめ。切り替えと URL、保存してある結果とそのサマリー、選ぶ操作、押せないボタン、LLM のモデルを選んでいないとき、狭い画面 | [home-search.md](home-search.md) |
 | `display-language.spec.js` | 表示言語を変えると画面の文言が切り替わること | [display-language.md](display-language.md) |
 | `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
-| `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え、アナリティクスの表、390px でどの画面も横にスクロールしないこと（すべての画面を開きます。画面を足したら、その一覧に加えます） | この文書の「サイドバー」、[analytics.md](analytics.md) |
+| `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え、前後の記事を開くボタン、アナリティクスの表、390px でどの画面も横にスクロールしないこと（すべての画面を開きます。画面を足したら、その一覧に加えます） | この文書の「サイドバー」、[articles.md](articles.md)、[analytics.md](analytics.md) |
 | `auth-password.spec.js` | セットアップ、ログイン、ログアウト、ID とパスワードの変更（アカウントのない状態でサーバーを起動し、ログに出たコードで登録する）。パスキーの登録、ログイン、名前の変更、削除（ブラウザに仮想の認証器を付け、`localhost` で開く） | [operations.md](operations.md) |
 | `server.spec.js` | 選んだポートが起動までのあいだに使われたとき、テスト用のサーバーが別のポートで起動すること | — |
 | `fixtures.js` | 共通の準備（データ、ログイン済みのページ） | — |

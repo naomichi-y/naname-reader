@@ -7,7 +7,7 @@ import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useR
 import { BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection } from './article-actions.jsx';
 import { ChatButton, ChatPanel } from './chat.jsx';
 
-export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onRead, onBookmark, onOpenReader }) {
+export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onPrevious, onNext, onRead, onBookmark, onOpenReader }) {
   const [translateError, setTranslateError] = useState(null);
   const body = article && (article.full_html || article.content_html);
   const translation = article && (article.full_html ? article.translated_full_html : article.translated_html);
@@ -84,6 +84,14 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
             <button className="link" onClick={() => onRead(article, !article.read_at)}>
               {article.read_at ? t('articles.mark_unread') : t('articles.mark_read')}
             </button>
+            <span className="step">
+              <button className="link" disabled={!onPrevious} onClick={onPrevious}>
+                {t('articles.previous')}
+              </button>
+              <button className="link" disabled={!onNext} onClick={onNext}>
+                {t('articles.next')}
+              </button>
+            </span>
           </div>
 
           <div className="pane" key={`original-${article.id}`} ref={originalPane} style={originalSize}>

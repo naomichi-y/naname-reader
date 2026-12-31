@@ -43,7 +43,7 @@ The fetched full text is saved, and the saved copy is used from then on.
 
 The top of the full-text modal of the original article also has the icons for opening the original article in a new tab, copying the URL, summary, chat, translation, and bookmark. Articles opened from a tile on Home or in search can also be bookmarked here. When the full text could not be fetched, the feed content is shown with a note saying so. For articles without a URL of the original page, the open icon and the URL copy are not shown.
 
-The toolbar has "Mark as read / Mark as unread". On narrow screens, "← Back to list" is also shown.
+The toolbar has "Mark as read / Mark as unread". On narrow screens (720px or less), where the list is not beside the article, "← Back to list" is also shown, with "‹ Prev" and "Next ›", which open the neighbouring article of the list as `k` and `j` do ("Keyboard shortcuts" below). Each is disabled when there is no article on its side.
 
 ## Read and unread
 

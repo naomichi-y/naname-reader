@@ -404,26 +404,36 @@ export default function App() {
     if (!readerOpen) setShortcutsOpen(true);
   }, [readerOpen]);
 
+  const articleIndex = articles.findIndex((a) => a.id === selectedId);
+  const hasNextArticle = Boolean(articles[articleIndex + 1]) || (articles.length > 0 && articleIndex === articles.length - 1 && Boolean(next));
+  const openNextArticle = useCallback(() => {
+    const index = articles.findIndex((a) => a.id === selectedId);
+    if (articles[index + 1]) openArticle(articles[index + 1]);
+    else if (articles.length && index === articles.length - 1) {
+      // If another article was opened while the next page was loading, leave it open
+      loadMoreRef.current().then(([first]) => first && selectedIdRef.current === selectedId && !formDialogOpen() && openArticle(first));
+    }
+  }, [articles, selectedId, openArticle]);
+  const openPreviousArticle = useCallback(() => {
+    const index = articles.findIndex((a) => a.id === selectedId);
+    if (index > 0) openArticle(articles[index - 1]);
+  }, [articles, selectedId, openArticle]);
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
       // The keys act on the list behind a small dialog (a feed, a category, the list of keys): not while one is open. The full-text dialog shows the open article, so they stay
       if (formDialogOpen()) return;
       if (e.key === '?') return void (document.querySelector('dialog[open], [role="menu"]') || openShortcuts());
-      const index = articles.findIndex((a) => a.id === selectedId);
-      if (e.key === 'j' && articles[index + 1]) openArticle(articles[index + 1]);
-      else if (e.key === 'j' && articles.length && index === articles.length - 1) {
-        // If another article was opened while the next page was loading, leave it open
-        loadMoreRef.current().then(([first]) => first && selectedIdRef.current === selectedId && !formDialogOpen() && openArticle(first));
-      }
-      else if (e.key === 'k' && index > 0) openArticle(articles[index - 1]);
+      if (e.key === 'j') openNextArticle();
+      else if (e.key === 'k') openPreviousArticle();
       else if (e.key === 'v' && /^https?:\/\//i.test(article?.url ?? '')) window.open(article.url, '_blank', 'noopener');
       else if (e.key === 'm' && article) setRead(article, !article.read_at);
       else if (e.key === 'b' && article) setBookmark(article, !article.bookmarked_at);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [articles, selectedId, article, openArticle, setRead, setBookmark, openShortcuts]);
+  }, [article, openNextArticle, openPreviousArticle, setRead, setBookmark, openShortcuts]);
 
   useEffect(() => {
     document.querySelector('.item.selected')?.scrollIntoView({ block: 'nearest' });
@@ -609,6 +619,8 @@ export default function App() {
             readerOpen={readerOpen}
             me={me}
             onBack={closeArticle}
+            onPrevious={articleIndex > 0 ? openPreviousArticle : null}
+            onNext={hasNextArticle ? openNextArticle : null}
             onRead={setRead}
             onBookmark={setBookmark}
             onOpenReader={() => setReaderOpen(true)}

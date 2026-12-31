@@ -29,6 +29,27 @@ test.describe('when the viewport is 720px wide or less', () => {
     await expect(page).toHaveURL(`/feeds/${app.ids.alpha}`);
   });
 
+  test('"Prev" and "Next" in the bar of an article open the neighbouring articles of the list, and are disabled at its ends', async ({ page, app }) => {
+    await page.goto(`/feeds/${app.ids.alpha}`);
+    await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+    const bar = page.locator('.preview-bar');
+    const previous = bar.getByRole('button', { name: 'Prev' });
+    const next = bar.getByRole('button', { name: 'Next' });
+    await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+    await expect(previous).toBeDisabled();
+
+    await next.click();
+    await expect(page.locator('.preview h1')).toHaveText('Budget plan for next year');
+    await expect(page).toHaveURL(`/feeds/${app.ids.alpha}/articles/${app.ids.budget}`);
+    await expect(next).toBeDisabled();
+    const box = await next.boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+
+    await previous.click();
+    await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+    await expect(next).toBeEnabled();
+  });
+
   test('a table of Analytics that is wider than the screen scrolls by itself, and the page does not move sideways', async ({ page }) => {
     await page.goto('/analytics');
     const table = page.locator('.table-scroll');
