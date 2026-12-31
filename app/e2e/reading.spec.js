@@ -740,59 +740,7 @@ test('"+ Add feed" in the footer of the sidebar opens the dialog from any screen
   await expect(dialog.getByLabel('Category')).toHaveValue(String(app.ids.news));
 });
 
-test('a feed added from the sidebar while a list of articles is open brings its articles into that list', async ({ page, app }) => {
-  await page.goto('/articles');
-  await expect(page.locator('.list .item').first()).toBeVisible();
-  await page.route('**/api/feeds', (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    const now = Date.now();
-    app.db
-      .prepare("INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')")
-      .run(app.ids.gamma, 'just-added', 'Article of the added feed', now, now, now);
-    return route.fulfill({ json: { feed: { id: app.ids.gamma, title: 'Gamma' }, added: 1 } });
-  });
-
-  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
-  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
-  await page.locator('dialog.dialog button[type="submit"]').click();
-
-  await expect(page.locator('.list .item').first()).toContainText('Article of the added feed');
-});
-
-test('a feed added with more new articles than one page starts the open list again from the newest, and "load more" gives the rest in order', async ({ page, app }) => {
-  const now = Date.now();
-  const insert = app.db.prepare(
-    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
-  );
-  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `old-${i}`, `Old ${i}`, now - 40 * 3600_000 - i * 1000, now, now);
-  await page.goto('/feeds');
-  await expect(items(page)).toHaveCount(50);
-  await page.getByRole('button', { name: 'Load more' }).click();
-  await expect(items(page).last()).toHaveText('Old 59');
-  const listed = await items(page).count();
-  await page.route('**/api/feeds', (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    for (let i = 0; i < 60; i++) insert.run(app.ids.beta, `new-${i}`, `New ${i}`, now - i * 1000, now, now);
-    return route.fulfill({ json: { feed: { id: app.ids.beta, title: 'Beta News' }, added: 60 } });
-  });
-
-  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
-  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
-  await page.locator('dialog.dialog button[type="submit"]').click();
-
-  await expect(items(page).first()).toHaveText('New 0');
-  await expect(items(page)).toHaveCount(50);
-  await page.getByRole('button', { name: 'Load more' }).click();
-  await expect(items(page)).toHaveCount(100);
-  await expect(items(page).nth(59)).toHaveText('New 59');
-  await page.getByRole('button', { name: 'Load more' }).click();
-  await expect(items(page)).toHaveCount(listed + 60);
-  await expect(items(page).last()).toHaveText('Old 59');
-});
-
-test('a feed whose adding ends after its dialog was dismissed and another list was opened does not put its articles into that list', async ({ page, app }) => {
-  await page.goto('/feeds');
-  await expect(page.locator('.list .item').first()).toBeVisible();
+const holdAddFeed = async (page, app) => {
   let release;
   const held = new Promise((resolve) => (release = resolve));
   await page.route('**/api/feeds', async (route) => {
@@ -801,19 +749,54 @@ test('a feed whose adding ends after its dialog was dismissed and another list w
     const now = Date.now();
     app.db
       .prepare("INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')")
-      .run(app.ids.gamma, 'late-added', 'Article of the added feed', now, now, now);
+      .run(app.ids.gamma, 'just-added', 'Article of the added feed', now, now, now);
     return route.fulfill({ json: { feed: { id: app.ids.gamma, title: 'Gamma' }, added: 1 } });
   });
-
   await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
   await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
   await page.locator('dialog.dialog button[type="submit"]').click();
+  return release;
+};
+
+test('a feed added from the sidebar is opened, with its articles, and the article that was open is closed', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+  await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+
+  (await holdAddFeed(page, app))();
+
+  await expect(page).toHaveURL(`/feeds/${app.ids.gamma}`);
+  await expect(page.locator('.notice')).toContainText('Gamma');
+  await expect(items(page).first()).toHaveText('Article of the added feed');
+  await expect(page.locator('.preview h1')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a feed whose adding ends after its dialog was dismissed leaves the screen that is open, and a dialog opened since', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await expect(items(page).first()).toBeVisible();
+  const release = await holdAddFeed(page, app);
   await page.getByRole('button', { name: 'Cancel' }).click();
   await feedRow(page, 'Beta News').locator('.nav-main').click();
-  await expect(page.locator('.list .item')).toHaveText([/Weekend weather/]);
+  await expect(items(page)).toHaveText(['Weekend weather']);
+  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
 
   release();
   await expect(page.locator('.notice')).toContainText('Gamma');
   await page.waitForTimeout(500);
-  await expect(page.locator('.list .item')).toHaveText([/Weekend weather/]);
+  await expect(page).toHaveURL(`/feeds/${app.ids.beta}`);
+  await expect(items(page)).toHaveText(['Weekend weather']);
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Add feed' })).toBeVisible();
+});
+
+test('a feed added on the settings page leaves the settings page open', async ({ page }) => {
+  await page.goto('/settings/feeds');
+  await page.route('**/api/feeds', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ json: { feed: { id: 999, title: 'Added feed' }, added: 3 } }) : route.fallback(),
+  );
+  await page.locator('.settings-head').getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
+  await page.locator('dialog.dialog button[type="submit"]').click();
+  await expect(page.locator('.notice')).toContainText('Added feed');
+  await expect(page).toHaveURL('/settings/feeds');
 });

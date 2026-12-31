@@ -42,6 +42,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const addingRef = useRef(adding);
+  addingRef.current = adding;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
@@ -137,9 +139,6 @@ export default function App() {
   useEffect(() => {
     loadArticles();
   }, [loadArticles]);
-  // A dialog that was dismissed while its request ran finishes with the callbacks of the list shown then: the list shown now is the one to load
-  const loadArticlesRef = useRef(loadArticles);
-  loadArticlesRef.current = loadArticles;
 
   // Refetching and replacing the list would drop what "load more" added and lose the reading position, so add only the new articles
   const mergeNewArticles = useCallback(async () => {
@@ -532,7 +531,7 @@ export default function App() {
         refreshing={refreshing}
         onReload={loadFeeds}
         onRefreshAll={refreshAll}
-        onAddFeed={() => setAdding({ categoryId: scope.type === 'category' ? scope.id : null })}
+        onAddFeed={() => setAdding({ categoryId: scope.type === 'category' ? scope.id : null, open: true })}
         onShortcuts={openShortcuts}
         onError={fail}
       />
@@ -627,10 +626,13 @@ export default function App() {
           defaultUrl={adding.url ?? ''}
           onClose={() => setAdding(false)}
           onAdded={async (feed, added) => {
-            setAdding(false);
+            // A dialog that was dismissed while adding still ends here: it must not close a dialog opened since, nor take the user to another screen
+            const current = addingRef.current === adding;
+            if (current) setAdding(false);
             notify(t('feeds.added', { title: feed.title, n: added }));
-            // The dialog also opens over a list of articles. That list starts again from the newest, so that the articles of the new feed are in it in order, however many they are
-            await Promise.all([loadFeeds(), loadArticlesRef.current()]).catch(fail);
+            // Added from the sidebar, the feed is opened as when its row is pressed, which shows its articles whatever list was open
+            if (current && adding.open) selectScope({ type: 'feed', id: feed.id });
+            await loadFeeds().catch(fail);
           }}
           onImported={opmlImported}
         />
