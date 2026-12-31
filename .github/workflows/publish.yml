@@ -5,8 +5,9 @@ on:
     tags:
       - 'v*'
 
+# One run at a time, so that two tags pushed together cannot finish in the wrong order and leave "latest" on the older one
 concurrency:
-  group: publish-${{ github.ref }}
+  group: publish
   cancel-in-progress: false
 
 permissions:
@@ -70,6 +71,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      contents: read
       packages: write
     steps:
       - name: Log in to GHCR
@@ -78,14 +80,19 @@ jobs:
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       - name: Tag both architectures as one image
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AMD64: ${{ needs.build.outputs.amd64 }}
           ARM64: ${{ needs.build.outputs.arm64 }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version="${GITHUB_REF_NAME#v}"
           tags=(--tag "$image:$version")
-          # A pre-release (v1.2.3-rc.1) does not become "latest"
-          if [[ "$version" != *-* ]]; then tags+=(--tag "$image:latest"); fi
+          # "latest" is the highest release: not a pre-release (v1.2.3-rc.1), and not a fix tagged later on an older line
+          if [[ "$version" != *-* ]]; then
+            highest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
+              sed 's#^refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+            if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then tags+=(--tag "$image:latest"); fi
+          fi
           docker buildx imagetools create "${tags[@]}" \
             --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --annotation "index:org.opencontainers.image.version=$version" \
