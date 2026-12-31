@@ -44,8 +44,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::The tag must look like v1.2.3 or v1.2.3-rc.1: $GITHUB_REF_NAME"
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The tag must look like v1.2.3 or v1.2.3-rc.1, with no leading zero in a number: $GITHUB_REF_NAME"
             exit 1
           fi
           # The tag of an image holds 128 characters at most
@@ -80,7 +80,11 @@ jobs:
             "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
           if [[ "$status" == 200 ]]; then
             # Run again for the same commit, nothing is built: the manifest job only finishes "latest"
-            if [[ "$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")" == "$GITHUB_SHA" ]]; then
+            if ! revision="$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")"; then
+              echo "::error::Could not read the published manifest of version $version"
+              exit 1
+            fi
+            if [[ "$revision" == "$GITHUB_SHA" ]]; then
               echo "Version $version is already published from this commit: the build is skipped"
               echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
@@ -156,7 +160,11 @@ jobs:
               --annotation "index:org.opencontainers.image.licenses=MIT"
             )
           elif [[ "$status" == 200 ]]; then
-            if [[ "$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")" != "$GITHUB_SHA" ]]; then
+            if ! revision="$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")"; then
+              echo "::error::Could not read the published manifest of version $version"
+              exit 1
+            fi
+            if [[ "$revision" != "$GITHUB_SHA" ]]; then
               echo "::error::Version $version is already published from another commit. A published version is not replaced: push a new version"
               exit 1
             fi
@@ -169,11 +177,15 @@ jobs:
           # "latest" is the highest release: not a pre-release (v1.2.3-rc.1), and not a fix tagged later on an older line
           if [[ "$version" != *-* ]]; then
             if ! highest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
-              sed 's#^refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | awk 'length($0) <= 129' | sort -V | tail -n 1)"; then
+              sed 's#^refs/tags/##' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | awk 'length($0) <= 129' | sort -V | tail -n 1)"; then
               echo "::error::Could not read the release tags of the repository"
               exit 1
             fi
-            if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then tags+=(--tag "$image:latest"); fi
+            if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then
+              tags+=(--tag "$image:latest")
+            else
+              echo "::notice::\"latest\" is not moved: the repository has a higher release tag ($highest)"
+            fi
           fi
           if (( ${#tags[@]} > 0 )); then
             docker buildx imagetools create "${tags[@]}" "${annotations[@]}" "${sources[@]}"
