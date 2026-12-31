@@ -144,7 +144,7 @@ test('"Export OPML" downloads a file that lists the feeds under their categories
 test('at a narrow width the buttons beside the "Feeds" heading stay inside the screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await openFeedSettingsNarrow(page);
-  for (const item of [page.getByRole('link', { name: 'Export OPML' }), page.getByRole('button', { name: '+ Add feed' })]) {
+  for (const item of [page.getByRole('link', { name: 'Export OPML' }), page.locator('.settings-head').getByRole('button', { name: '+ Add feed' })]) {
     const box = await item.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(360);

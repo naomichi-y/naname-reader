@@ -42,6 +42,8 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const addingRef = useRef(adding);
+  addingRef.current = adding;
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
@@ -89,8 +91,9 @@ export default function App() {
   }, [settle]);
   const failFeeds = useCallback((err) => failAs('feeds', err), [failAs]);
 
-  const opmlImported = async ({ total, added }) => {
-    setAdding(false);
+  // An import started in a dialog closes that dialog only: not one opened since, after that dialog was dismissed
+  const opmlImported = async ({ total, added }, dialog) => {
+    if (dialog && addingRef.current === dialog) setAdding(false);
     notify(t('feeds.opml_imported', { total, added }));
     await loadFeeds().catch(failFeeds);
   };
@@ -368,6 +371,9 @@ export default function App() {
       setScope((prev) => (sameScope(prev, loc.scope) ? prev : loc.scope));
       setReaderOpen(false);
       setShortcutsOpen(false);
+      // A feed still being added must not open itself over the screen that Back or Forward leads to
+      setAdding(false);
+      setEditing(null);
       dropTileArticle();
       if (!loc.articleId) {
         setSelectedId(null);
@@ -547,6 +553,7 @@ export default function App() {
         refreshing={refreshing}
         onReload={loadFeeds}
         onRefreshAll={refreshAll}
+        onAddFeed={() => setAdding({ categoryId: scope.type === 'category' && categories.some((c) => c.id === scope.id) ? scope.id : null, open: true })}
         onShortcuts={openShortcuts}
         onError={fail}
       />
@@ -643,11 +650,20 @@ export default function App() {
           defaultUrl={adding.url ?? ''}
           onClose={() => setAdding(false)}
           onAdded={async (feed, added) => {
-            setAdding(false);
+            // A dialog that was dismissed while adding still ends here: it must not close a dialog opened since, nor take the user to another screen
+            const current = addingRef.current === adding;
+            if (current) setAdding(false);
             notify(t('feeds.added', { title: feed.title, n: added }));
+            // Added from the sidebar, the feed is opened as when its row is pressed, which shows its articles whatever list was open
+            if (current && adding.open) {
+              // The list of feeds is loaded below: until then the heading and the sidebar need the feed to name it
+              setFeeds((list) => (list.some((f) => f.id === feed.id) ? list : [...list, { ...feed, unread: feed.unread ?? added }]));
+              selectScope({ type: 'feed', id: feed.id });
+            }
             await loadFeeds().catch(fail);
           }}
-          onImported={opmlImported}
+          onImported={(result) => opmlImported(result, adding)}
+          onError={fail}
         />
       )}
 
