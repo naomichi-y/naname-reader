@@ -519,6 +519,7 @@ test('the URL of an article opened from a tile opens it again over the same tile
     await expect(reader).toHaveCount(0);
     await expect(page).toHaveURL(tiles + query);
     await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+    if (tiles === '/') await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toHaveClass(/read/);
   }
 
   await page.goto('/search/Lambda');
@@ -574,11 +575,38 @@ test('another screen opened, or the list of keyboard shortcuts shown, while the 
   await expect(reader).toHaveCount(0);
 });
 
-test('the URL of an article that no longer exists opens the tiles with an error, and the URL becomes the one of the tiles', async ({ page }) => {
+test('the URL of an article that no longer exists opens the tiles with an error, and the URL becomes the one of the tiles; the same after a reload with the modal of an article deleted since', async ({ page, app }) => {
+  const error = page.locator('.notice.error');
   await page.goto('/search/Lambda/articles/999999');
-  await expect(page.locator('.notice.error, [role="alert"]').first()).toBeVisible();
+  await expect(error).toBeVisible();
   await expect(page).toHaveURL('/search/Lambda');
   await expect(page.locator('dialog.reader')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+
+  await page.goto('/search/weather');
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(page.locator('dialog.reader')).toBeVisible();
+  app.db.prepare('DELETE FROM articles WHERE id = ?').run(app.ids.weather);
+  await page.reload();
+  await expect(error).toBeVisible();
+  await expect(page).toHaveURL('/search/weather');
+  await expect(page.locator('dialog.reader')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+});
+
+test('the URL of an article of a tile stays in the address bar while the article loads', async ({ page, app }) => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/search/Lambda/articles/${app.ids.lambda}`);
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
+  release();
+  await expect(page.locator('dialog.reader h1').first()).toHaveText('AWS Lambda update');
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
 });
 
 test('"load more" works in a list opened while the next page of another list was still loading, and j pressed twice while a page loads opens its first article once', async ({ page, app }) => {

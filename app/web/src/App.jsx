@@ -352,7 +352,11 @@ export default function App() {
       return;
     }
     // Closing the dialog steps back in the history: opened from a link, the tiles need an entry below the one of the dialog. After a reload they have it
-    if (Boolean(articleId) !== Boolean(window.history.state?.tile)) window.history.replaceState(null, '', buildPath(first, null));
+    if (Boolean(articleId) !== Boolean(window.history.state?.tile)) {
+      window.history.replaceState(null, '', buildPath(first, null));
+      // The URL of the article stays while it loads, for a reload or a login in between
+      if (articleId) window.history.pushState({ tile: true }, '', buildPath(first, articleId));
+    }
     if (articleId) openTileArticle({ id: articleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -609,6 +613,7 @@ export default function App() {
           onAddFeed={() => setAdding({ categoryId: null })}
           onImported={opmlImported}
           refreshing={refreshing}
+          openId={tileArticle?.id}
           onOpenArticle={openTileArticle}
           onMenu={() => setSidebarOpen(true)}
           onError={fail}
@@ -623,6 +628,7 @@ export default function App() {
       ) : scope.type === 'search' ? (
         <SearchView
           query={scope.id}
+          openId={tileArticle?.id}
           onOpenArticle={openTileArticle}
           onMenu={() => setSidebarOpen(true)}
           onError={fail}
