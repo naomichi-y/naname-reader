@@ -112,7 +112,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 ## Sidebar
 
 From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recommended feeds (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
-The footer has "Refresh all" and the account menu (Analytics, Settings, Keyboard shortcuts, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
+The footer has "Refresh all", "+ Add feed" (it opens the dialog for adding a feed from any screen, with the category that is open already chosen; [feeds.md](feeds.md)), and the account menu (Analytics, Settings, Keyboard shortcuts, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
 
 - Feeds and categories can be reordered by dragging. Dropping a feed onto another category moves it to that category.
 - With the keyboard, placing the focus on a row and pressing Alt + ↑ / ↓ moves it by one within the same group (a feed within the same category, a category among the categories). Moving to another category is done by editing the feed.

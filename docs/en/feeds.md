@@ -4,7 +4,7 @@ This is the specification of adding and managing feeds, and of importing article
 
 ## Adding a feed
 
-From "+ Add feed", a feed is added by specifying the URL of a site or feed and a category.
+From "+ Add feed" (in the footer of the sidebar, on the settings page, and on Home while there are no feeds), a feed is added by specifying the URL of a site or feed and a category.
 
 1. The entered URL is fetched, and if it can be read as a feed, it is used as is. If it does not start with `http://` or `https://`, `https://` is prepended.
 2. If it cannot be read, it is treated as HTML, and the RSS/Atom/RDF URL indicated by `<link rel="alternate">` in the first 512 KB is looked up and fetched.

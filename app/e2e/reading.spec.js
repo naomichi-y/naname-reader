@@ -389,7 +389,7 @@ test('an error notice stays until it is closed, while other notices go away by t
   await page.route('**/api/feeds', (route) =>
     route.request().method() === 'POST' ? route.fulfill({ json: { feed: { id: 999, title: 'Added feed' }, added: 3 } }) : route.fallback(),
   );
-  await page.getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('.settings-head').getByRole('button', { name: '+ Add feed' }).click();
   await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
   await page.locator('dialog.dialog button[type="submit"]').click();
   const info = page.getByRole('status').filter({ hasText: 'Added feed' });
@@ -721,4 +721,21 @@ test('after another screen is opened while the full-text dialog waits for its ne
   await page.locator('.list .item').first().click();
   await expect(page.locator('.preview h1')).toBeVisible();
   await expect(reader).toHaveCount(0);
+});
+
+test('"+ Add feed" in the footer of the sidebar opens the dialog from any screen, with the open category chosen', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  const add = page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' });
+  const dialog = page.getByRole('dialog');
+
+  await add.click();
+  await expect(dialog.getByRole('heading', { name: 'Add feed' })).toBeVisible();
+  await expect(dialog.getByLabel('Category')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(add).toBeFocused();
+
+  await page.goto(`/categories/${app.ids.news}`);
+  await add.click();
+  await expect(dialog.getByLabel('Category')).toHaveValue(String(app.ids.news));
 });

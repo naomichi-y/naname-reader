@@ -529,6 +529,7 @@ export default function App() {
         refreshing={refreshing}
         onReload={loadFeeds}
         onRefreshAll={refreshAll}
+        onAddFeed={() => setAdding({ categoryId: scope.type === 'category' ? scope.id : null })}
         onShortcuts={openShortcuts}
         onError={fail}
       />
