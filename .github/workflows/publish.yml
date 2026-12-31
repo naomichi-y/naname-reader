@@ -45,6 +45,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Refuse a version that is already published
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if docker buildx imagetools inspect "$image:${GITHUB_REF_NAME#v}" > /dev/null 2>&1; then
+            echo "::error::$image:${GITHUB_REF_NAME#v} is already published. A published version is not replaced: push a new version"
+            exit 1
+          fi
       # Each architecture is built on its own runner and pushed without a tag; the manifest job gives the pair its tags
       - name: Build and push
         id: push
