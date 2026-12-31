@@ -146,3 +146,20 @@ test('a category is collapsed and opened with its button, stays collapsed after 
   await expect(feedNames(page, 'Engineering').last()).toHaveText('Gamma');
   expect(await page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe('[]');
 });
+
+test('the collapsed state of a category that no longer exists is forgotten, so that a later category with its ID starts open', async ({ page, app }) => {
+  await page.evaluate((keys) => localStorage.setItem('collapsedCategories', JSON.stringify(keys)), ['99999', String(app.ids.news), 'none']);
+  await page.reload();
+
+  await expect(feedNames(page, 'News')).toHaveCount(0);
+  await expect(feedNames(page, 'Uncategorized')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe(JSON.stringify([String(app.ids.news), 'none']));
+});
+
+test('the button that collapses a category is at least 24px square and does not overlap the category name', async ({ page }) => {
+  const toggle = await group(page, 'News').locator('button.group-toggle').boundingBox();
+  const name = await categoryRow(page, 'News').locator('.nav-main').boundingBox();
+  expect(toggle.width).toBeGreaterThanOrEqual(24);
+  expect(toggle.height).toBeGreaterThanOrEqual(24);
+  expect(toggle.x + toggle.width).toBeLessThanOrEqual(name.x);
+});

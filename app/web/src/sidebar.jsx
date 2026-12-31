@@ -10,6 +10,13 @@ import { SearchForm } from './home.jsx';
 
 const COLLAPSED_KEY = 'collapsedCategories';
 const groupKey = (id) => (id == null ? 'none' : String(id));
+const saveCollapsed = (keys) => {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(keys));
+  } catch {
+    // Storage that cannot be written (private browsing, full) only loses the state at the next load
+  }
+};
 const savedCollapsed = () => {
   try {
     const keys = JSON.parse(localStorage.getItem(COLLAPSED_KEY));
@@ -107,22 +114,24 @@ function AccountMenu({ me, scope, onSelect, onShortcuts, onError }) {
   );
 }
 
-export function Sidebar({ scope, onSelect, me, groups, feeds, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onShortcuts, onError }) {
+export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onShortcuts, onError }) {
   const language = useLanguage();
   const totalUnread = feeds.reduce((sum, f) => sum + f.unread, 0);
   const [collapsed, setCollapsed] = useState(savedCollapsed);
   const toggleGroup = (id) => {
     const key = groupKey(id);
-    // The keys of categories that no longer exist are dropped here, so that the saved list does not grow
-    const others = collapsed.filter((k) => k !== key && groups.some((g) => groupKey(g.id) === k));
-    const next = collapsed.includes(key) ? others : [...others, key];
+    const next = collapsed.includes(key) ? collapsed.filter((k) => k !== key) : [...collapsed, key];
     setCollapsed(next);
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
-    } catch {
-      // Storage that cannot be written (private browsing, full) only loses the state at the next load
-    }
+    saveCollapsed(next);
   };
+  // The ID of a deleted category is given to a later one, which must not start collapsed: forget it once the categories are known
+  useEffect(() => {
+    if (!feedsLoaded) return;
+    const kept = collapsed.filter((key) => key === groupKey(null) || categories.some((c) => groupKey(c.id) === key));
+    if (kept.length === collapsed.length) return;
+    setCollapsed(kept);
+    saveCollapsed(kept);
+  }, [feedsLoaded, categories, collapsed]);
   const { sortable, groupSortable, dropClass, scrollWhileDragging } = useFeedSorting({
     feeds,
     categories,
