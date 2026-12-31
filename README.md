@@ -59,7 +59,7 @@ The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader
 
 ## Translation and summary engines
 
-Set what you have in `.env`, a file next to `compose.yaml`, then run `docker compose up -d`. [.env.example](.env.example) lists every variable, with all of them turned off; copy it to `.env` and remove the `#` of the ones you set. With the image, write the variables you set to a file named `.env` (there is no clone to copy the template from), remove the container (`docker rm -f naname-reader`), and run the same `docker run` with `--env-file .env` added; write the values without quotes and without a comment after them. Only the engines you configure can be selected in the settings.
+Set what you have in `.env`, a file next to `compose.yaml`, then run `docker compose up -d`. [.env.example](.env.example) lists every variable, with all of them turned off; copy it to `.env` and remove the `#` of the ones you set. With the image, write the variables you set to a file named `.env` (there is no clone to copy the template from; it shows their names, and its `APP_ENV` and `APP_PORT` do nothing with the image), remove the container (`docker rm -f naname-reader`), and run the same `docker run` with `--env-file .env` added; write the values without quotes and without a comment after them. Only the engines you configure can be selected in the settings.
 
 | Engine | Used for | How to enable |
 |---|---|---|
