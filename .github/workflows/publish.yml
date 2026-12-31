@@ -83,8 +83,8 @@ jobs:
             "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
           if [[ "$status" == 200 ]]; then
             # Run again for the same commit, nothing is built: the manifest job only finishes "latest"
-            if ! revision="$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")"; then
-              echo "::error::Could not read the published manifest of version $version"
+            if ! revision="$(jq -er '.annotations["org.opencontainers.image.revision"]' "$published")"; then
+              echo "::error::Could not read which commit version $version was published from"
               exit 1
             fi
             if [[ "$revision" == "$GITHUB_SHA" ]]; then
@@ -148,9 +148,14 @@ jobs:
             -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
             -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
             "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
+          # The same form of a release as in "Check the tag"
+          number='(0|[1-9][0-9]*)'
           highest_release() {
             gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
-              sed 's#^refs/tags/##' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | awk 'length($0) <= 129' | sort -V | tail -n 1
+              sed 's#^refs/tags/##' | { grep -E "^v$number\.$number\.$number\$" || true; } | awk 'length($0) <= 129' | sort -V | tail -n 1
+          }
+          is_higher() {
+            [[ -n "$1" && "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" == "$1" ]]
           }
           tags=()
           if [[ "$status" == 404 ]]; then
@@ -167,8 +172,8 @@ jobs:
               --annotation "index:org.opencontainers.image.licenses=MIT"
             )
           elif [[ "$status" == 200 ]]; then
-            if ! revision="$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")"; then
-              echo "::error::Could not read the published manifest of version $version"
+            if ! revision="$(jq -er '.annotations["org.opencontainers.image.revision"]' "$published")"; then
+              echo "::error::Could not read which commit version $version was published from"
               exit 1
             fi
             if [[ "$revision" != "$GITHUB_SHA" ]]; then
@@ -188,14 +193,19 @@ jobs:
               exit 1
             fi
             if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then
-              tags+=(--tag "$image:latest")
               moved=true
-            else
+            elif is_higher "$highest" "$GITHUB_REF_NAME"; then
               echo "::notice::\"latest\" is not moved: the repository has a higher release tag ($highest)"
+            else
+              echo "::notice::\"latest\" is not moved: the tag $GITHUB_REF_NAME is no longer in the repository"
             fi
           fi
           if (( ${#tags[@]} > 0 )); then
             docker buildx imagetools create "${tags[@]}" "${annotations[@]}" "${sources[@]}"
+          fi
+          # The version is in the registry before "latest" moves: a run of a lower release that finds a higher one published knows that its "latest" is done or still to come
+          if [[ "${moved:-}" == true ]]; then
+            docker buildx imagetools create --tag "$image:latest" "$image:$version"
           fi
           # A higher release may have been tagged and published while this job ran: "latest" must not stay on the lower one
           if [[ "${moved:-}" == true ]]; then
@@ -203,7 +213,7 @@ jobs:
               echo "::error::Could not read the release tags of the repository"
               exit 1
             fi
-            if [[ "$highest" != "$GITHUB_REF_NAME" ]]; then
+            if is_higher "$highest" "$GITHUB_REF_NAME"; then
               status="$(curl -sS --max-time 30 --retry 3 -o /dev/null -w '%{http_code}' \
                 -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
                 -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
