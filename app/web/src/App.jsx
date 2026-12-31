@@ -406,12 +406,20 @@ export default function App() {
 
   const articleIndex = articles.findIndex((a) => a.id === selectedId);
   const hasNextArticle = Boolean(articles[articleIndex + 1]) || (articles.length > 0 && articleIndex === articles.length - 1 && Boolean(next));
+  // More presses while the next page loads would each open its first article
+  const steppingPage = useRef(false);
   const openNextArticle = useCallback(() => {
     const index = articles.findIndex((a) => a.id === selectedId);
     if (articles[index + 1]) openArticle(articles[index + 1]);
-    else if (articles.length && index === articles.length - 1) {
+    else if (articles.length && index === articles.length - 1 && !steppingPage.current) {
+      steppingPage.current = true;
       // If another article was opened while the next page was loading, leave it open
-      loadMoreRef.current().then(([first]) => first && selectedIdRef.current === selectedId && !formDialogOpen() && openArticle(first));
+      loadMoreRef
+        .current()
+        .then(([first]) => first && selectedIdRef.current === selectedId && !formDialogOpen() && openArticle(first))
+        .finally(() => {
+          steppingPage.current = false;
+        });
     }
   }, [articles, selectedId, openArticle]);
   const openPreviousArticle = useCallback(() => {
@@ -620,7 +628,7 @@ export default function App() {
             me={me}
             onBack={closeArticle}
             onPrevious={articleIndex > 0 ? openPreviousArticle : null}
-            onNext={hasNextArticle ? openNextArticle : null}
+            onNext={articleIndex >= 0 && hasNextArticle ? openNextArticle : null}
             onRead={setRead}
             onBookmark={setBookmark}
             onOpenReader={() => setReaderOpen(true)}

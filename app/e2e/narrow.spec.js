@@ -47,11 +47,30 @@ test.describe('when the viewport is 720px wide or less', () => {
 
     await expect(previous).toBeFocused();
 
+    // A status shown in the bar takes a row of its own and does not move the buttons
+    const before = await next.boundingBox();
+    await bar.evaluate((el) => {
+      const status = document.createElement('span');
+      status.className = 'toolbar-status';
+      status.textContent = 'Fetching full text…';
+      el.insertBefore(status, el.children[1]);
+    });
+    expect(await next.boundingBox()).toEqual(before);
+    expect((await bar.locator('.toolbar-status').boundingBox()).y).toBeGreaterThan(before.y);
+    await bar.locator('.toolbar-status').evaluate((el) => el.remove());
+
     await page.keyboard.press('Enter');
     await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
     await expect(next).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('.preview h1')).toHaveText('Budget plan for next year');
+  });
+
+  test('"Prev" and "Next" are disabled while the open article is not in the list', async ({ page, app }) => {
+    await page.goto(`/feeds/${app.ids.beta}/articles/${app.ids.lambda}`);
+    await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
+    await expect(page.locator('.preview-bar').getByRole('button', { name: 'Prev' })).toBeDisabled();
+    await expect(page.locator('.preview-bar').getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 
   test('a table of Analytics that is wider than the screen scrolls by itself, and the page does not move sideways', async ({ page }) => {

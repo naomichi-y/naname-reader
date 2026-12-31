@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { locale, t } from './i18n.js';
 import { ExpandIcon } from './icons.jsx';
@@ -65,7 +65,8 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
   // A button that was pressed at the end of the list is disabled and can no longer be pressed with the keyboard: the focus goes to the other one
   const previousButton = useRef(null);
   const nextButton = useRef(null);
-  useEffect(() => {
+  // Before the browser paints: it takes the focus off a disabled button by itself afterwards
+  useLayoutEffect(() => {
     const focused = document.activeElement;
     if (focused !== previousButton.current && focused !== nextButton.current) return;
     if (!focused.disabled) return;
@@ -82,14 +83,14 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
       {!selectedId && <p className="empty">{t('articles.preview_empty')}</p>}
       {/* The bar stays while the next article loads, so that the focus stays on the button that was pressed */}
       {selectedId && (
-        <div className="preview-bar">
+        <div className={`preview-bar${article ? '' : ' pending'}`}>
           <button
             className="link back"
             onClick={onBack}
           >
             {t('articles.back_to_list')}
           </button>
-          {fullLoading && <span className="toolbar-status">{t('articles.fetching_full_text')}</span>}
+          {article && fullLoading && <span className="toolbar-status">{t('articles.fetching_full_text')}</span>}
           {article && (
             <button className="link" onClick={() => onRead(article, !article.read_at)}>
               {article.read_at ? t('articles.mark_unread') : t('articles.mark_read')}
