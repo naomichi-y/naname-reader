@@ -23,6 +23,7 @@ const formDialogOpen = () => Boolean(document.querySelector('dialog.dialog[open]
 
 const MERGE_MAX_PAGES = 10;
 // The order of every list: newest first, then the larger ID
+const byNewest = (a, b) => b.published_at - a.published_at || b.id - a.id;
 const isAfter = (a, b) => a.published_at < b.published_at || (a.published_at === b.published_at && a.id <= b.id);
 
 export default function App() {
@@ -168,7 +169,7 @@ export default function App() {
         const known = new Set(list.map((a) => a.id));
         const added = fresh.filter((a) => !known.has(a.id));
         if (!added.length) return list;
-        return [...added, ...list].sort((a, b) => b.published_at - a.published_at || b.id - a.id);
+        return [...added, ...list].sort(byNewest);
       });
       setNext((current) => current ?? data.next);
       settle('merge');
@@ -207,7 +208,8 @@ export default function App() {
       if (seq !== requestSeq.current) return [];
       setArticles((list) => {
         const known = new Set(list.map((a) => a.id));
-        return [...list, ...data.articles.filter((a) => !known.has(a.id))];
+        // After a merge into a list that had no more to load, the next page holds articles newer than the ones listed last: keep the order of the list
+        return [...list, ...data.articles.filter((a) => !known.has(a.id))].sort(byNewest);
       });
       setNext(data.next);
       settle('more');
