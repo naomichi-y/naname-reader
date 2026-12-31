@@ -112,7 +112,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 ## Sidebar
 
 From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recommended feeds (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
-The footer has "Refresh all" and the account menu (Analytics, Settings, Keyboard shortcuts, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
+The footer has "Refresh all", "+ Add feed" (it opens the dialog for adding a feed from any screen, with the category that is open already chosen, and the feed that was added is then opened; [feeds.md](feeds.md)), and the account menu (Analytics, Settings, Keyboard shortcuts, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
 
 - Feeds and categories can be reordered by dragging. Dropping a feed onto another category moves it to that category.
 - With the keyboard, placing the focus on a row and pressing Alt + ↑ / ↓ moves it by one within the same group (a feed within the same category, a category among the categories). Moving to another category is done by editing the feed.
@@ -173,7 +173,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | File | What it checks | Corresponding document |
 |---|---|---|
 | `sidebar-sort.spec.js` | Reordering in the sidebar (categories, feeds, moving to a category, automatic scrolling while dragging, reordering with the keyboard), collapsing a category | "Sidebar" in this document |
-| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, read state, bookmarks, search, URLs, the browser's Back while the full-text modal of a tile is open, `j` at the end of the listed articles, notices, the full names in the sidebar, the list of keyboard shortcuts | [articles.md](articles.md), [home-search.md](home-search.md) |
+| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, read state, bookmarks, search, URLs, the browser's Back while the full-text modal of a tile is open, `j` at the end of the listed articles, notices, the full names in the sidebar, the list of keyboard shortcuts, "+ Add feed" in the sidebar (the added feed is opened; a dismissed dialog and Back while adding) | [articles.md](articles.md), [home-search.md](home-search.md), [feeds.md](feeds.md) |
 | `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
 | `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, the close button of the translation pane, and the note on a translation that was cut partway | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
@@ -182,7 +182,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `home-recommended.spec.js` | AI picks on Home: the switch and its URL, the saved result and its summary, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
-| `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview, the tables of Analytics, that no screen scrolls sideways at 390px (every screen is opened; add a new screen to its list) | "Sidebar" in this document, [analytics.md](analytics.md) |
+| `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview, the buttons for the previous and the next article, the tables of Analytics, that no screen scrolls sideways at 390px (every screen is opened; add a new screen to its list) | "Sidebar" in this document, [articles.md](articles.md), [analytics.md](analytics.md) |
 | `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, renaming, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
 | `server.spec.js` | That the test server starts on another port when the chosen one was taken in the meantime | — |
 | `fixtures.js` | Shared preparation (the data, a logged-in page) | — |

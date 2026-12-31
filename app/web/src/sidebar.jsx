@@ -114,7 +114,7 @@ function AccountMenu({ me, scope, onSelect, onShortcuts, onError }) {
   );
 }
 
-export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onShortcuts, onError }) {
+export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categories, setFeeds, setCategories, bookmarkCount, refreshing, onReload, onRefreshAll, onAddFeed, onShortcuts, onError }) {
   const language = useLanguage();
   const totalUnread = feeds.reduce((sum, f) => sum + f.unread, 0);
   const [collapsed, setCollapsed] = useState(savedCollapsed);
@@ -234,6 +234,9 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
           onClick={onRefreshAll}
         >
           {refreshing ? t('nav.refreshing') : t('nav.refresh_all')}
+        </button>
+        <button className="link" onClick={onAddFeed}>
+          {t('feeds.add.button')}
         </button>
       </div>
       {me?.login && <AccountMenu me={me} scope={scope} onSelect={onSelect} onShortcuts={onShortcuts} onError={onError} />}
