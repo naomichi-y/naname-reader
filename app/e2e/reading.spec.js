@@ -883,3 +883,19 @@ test('the browser\'s Back closes the dialog for editing a feed', async ({ page }
   await expect(page).toHaveURL('/feeds');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+test('the full-text modal shows the feed name, the author and the time of publication below the title, as the preview does', async ({ page, app }) => {
+  app.db.prepare('UPDATE articles SET author = ? WHERE id = ?').run('Jane Doe', app.ids.lambda);
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const meta = page.locator('dialog.reader .article-meta');
+  await expect(meta).toHaveText(/^Alpha News · Jane Doe · .*\d{4}.*\d{1,2}:\d{2}/);
+  const shown = await meta.textContent();
+
+  await page.goto(`/categories/${app.ids.news}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview .article-meta')).toHaveText(shown);
+
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'Budget plan for next year' }).click();
+  await expect(page.locator('dialog.reader .article-meta')).toHaveText(/^Alpha News · [^·]*\d{1,2}:\d{2}/);
+});

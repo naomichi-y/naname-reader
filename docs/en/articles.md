@@ -41,6 +41,8 @@ The fetched full text is saved, and the saved copy is used from then on.
 | Translation (a line-drawn icon of a character next to the letter "A") | Switches between "Show {language} translation" and "Show original only". Original only at first. It is not colored |
 | Bookmark | Adds to or removes from the bookmarks |
 
+Below the title, the preview shows the feed name, the author when the article has one, and the date and time of publication. The full-text modal shows the same line below its title.
+
 The top of the full-text modal of the original article also has the icons for opening the original article in a new tab, copying the URL, summary, chat, translation, and bookmark. Articles opened from a tile on Home or in search can also be bookmarked here. When the full text could not be fetched, the feed content is shown with a note saying so. For articles without a URL of the original page, the open icon and the URL copy are not shown.
 
 The toolbar has "Mark as read / Mark as unread". On narrow screens (720px or less), where the list is not beside the article, "← Back to list" is also shown, with "‹ Prev" and "Next ›", which open the neighbouring article of the list as `k` and `j` do ("Keyboard shortcuts" below). Each is disabled when there is no article on its side, and both are while the open article is not in the list (opened from a link, or left out by "Unread only"). "Fetching full text…" is shown on a row of its own below them, so that the buttons do not move. The focus stays on the button that was pressed, and moves to the other one when that button becomes disabled, so the keyboard can go on.
