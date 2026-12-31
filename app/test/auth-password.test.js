@@ -60,6 +60,12 @@ test('every page redirects to setup while no account exists, and the API returns
   assert.match(await page.text(), /name="code"/);
 });
 
+test('the setup page says where the code is for both ways of starting the app', async () => {
+  const html = await (await app.request('/auth/setup')).text();
+  assert.match(html, /docker logs naname-reader/);
+  assert.match(html, /docker compose logs app/);
+});
+
 test('setup does not register when the code printed to the log does not match, and repeated failures are throttled', async () => {
   assert.match(currentSetupCode(), /^\d{4}-\d{4}-\d{4}$/);
   const wrong = await setup({ code: '0000-0000-0000x' });
