@@ -1,7 +1,10 @@
 import { test, expect, chooseLlm } from './fixtures.js';
 
+const SUMMARY = 'You have been opening articles about containers. The picks cover Kubernetes and AWS Lambda.';
 const save = (db, ids) =>
-  db.prepare("INSERT INTO settings (key, value) VALUES ('article_recommendations', ?)").run(JSON.stringify({ at: Date.now(), based_on: 6, candidates: 5, ids }));
+  db
+    .prepare("INSERT INTO settings (key, value) VALUES ('article_recommendations', ?)")
+    .run(JSON.stringify({ at: Date.now(), based_on: 6, candidates: 5, ids, summary: SUMMARY }));
 const open = (db, n) => db.prepare("UPDATE articles SET read_at = id, read_by = 'article' WHERE id IN (SELECT id FROM articles ORDER BY id LIMIT ?)").run(n);
 const shot = async (page, name) => {
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
@@ -21,6 +24,7 @@ test('Home opens with the latest articles and switches to the AI picks and back;
   await expect(picks).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.tile-title')).toHaveText(['Kubernetes tips', 'AWS Lambda update']);
   await expect(page.getByText(/^Last updated: .+$/)).toBeVisible();
+  await expect(page.locator('.home-summary')).toHaveText(SUMMARY);
   await shot(page, 'home-picks');
   await page.reload();
   await expect(page.locator('.tile')).toHaveCount(2);
@@ -46,9 +50,11 @@ test('nothing is chosen by opening the AI picks; the button asks the server once
   const choose = page.getByRole('button', { name: 'Choose articles' });
   await expect(choose).toBeEnabled();
   await expect(page.locator('.tile')).toHaveCount(0);
+  await expect(page.locator('.home-summary')).toHaveCount(0);
   expect(posts).toBe(0);
   await choose.click();
   await expect(page.locator('.tile-title')).toHaveText(['News from Gamma']);
+  await expect(page.locator('.home-summary')).toHaveText(SUMMARY);
   await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
   expect(posts).toBe(1);
 });
