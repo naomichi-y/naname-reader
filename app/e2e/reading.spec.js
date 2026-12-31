@@ -519,7 +519,6 @@ test('the URL of an article opened from a tile opens it again over the same tile
     await expect(reader).toHaveCount(0);
     await expect(page).toHaveURL(tiles + query);
     await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
-    if (tiles === '/') await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toHaveClass(/read/);
   }
 
   await page.goto('/search/Lambda');
@@ -599,6 +598,56 @@ test('the URL of an article that no longer exists opens the tiles with an error,
   await expect(error).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL('/feeds');
+});
+
+test('the tile of an article opened from its URL takes the read appearance, before the tiles are loaded again', async ({ page, app }) => {
+  // The tiles never learn from the server that the article was read
+  await page.route('**/api/articles/*/read', (route) => route.fulfill({ json: { read_at: Date.now() } }));
+  const reader = page.locator('dialog.reader');
+  for (const tiles of ['/', '/search/Lambda']) {
+    await page.goto(`${tiles === '/' ? '' : tiles}/articles/${app.ids.lambda}`);
+    await expect(reader).toBeVisible();
+    await reader.locator('.reader-head .reader-close').click();
+    await expect(reader).toHaveCount(0);
+    await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toHaveClass(/read/);
+  }
+});
+
+test('the same tiles pressed in the sidebar, or an article that fails after another screen was opened, while a reloaded tile modal is still loading: one Back leads to the screen before, and no error is shown on the other screen', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  let release;
+  let held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await expect(page).toHaveURL('/');
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  release();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(reader).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+
+  await page.goForward();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader).toBeVisible();
+  app.db.prepare('DELETE FROM articles WHERE id = ?').run(app.ids.weather);
+  held = new Promise((resolve) => (release = resolve));
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  const answered = page.waitForResponse(/\/api\/articles\/\d+$/);
+  release();
+  await answered;
+  await expect(page.locator('.notice.error')).toHaveCount(0);
+  await expect(page).toHaveURL('/bookmarks');
 });
 
 test('the URL of an article of a tile stays in the address bar while the article loads', async ({ page, app }) => {
