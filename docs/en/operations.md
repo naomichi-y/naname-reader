@@ -20,7 +20,7 @@ The first time, you register an ID and a password on the setup screen (`/auth/se
 
 | Item | Rule |
 |---|---|
-| Setup code | While there is no account, a 12-digit code is created at startup and written to the log (the `[setup]` line of `docker compose logs app`). Registration requires this code. This is so that only people who can see the server log can register. It changes on every restart |
+| Setup code | While there is no account, a 12-digit code is created at startup and written to the log (the `[setup]` line of `docker compose logs app`, or of `docker logs naname-reader` with the published image; the setup page names both commands). Registration requires this code. This is so that only people who can see the server log can register. It changes on every restart |
 | ID | 1 to 64 characters (`LOGIN_MAX_CHARS`) |
 | Password | 10 characters or more (`PASSWORD_MIN_CHARS`), up to 200 characters. There are no conditions on the kinds of characters |
 | Storage | Stored in the `users` table as a scrypt hash (N=32768, r=8, p=1, 16-byte salt). The parameters and the salt are kept with it |
@@ -174,7 +174,7 @@ Pushing a tag of the form `v1.2.3` on a commit of `main` runs the workflow `.git
 - The commands of this document written as `docker compose exec app …` and `docker compose logs app` become `docker exec naname-reader …` and `docker logs naname-reader`. Where it says to apply a change of `.env` with `docker compose up -d`, remove the container and run `docker run` again, as for an upgrade.
 - When a run of the workflow fails, run it again (all jobs or only the failed ones), or delete the tag. A release tag left without its image keeps `latest` away from every lower release; after deleting it, run the workflow of the highest remaining release again to give it `latest` (when that run is too old to be started again, delete its tag and push it again on the same commit: nothing is built, and `latest` is finished). The run of a release that is not the highest says in a notice that `latest` was left where it was, with the higher tag. The run of a release whose tag is deleted before the tags are given fails and tags nothing; deleted after `latest` moved to it, the run fails and says to run the highest remaining release again.
 - An install that ran with `docker compose` has its data in the volume of compose, not in `naname-reader-data`. To keep the data, stop the compose app and mount that volume instead (`-v <name>:/data`, with the name ending in `_app_data` in `docker volume ls`).
-- The first push creates the package as private. Make it public once, in the settings of the package on GitHub; later versions stay public.
+- The package is public, like the repository: the first push of the workflow created it that way, and the image can be pulled without signing in.
 
 ## Scheduled jobs
 
