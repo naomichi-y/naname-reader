@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { HttpError } from './net.js';
-import { ask, line, parseArray, promptFeedName, promptTitle, recentlyOpened, MIN_ARTICLES } from './recommend.js';
+import { ask, line, parseArray, promptFeedName, promptTitle, recentlyOpened, RecommendError, MIN_ARTICLES } from './recommend.js';
 import { getLlmModel, getLanguage, languageName, getHomeHiddenCategories, readJsonSetting, writeSetting, UNCATEGORIZED, NONE } from './settings.js';
 import { t } from './i18n.js';
 
@@ -33,16 +33,28 @@ const candidates = () =>
     .all(Date.now() - CANDIDATE_DAYS * 24 * 60 * 60 * 1000, JSON.stringify(getHomeHiddenCategories()));
 
 // The picks are read apart from the summary, so that a summary that is cut off or is not valid JSON does not lose them
-function parseAnswer(text) {
-  const picks = /"picks"\s*:\s*(\[[^\]]*\])/.exec(text);
-  if (!picks) return { picks: parseArray(text), summary: '' };
-  let summary;
-  try {
-    summary = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).summary;
-  } catch {
-    summary = '';
+function answerObject(text) {
+  const start = text.indexOf('{');
+  for (let end = text.lastIndexOf('}'); start >= 0 && end > start; end = text.lastIndexOf('}', end - 1)) {
+    try {
+      const answer = JSON.parse(text.slice(start, end + 1));
+      if (Array.isArray(answer?.picks)) return answer;
+    } catch {
+      continue;
+    }
   }
-  return { picks: parseArray(picks[1]), summary: typeof summary === 'string' ? summary : '' };
+  return null;
+}
+
+function parseAnswer(text) {
+  const answer = answerObject(text);
+  if (answer) return { picks: answer.picks, summary: typeof answer.summary === 'string' ? answer.summary : '' };
+  const picks = /"picks"\s*:\s*(\[[^\]]*\])/.exec(text);
+  if (picks) return { picks: parseArray(picks[1]), summary: '' };
+  // An object without readable picks is not searched for an array: a bracket in its summary would be taken for the picks
+  const object = text.indexOf('{');
+  if (object >= 0 && object < text.indexOf('[')) throw new RecommendError(t('recommend.unreadable'));
+  return { picks: parseArray(text), summary: '' };
 }
 
 export function parsePicks(text, articles) {

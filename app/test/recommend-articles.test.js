@@ -107,11 +107,18 @@ test('there is no summary when the answer is the array alone, when nothing is ch
   assert.throws(() => parsePicks('{"summary": "no picks"}', articles), RecommendError);
 });
 
-test('the picks are kept, without a summary, when the summary is cut off or is not valid JSON, and when there is text around the object', () => {
+test('an object without a list of picks is not read as picks, even with a bracketed number in its summary', () => {
+  const articles = [{ id: 100 }, { id: 101 }];
+  assert.throws(() => parsePicks('{"summary": "See [2]."}', articles), RecommendError);
+  assert.throws(() => parsePicks('{"picks": null, "summary": "The closest was article [1]."}', articles), RecommendError);
+});
+
+test('the picks are kept, without a summary, when the summary is cut off or is not valid JSON; text around the object and a list inside the list do not lose the summary', () => {
   const articles = [{ id: 100 }, { id: 101 }];
   assert.deepEqual(parsePicks('{"picks": [1], "summary": "cut off', articles), { ids: [100], summary: '' });
   assert.deepEqual(parsePicks('{"picks": [2, 1], "summary": "about "Rust" lately"}', articles), { ids: [101, 100], summary: '' });
-  assert.deepEqual(parsePicks('{"picks": [1], "summary": "s"} (format: {picks, summary})', articles), { ids: [100], summary: '' });
+  assert.deepEqual(parsePicks('Here: {"picks": [1], "summary": "s"} (format: {picks, summary})', articles), { ids: [100], summary: 's' });
+  assert.deepEqual(parsePicks('{"picks": [[9, 1], 2], "summary": "Nested."}', articles), { ids: [101], summary: 'Nested.' });
   assert.deepEqual(parsePicks('[{"picks": [2, 1], "summary": "In an array."}]', articles), { ids: [101, 100], summary: 'In an array.' });
   assert.throws(() => parsePicks('{"picks": [1, "summary": "no end of the list"}', articles), RecommendError);
 });
