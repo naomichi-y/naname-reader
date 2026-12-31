@@ -28,6 +28,14 @@ function Icon({ children }) {
   );
 }
 
+export function ChevronIcon({ open }) {
+  return (
+    <Icon>
+      <path d={open ? 'M3.5 6l4.5 4.5L12.5 6' : 'M6 3.5l4.5 4.5L6 12.5'} />
+    </Icon>
+  );
+}
+
 export function BookmarkIcon() {
   return (
     <Icon>
