@@ -45,9 +45,13 @@ test.describe('when the viewport is 720px wide or less', () => {
     const box = await next.boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(390);
 
-    await previous.click();
+    await expect(previous).toBeFocused();
+
+    await page.keyboard.press('Enter');
     await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
-    await expect(next).toBeEnabled();
+    await expect(next).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.preview h1')).toHaveText('Budget plan for next year');
   });
 
   test('a table of Analytics that is wider than the screen scrolls by itself, and the page does not move sideways', async ({ page }) => {
