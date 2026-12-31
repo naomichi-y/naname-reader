@@ -46,15 +46,31 @@ jobs:
             echo "::error::The tag must look like v1.2.3 or v1.2.3-rc.1: $GITHUB_REF_NAME"
             exit 1
           fi
+          # The tag of an image holds 128 characters at most
+          if (( ${#GITHUB_REF_NAME} > 129 )); then
+            echo "::error::The tag is too long to be the tag of an image"
+            exit 1
+          fi
       - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # Only "not found" (404) lets the run go on: an error of the registry must not be read as "not published"
       - name: Refuse a version that is already published
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          if docker buildx imagetools inspect "$image:${GITHUB_REF_NAME#v}" > /dev/null 2>&1; then
-            echo "::error::$image:${GITHUB_REF_NAME#v} is already published. A published version is not replaced: push a new version"
+          version="${GITHUB_REF_NAME#v}"
+          status="$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
+            -H "Accept: application/vnd.oci.image.index.v1+json" \
+            "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
+          if [[ "$status" == 200 ]]; then
+            echo "::error::Version $version is already published. A published version is not replaced: push a new version"
+            exit 1
+          fi
+          if [[ "$status" != 404 ]]; then
+            echo "::error::Could not check whether version $version is published (HTTP $status)"
             exit 1
           fi
       # Each architecture is built on its own runner and pushed without a tag; the manifest job gives the pair its tags
@@ -90,29 +106,53 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # Run again after a failure, this job finds the version already tagged by its own commit and only finishes "latest"
       - name: Tag both architectures as one image
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AMD64: ${{ needs.build.outputs.amd64 }}
           ARM64: ${{ needs.build.outputs.arm64 }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version="${GITHUB_REF_NAME#v}"
-          tags=(--tag "$image:$version")
+          published="$RUNNER_TEMP/published.json"
+          status="$(curl -sS -o "$published" -w '%{http_code}' \
+            -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
+            -H "Accept: application/vnd.oci.image.index.v1+json" \
+            "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
+          tags=()
+          if [[ "$status" == 404 ]]; then
+            tags+=(--tag "$image:$version")
+            sources=("$image@$AMD64" "$image@$ARM64")
+            annotations=(
+              --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+              --annotation "index:org.opencontainers.image.version=$version"
+              --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA"
+              --annotation "index:org.opencontainers.image.licenses=MIT"
+            )
+          elif [[ "$status" == 200 ]]; then
+            if [[ "$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")" != "$GITHUB_SHA" ]]; then
+              echo "::error::Version $version is already published from another commit. A published version is not replaced: push a new version"
+              exit 1
+            fi
+            sources=("$image:$version")
+            annotations=()
+          else
+            echo "::error::Could not check whether version $version is published (HTTP $status)"
+            exit 1
+          fi
           # "latest" is the highest release: not a pre-release (v1.2.3-rc.1), and not a fix tagged later on an older line
           if [[ "$version" != *-* ]]; then
             highest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
-              sed 's#^refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+              sed 's#^refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | awk 'length($0) <= 129' | sort -V | tail -n 1)"
             if [[ -z "$highest" ]]; then
               echo "::error::Could not read the tags of the repository"
               exit 1
             fi
             if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then tags+=(--tag "$image:latest"); fi
           fi
-          docker buildx imagetools create "${tags[@]}" \
-            --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --annotation "index:org.opencontainers.image.version=$version" \
-            --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
-            --annotation "index:org.opencontainers.image.licenses=MIT" \
-            "$image@$AMD64" "$image@$ARM64"
+          if (( ${#tags[@]} > 0 )); then
+            docker buildx imagetools create "${tags[@]}" "${annotations[@]}" "${sources[@]}"
+          fi
           docker buildx imagetools inspect "$image:$version"
