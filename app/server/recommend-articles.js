@@ -1,6 +1,6 @@
 import { db } from './db.js';
 import { HttpError } from './net.js';
-import { ask, line, parseArray, promptFeedName, promptTitle, recentlyOpened, RecommendError, MIN_ARTICLES } from './recommend.js';
+import { ask, line, parseArray, promptFeedName, promptTitle, recentlyOpened, MIN_ARTICLES } from './recommend.js';
 import { getLlmModel, getLanguage, languageName, getHomeHiddenCategories, readJsonSetting, writeSetting, UNCATEGORIZED, NONE } from './settings.js';
 import { t } from './i18n.js';
 
@@ -32,18 +32,17 @@ const candidates = () =>
     `)
     .all(Date.now() - CANDIDATE_DAYS * 24 * 60 * 60 * 1000, JSON.stringify(getHomeHiddenCategories()));
 
-// A model that answers with the array alone, as asked before the summary existed, still gives its picks
+// The picks are read apart from the summary, so that a summary that is cut off or is not valid JSON does not lose them
 function parseAnswer(text) {
-  const start = text.indexOf('{');
-  if (start < 0 || start > text.indexOf('[')) return { picks: parseArray(text), summary: '' };
-  let answer;
+  const picks = /"picks"\s*:\s*(\[[^\]]*\])/.exec(text);
+  if (!picks) return { picks: parseArray(text), summary: '' };
+  let summary;
   try {
-    answer = JSON.parse(text.slice(start, text.lastIndexOf('}') + 1));
+    summary = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).summary;
   } catch {
-    throw new RecommendError(t('recommend.unreadable'));
+    summary = '';
   }
-  if (!Array.isArray(answer?.picks)) throw new RecommendError(t('recommend.unreadable'));
-  return { picks: answer.picks, summary: typeof answer.summary === 'string' ? answer.summary : '' };
+  return { picks: parseArray(picks[1]), summary: typeof summary === 'string' ? summary : '' };
 }
 
 export function parsePicks(text, articles) {

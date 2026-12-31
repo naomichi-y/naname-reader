@@ -42,7 +42,7 @@ The LLM chooses, from the unread articles, the ones close to the articles opened
 | When the button is disabled | Fewer than 5 opened articles, or no unread article to choose from |
 | When no LLM model is chosen | The switch is not shown. The screen opened by its URL asks to choose a model |
 
-- The LLM answers with a JSON object: the numbers given to the articles (`picks`) and the summary (`summary`). Numbers that were not sent and repeated ones are dropped. An answer that is only the array of numbers is accepted too, without a summary.
+- The LLM answers with a JSON object: the numbers given to the articles (`picks`) and the summary (`summary`). Numbers that were not sent and repeated ones are dropped. An answer that is only the array of numbers is accepted too, without a summary. The numbers are read apart from the summary, so a summary that is cut off or is not valid JSON leaves the choice without a summary and does not fail it.
 - The summary adds to the output tokens of each choice (about a hundred); the number of calls does not change.
 - The browser loads the image of a tile from the site of the article. A publisher that gives every article its own image URL can therefore tell which of its articles were shown here. It learns nothing about the articles of other feeds. This is accepted: preventing it would mean copying every image to the server.
 - Errors are the same as for recommended feeds ("LLM call" in [recommendations.md](recommendations.md)). Having no unread article to choose from is also 400, without calling the LLM.

@@ -98,13 +98,24 @@ test(`the summary written with the picks is saved with them, as one line of at m
   assert.equal(articleRecommendations('a.id').summary, 's'.repeat(MAX_SUMMARY_CHARS));
 });
 
-test('there is no summary when the answer is the array alone, when nothing is chosen, when the summary is not text, and when none of the chosen articles is left', async () => {
+test('there is no summary when the answer is the array alone, when nothing is chosen, and when the summary is not text', () => {
   const articles = [{ id: 100 }, { id: 101 }];
   assert.deepEqual(parsePicks('[1]', articles), { ids: [100], summary: '' });
   assert.deepEqual(parsePicks('{"picks": [], "summary": "Nothing matched."}', articles), { ids: [], summary: '' });
   assert.deepEqual(parsePicks('{"picks": [2], "summary": {"text": "x"}}', articles), { ids: [101], summary: '' });
   assert.throws(() => parsePicks('{"summary": "no picks"}', articles), RecommendError);
-  assert.throws(() => parsePicks('{"picks": [1], "summary": "cut off', articles), RecommendError);
+});
+
+test('the picks are kept, without a summary, when the summary is cut off or is not valid JSON, and when there is text around the object', () => {
+  const articles = [{ id: 100 }, { id: 101 }];
+  assert.deepEqual(parsePicks('{"picks": [1], "summary": "cut off', articles), { ids: [100], summary: '' });
+  assert.deepEqual(parsePicks('{"picks": [2, 1], "summary": "about "Rust" lately"}', articles), { ids: [101, 100], summary: '' });
+  assert.deepEqual(parsePicks('{"picks": [1], "summary": "s"} (format: {picks, summary})', articles), { ids: [100], summary: '' });
+  assert.deepEqual(parsePicks('[{"picks": [2, 1], "summary": "In an array."}]', articles), { ids: [101, 100], summary: 'In an array.' });
+  assert.throws(() => parsePicks('{"picks": [1, "summary": "no end of the list"}', articles), RecommendError);
+});
+
+test('the summary of a saved choice is not shown once none of the chosen articles is left', async () => {
 
   readMany(MIN_ARTICLES);
   const only = article('Only');
