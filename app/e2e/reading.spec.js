@@ -575,13 +575,17 @@ test('another screen opened, or the list of keyboard shortcuts shown, while the 
   await expect(reader).toHaveCount(0);
 });
 
-test('the URL of an article that no longer exists opens the tiles with an error, and the URL becomes the one of the tiles; the same after a reload with the modal of an article deleted since', async ({ page, app }) => {
+test('the URL of an article that no longer exists opens the tiles with an error, and the URL becomes the one of the tiles, with one Back leading to the screen before; the same after a reload with the modal of an article deleted since', async ({ page, app }) => {
   const error = page.locator('.notice.error');
+  await page.goto('/feeds');
   await page.goto('/search/Lambda/articles/999999');
   await expect(error).toBeVisible();
   await expect(page).toHaveURL('/search/Lambda');
   await expect(page.locator('dialog.reader')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(error).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
 
   await page.goto('/search/weather');
   await page.locator('.tile', { hasText: 'Weekend weather' }).click();
@@ -592,6 +596,9 @@ test('the URL of an article that no longer exists opens the tiles with an error,
   await expect(page).toHaveURL('/search/weather');
   await expect(page.locator('dialog.reader')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(error).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
 });
 
 test('the URL of an article of a tile stays in the address bar while the article loads', async ({ page, app }) => {

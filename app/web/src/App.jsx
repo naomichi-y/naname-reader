@@ -239,44 +239,8 @@ export default function App() {
   const tileSeq = useRef(0);
   const tileOpen = useRef(false);
   const tileBack = useRef(null);
-  // The entry of a dialog that a reload could not open again: left marked, Forward could never get past it later
-  const dropTileEntry = (path) => {
-    if (window.history.state?.tile && !tileOpen.current && !tileBack.current) window.history.replaceState(null, '', path);
-  };
-  const openTileArticle = useCallback(
-    async (item) => {
-      const seq = ++tileSeq.current;
-      const screen = scopeRef.current;
-      try {
-        const data = await api.article(item.id);
-        // The entry of the dialog closed just before is still being taken out of the history
-        await tileBack.current?.done;
-        // Not over a dialog that was opened while the article was loading (the list of keyboard shortcuts)
-        if (seq !== tileSeq.current || screen !== scopeRef.current) return;
-        if (document.querySelector('dialog[open]')) return dropTileEntry(buildPath(screen, null));
-        // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
-        const path = buildPath(screen, data.article.id);
-        if (window.history.state?.tile) window.history.replaceState({ tile: true }, '', path);
-        else window.history.pushState({ tile: true }, '', path);
-        setTileArticle(data.article);
-        settle('open');
-        setRead(data.article, true, { auto: true });
-      } catch (err) {
-        if (seq === tileSeq.current && screen === scopeRef.current) dropTileEntry(buildPath(screen, null));
-        failAs('open', err);
-      }
-    },
-    [setRead, failAs, settle],
-  );
-  tileOpen.current = Boolean(tileArticle);
-  const dropTileArticle = useCallback(() => {
-    // There is no preview, so reverting "show translation too" to original only is done here
-    if (tileOpen.current) shownStore.set(null);
-    tileSeq.current++; // Even if an article is loading, do not open it after closing
-    setTileArticle(null);
-  }, []);
-  const closeTileArticle = useCallback(() => {
-    dropTileArticle();
+  // Steps back over the entry of the dialog, onto the tiles
+  const leaveTileEntry = useCallback(() => {
     if (!window.history.state?.tile || tileBack.current) return;
     let finish;
     const pending = { done: new Promise((resolve) => (finish = resolve)), finish };
@@ -290,7 +254,44 @@ export default function App() {
       if (window.history.state?.tile) window.history.replaceState(null, '', buildPath(scopeRef.current, null));
       finish();
     }, TILE_BACK_WAIT_MS);
-  }, [dropTileArticle]);
+  }, []);
+  const openTileArticle = useCallback(
+    async (item) => {
+      const seq = ++tileSeq.current;
+      const screen = scopeRef.current;
+      try {
+        const data = await api.article(item.id);
+        // The entry of the dialog closed just before is still being taken out of the history
+        await tileBack.current?.done;
+        // Not over a dialog that was opened while the article was loading (the list of keyboard shortcuts)
+        if (seq !== tileSeq.current || screen !== scopeRef.current) return;
+        // A dialog that a reload does not open again leaves its entry, as one that was closed does
+        if (document.querySelector('dialog[open]')) return tileOpen.current || leaveTileEntry();
+        // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
+        const path = buildPath(screen, data.article.id);
+        if (window.history.state?.tile) window.history.replaceState({ tile: true }, '', path);
+        else window.history.pushState({ tile: true }, '', path);
+        setTileArticle(data.article);
+        settle('open');
+        setRead(data.article, true, { auto: true });
+      } catch (err) {
+        if (seq === tileSeq.current && screen === scopeRef.current && !tileOpen.current) leaveTileEntry();
+        failAs('open', err);
+      }
+    },
+    [setRead, failAs, settle, leaveTileEntry],
+  );
+  tileOpen.current = Boolean(tileArticle);
+  const dropTileArticle = useCallback(() => {
+    // There is no preview, so reverting "show translation too" to original only is done here
+    if (tileOpen.current) shownStore.set(null);
+    tileSeq.current++; // Even if an article is loading, do not open it after closing
+    setTileArticle(null);
+  }, []);
+  const closeTileArticle = useCallback(() => {
+    dropTileArticle();
+    leaveTileEntry();
+  }, [dropTileArticle, leaveTileEntry]);
 
   // Removing a bookmark in the bookmark list does not remove it from the list right away (a mistaken press can be undone)
   const setBookmark = useCallback(
