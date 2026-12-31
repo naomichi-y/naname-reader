@@ -157,6 +157,21 @@ docker compose logs --tail 20 app  # 起動を確認する
 - テーブルや列の追加は、起動時に `db.js` が行います。別途の移行作業は不要です。
 - 画面の HTML と API の応答は、ログアウト後に直前の画面が出ないように、ブラウザに保存させません（`no-store`）。`/assets/` 以下は内容のハッシュがファイル名に入るので長く保持させます。反映後は、ブラウザを再読み込みすれば新しい画面になります。
 
+### 公開イメージ
+
+`v1.2.3` の形のタグをプッシュすると、ワークフロー `.github/workflows/publish.yml` が走り、`app/Dockerfile` の本番の段をビルドして、GitHub Container Registry に `ghcr.io/naomichi-y/naname-reader` としてプッシュします。
+
+| 項目 | 内容 |
+|---|---|
+| アーキテクチャ | `amd64` と `arm64`。それぞれ同じアーキテクチャのランナーでビルドし、1 つのタグにまとめる |
+| タグ | `v` を除いたバージョン（`1.2.3`）と `latest`。プレリリース（`v1.2.3-rc.1`）はバージョンだけで、`latest` にはしない |
+| ほかの形のタグ | ビルドの前にワークフローが失敗し、何もプッシュしない |
+| 認証 | その実行の `GITHUB_TOKEN`（`packages: write`）。シークレットの設定は要らない |
+| 動かし方 | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`。変数は `--env-file .env` で渡す。データは `/data` にマウントしたボリュームにあり、バージョンアップは `docker pull` のあとコンテナを起動し直す |
+
+- イメージにあるのは本番モードだけです。`APP_ENV` と `APP_PORT` は、アプリではなく `compose.yaml` が読む変数なので、ここでは何もしません（ポートは `-p` で選びます）。
+- 最初のプッシュでは、パッケージは非公開で作られます。GitHub のパッケージの設定で、一度だけ公開に変えてください。以後のバージョンは公開のままです。
+
 ## 定期実行
 
 | 処理 | 間隔 |

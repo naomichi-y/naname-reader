@@ -43,6 +43,16 @@ docker compose up -d --build
 
 Open `http://localhost:3100/`. The setup page asks for a code; find it with `docker compose logs app | grep setup`, then choose an ID and a password of 10 characters or more. Add feeds with **+ Add feed** in the sidebar or from **Settings**, by site URL, feed URL, or OPML file.
 
+To run a released version without cloning the repository, use the image on GitHub Container Registry (for `amd64` and `arm64`; the tags are the version numbers, such as `0.2.0`, and `latest`):
+
+```sh
+docker run -d --name naname-reader --restart unless-stopped \
+  -p 127.0.0.1:3100:3000 -v naname-reader-data:/data \
+  ghcr.io/naomichi-y/naname-reader:latest
+```
+
+The setup code is then in `docker logs naname-reader 2>&1 | grep setup`. To set the variables of `.env`, add `--env-file .env`.
+
 The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader from another machine, serve it over HTTPS.
 
 ## Translation and summary engines

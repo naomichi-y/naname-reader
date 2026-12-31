@@ -157,6 +157,21 @@ docker compose logs --tail 20 app  # Check the startup
 - Tables and columns are added by `db.js` at startup. No separate migration work is needed.
 - The HTML of the UI and the API responses are not kept by the browser (`no-store`), so that what was on the screen cannot be shown again after logout, and the files under `/assets/` are kept for a long time because the hash of the content is in the file name. After applying a change, reloading the browser gives you the new UI.
 
+### Published image
+
+Pushing a tag of the form `v1.2.3` runs the workflow `.github/workflows/publish.yml`, which builds the production stage of `app/Dockerfile` and pushes it to GitHub Container Registry as `ghcr.io/naomichi-y/naname-reader`.
+
+| Item | Content |
+|---|---|
+| Architectures | `amd64` and `arm64`, each built on a runner of its own architecture and joined under one tag |
+| Tags | The version without the `v` (`1.2.3`), and `latest`. A pre-release (`v1.2.3-rc.1`) gets only its version, not `latest` |
+| A tag of another form | The workflow fails before it builds, and nothing is pushed |
+| Credentials | The `GITHUB_TOKEN` of the run, with `packages: write`. No secret needs to be set |
+| Running it | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`. The variables are passed with `--env-file .env`, the data is in the volume mounted at `/data`, and an upgrade is `docker pull` followed by starting the container again |
+
+- The image has only the production mode: `APP_ENV` and `APP_PORT` are read by `compose.yaml`, not by the app, so they do nothing here (the port is chosen with `-p`).
+- The first push creates the package as private. Make it public once, in the settings of the package on GitHub; later versions stay public.
+
 ## Scheduled jobs
 
 | Job | Interval |
