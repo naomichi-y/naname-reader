@@ -113,19 +113,23 @@ export function PageHeader({ title, onMenu, children }) {
 export function Tabs({ tabs, tab, onTab, label }) {
   return (
     <div className="tabs" role="tablist" aria-label={label}>
-      {tabs.map(([id, text, unavailable]) => (
-        <button
-          key={id}
-          role="tab"
-          aria-selected={tab === id}
-          aria-disabled={unavailable ? true : undefined}
-          title={unavailable || undefined}
-          className={`tab ${tab === id ? 'active' : ''}`}
-          onClick={() => unavailable || onTab(id)}
-        >
-          {text}
-        </button>
-      ))}
+      {tabs.map(([id, text, reason]) => {
+        // The tab that is open (by its URL) is shown as open: its screen says what is missing
+        const unavailable = tab !== id && reason;
+        return (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            aria-disabled={unavailable ? true : undefined}
+            title={unavailable || undefined}
+            className={`tab ${tab === id ? 'active' : ''}`}
+            onClick={() => unavailable || onTab(id)}
+          >
+            {text}
+          </button>
+        );
+      })}
     </div>
   );
 }

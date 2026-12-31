@@ -82,6 +82,8 @@ test('with no LLM model chosen, the tab of the AI picks is shown but cannot be u
   await expect(page.locator('.tile')).toHaveCount(4);
   await page.goto('/recommended');
   await expect(page.getByText('No LLM model is chosen.')).toBeVisible();
+  await expect(picks).toHaveAttribute('aria-selected', 'true');
+  await expect(picks).not.toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('tab', { name: 'Latest', exact: true }).click();
   await expect(page).toHaveURL('/');
 });
@@ -95,4 +97,20 @@ test('on a narrow screen the AI picks fit the width', async ({ page, app }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole('tab', { name: 'AI のおすすめ' })).toBeInViewport({ ratio: 1 });
   await shot(page, 'home-picks-narrow');
+});
+
+test('until the settings arrive, the tab of the AI picks is not shown as unavailable', async ({ page }) => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route('**/api/settings', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/');
+  const picks = page.getByRole('tab', { name: 'AI picks' });
+  await expect(picks).toBeVisible();
+  await expect(picks).not.toHaveAttribute('aria-disabled', 'true');
+  release();
+  await picks.click();
+  await expect(page).toHaveURL('/recommended');
 });
