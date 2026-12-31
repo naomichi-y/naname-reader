@@ -133,7 +133,10 @@ a { color: var(--accent); }
 /* The toggle is 24px square so that it is easy to press, and the names of the categories and the icons of the feeds start in one line after it */
 .nav-row.category { padding-left: 0; color: var(--muted); font-size: 12px; font-weight: 700; }
 .nav-row.feed { padding-left: 24px; }
-.group-toggle { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px -6px -3px 0; font-size: 10px; line-height: 1; }
+.group-toggle { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px -6px -3px 0; }
+.group-toggle .icon { width: 12px; height: 12px; stroke-width: 2; }
+/* Only where a pointer can hover: on a touch screen the colour would stay after a tap */
+@media (hover: hover) { .group-toggle:hover { color: var(--text); } }
 .favicon { flex: none; width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
 .favicon.placeholder {
   background: var(--border);

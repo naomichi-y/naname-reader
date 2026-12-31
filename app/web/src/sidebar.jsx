@@ -4,7 +4,7 @@ import { sameScope } from './routes.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { useFeedSorting } from './feed-sorting.js';
-import { BrandMark } from './icons.jsx';
+import { BrandMark, ChevronIcon } from './icons.jsx';
 import { AccountPhoto, Count, Favicon } from './ui.jsx';
 import { SearchForm } from './home.jsx';
 
@@ -192,7 +192,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
                   title={open ? t('nav.collapse_category', { name: group.name }) : t('nav.expand_category', { name: group.name })}
                   onClick={() => toggleGroup(group.id)}
                 >
-                  <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+                  <ChevronIcon open={open} />
                 </button>
               ) : (
                 <span className="group-toggle" />
