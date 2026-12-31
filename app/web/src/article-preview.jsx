@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { locale, t } from './i18n.js';
 import { ExpandIcon } from './icons.jsx';
@@ -7,7 +7,7 @@ import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useR
 import { BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection } from './article-actions.jsx';
 import { ChatButton, ChatPanel } from './chat.jsx';
 
-export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onRead, onBookmark, onOpenReader }) {
+export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onPrevious, onNext, onRead, onBookmark, onOpenReader }) {
   const [translateError, setTranslateError] = useState(null);
   const body = article && (article.full_html || article.content_html);
   const translation = article && (article.full_html ? article.translated_full_html : article.translated_html);
@@ -62,6 +62,18 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
     }
   };
 
+  // A button that was pressed at the end of the list is disabled and can no longer be pressed with the keyboard: the focus goes to the other one
+  const previousButton = useRef(null);
+  const nextButton = useRef(null);
+  // Before the browser paints: it takes the focus off a disabled button by itself afterwards
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (focused !== previousButton.current && focused !== nextButton.current) return;
+    if (!focused.disabled) return;
+    const other = focused === nextButton.current ? previousButton.current : nextButton.current;
+    if (!other.disabled) other.focus();
+  }, [onPrevious, onNext]);
+
   const originalPane = useRef(null);
   const translationPane = useRef(null);
   useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}`);
@@ -69,23 +81,35 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
   return (
     <main className="preview">
       {!selectedId && <p className="empty">{t('articles.preview_empty')}</p>}
+      {/* The bar stays while the next article loads, so that the focus stays on the button that was pressed */}
+      {selectedId && (
+        <div className={`preview-bar${article ? '' : ' pending'}`}>
+          <button
+            className="link back"
+            onClick={onBack}
+          >
+            {t('articles.back_to_list')}
+          </button>
+          {article && fullLoading && <span className="toolbar-status">{t('articles.fetching_full_text')}</span>}
+          {article && (
+            <button className="link" onClick={() => onRead(article, !article.read_at)}>
+              {article.read_at ? t('articles.mark_unread') : t('articles.mark_read')}
+            </button>
+          )}
+        <span className="step">
+          <button className="link" ref={previousButton} disabled={!onPrevious} onClick={onPrevious}>
+            {t('articles.previous')}
+          </button>
+          <button className="link" ref={nextButton} disabled={!onNext} onClick={onNext}>
+            {t('articles.next')}
+          </button>
+        </span>
+      </div>
+      )}
       {selectedId && !article && <p className="empty">{t('common.loading')}</p>}
       {article && !readerOpen && <ChatPanel article={article} me={me} />}
       {article && (
         <>
-          <div className="preview-bar">
-            <button
-              className="link back"
-              onClick={onBack}
-            >
-              {t('articles.back_to_list')}
-            </button>
-            {fullLoading && <span className="toolbar-status">{t('articles.fetching_full_text')}</span>}
-            <button className="link" onClick={() => onRead(article, !article.read_at)}>
-              {article.read_at ? t('articles.mark_unread') : t('articles.mark_read')}
-            </button>
-          </div>
-
           <div className="pane" key={`original-${article.id}`} ref={originalPane} style={originalSize}>
             <article>
               <h1>
