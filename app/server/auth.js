@@ -1,22 +1,24 @@
 // The public domain is not kept in the settings. Anything that needs the domain (passkeys, origin checks) reads it from the destination (Host) of the incoming request
 import { createHmac, randomBytes, randomInt, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 import { promisify } from 'node:util';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
   generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
-import { db } from './db.js';
+import { db, transaction } from './db.js';
 import { t } from './i18n.js';
-import { getDisplayLanguage, getTheme } from './settings.js';
+import { page, field, errorLine, escapeHtml } from './auth-page.js';
+import { readSetting, writeSetting } from './settings.js';
 
 const env = (name) => (process.env[name] || '').trim();
 
 const secret = (() => {
   if (env('SESSION_SECRET')) return env('SESSION_SECRET');
-  const saved = db.prepare("SELECT value FROM settings WHERE key = 'session_secret'").get()?.value;
+  const saved = readSetting('session_secret');
   if (saved) return saved;
   const created = randomBytes(48).toString('base64url');
-  db.prepare("INSERT INTO settings (key, value) VALUES ('session_secret', ?)").run(created);
+  writeSetting('session_secret', created);
   return created;
 })();
 
@@ -55,60 +57,12 @@ const safeNext = (value) => {
   } catch {
     return '/';
   }
-  if (url.origin !== NEXT_BASE || url.pathname.startsWith('/auth/')) return '/';
+  if (url.origin !== NEXT_BASE || url.pathname.startsWith('//') || url.pathname.startsWith('/auth/')) return '/';
   return url.pathname + url.search + url.hash;
 };
 
-const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-
-const COLOR_SCHEMES = { system: 'light dark', light: 'light', dark: 'dark', violet: 'light', sky: 'light', midnight: 'dark' };
-
-// The app's CSS cannot be read without logging in, so only what is needed is written here (when changing colors, update both web/src/styles.css and here)
-const DARK_COLORS = '--bg:#17191c;--panel:#1e2125;--border:#2e3238;--text:#e6e8eb;--muted:#98a1ad;--accent:#6cc48d;--error:#f2b8b5';
-const PAGE_STYLE = `:root{--bg:#fff;--panel:#f6f7f8;--border:#e3e5e8;--text:#1d2125;--muted:#6b7480;--accent:#2b7a4b;--error:#b3261e;color-scheme:light dark}
-:root[data-theme="light"]{color-scheme:light}
-:root[data-theme="dark"]{color-scheme:dark;${DARK_COLORS}}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${DARK_COLORS}}}
-:root[data-theme="violet"]{color-scheme:light;--bg:#fff;--panel:#f6f5fa;--border:#e2dfec;--text:#1f1d2b;--muted:#6a6680;--accent:#6a3fc0;--error:#b3261e}
-:root[data-theme="sky"]{color-scheme:light;--bg:#fff;--panel:#f3f6fa;--border:#dde3ec;--text:#1a2230;--muted:#64708a;--accent:#2563b8;--error:#b3261e}
-:root[data-theme="midnight"]{color-scheme:dark;--bg:#131a26;--panel:#19212f;--border:#2a3547;--text:#e3e8f0;--muted:#93a0b5;--accent:#7aa7f0;--error:#f2b8b5}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:10vh 16px 32px;background:var(--panel);color:var(--text);font:14px/1.6 system-ui,-apple-system,'Hiragino Sans','Noto Sans JP',sans-serif}
-.brand{display:flex;align-items:center;gap:8px;margin-bottom:20px}
-.brand svg{width:30px;height:30px;fill:var(--accent)}
-.brand span{font-size:22px;letter-spacing:-0.01em}
-.brand strong{font-weight:700;color:var(--accent)}
-main{width:100%;max-width:380px;padding:24px 28px 28px;background:var(--bg);border:1px solid var(--border);border-radius:10px}
-h1{margin:0 0 12px;font-size:17px;font-weight:600}
-p{margin:0 0 12px}
-form{display:flex;flex-direction:column}
-label{margin:12px 0 4px;font-size:13px;color:var(--muted)}
-input{width:100%;padding:7px 10px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:6px}
-input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-button{width:100%;margin-top:20px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;color:var(--bg);background:var(--accent);border:1px solid var(--accent);border-radius:6px}
-button.secondary{margin-top:0;color:var(--text);background:none;border-color:var(--border)}
-button:disabled{cursor:default;opacity:.5}
-a{color:var(--accent);text-decoration:none}
-a:hover{text-decoration:underline}
-.error{color:var(--error);font-size:13px}
-.note{margin:4px 0 0;font-size:12px;color:var(--muted)}
-.or{display:flex;align-items:center;gap:12px;margin:20px 0 16px;font-size:12px;color:var(--muted)}
-.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--border)}
-main>:last-child{margin-bottom:0}`;
-const BRAND = `<div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(8 0) skewX(-14)"><rect x="8" y="8" width="6" height="48" rx="3"/><rect x="20" y="10" width="36" height="11" rx="4"/><rect x="20" y="26.5" width="28" height="11" rx="4" opacity="0.5"/><rect x="20" y="43" width="18" height="11" rx="4" opacity="0.28"/></g></svg><span>Naname <strong>Reader</strong></span></div>`;
-
-const page = (c, status, title, message, link, body = '') =>
-  c.html(
-    `<!doctype html><html lang="${getDisplayLanguage()}" data-theme="${getTheme()}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="${COLOR_SCHEMES[getTheme()]}">
-<title>${title} - Naname Reader</title>
-<style>${PAGE_STYLE}</style>
-<body>${BRAND}<main>
-<h1>${title}</h1>${message ? `<p>${message}</p>` : ''}${body}${link ? `<p><a href="${link.href}">${link.text}</a></p>` : ''}</main></body></html>`,
-    status,
-  );
-
 const SESSION_MS = () => SESSION_DAYS * 86400000;
-export const LOGIN_MAX_CHARS = 64;
+const LOGIN_MAX_CHARS = 64;
 export const PASSWORD_MIN_CHARS = 10;
 // Keep overly long passwords from making the hash computation expensive
 const PASSWORD_MAX_CHARS = 200;
@@ -123,6 +77,10 @@ const iconTypeOf = (bytes) => {
   return null;
 };
 const iconVersion = () => db.prepare('SELECT icon_updated_at FROM users WHERE id = 1').get()?.icon_updated_at ?? null;
+
+// Not a count: with an old copy of the database, whose signing secret may still be in use, the next number could be guessed
+const newTokenVersion = () => randomInt(2 ** 48 - 1);
+const endSessions = () => db.prepare('UPDATE users SET token_version = ? WHERE id = 1').run(newTokenVersion());
 
 const getUser = () => db.prepare('SELECT login, password_hash, token_version FROM users WHERE id = 1').get() ?? null;
 
@@ -151,13 +109,24 @@ const sameText = (a, b) => {
 const FREE_ATTEMPTS = 5;
 const FIRST_WAIT_MS = 30_000;
 const MAX_WAIT_MS = 15 * 60_000;
+const FORGET_AFTER_MS = 60 * 60_000;
 const attempts = new Map();
+// One IPv6 client usually holds a whole /64 and could take a new address for every attempt
+function networkOf(address) {
+  if (!isIPv6(address) || address.includes('%')) return address;
+  const full = new URL(`http://[${address}]/`).hostname.slice(1, -1);
+  if (full.startsWith('::ffff:')) return full;
+  const [left, right] = full.split('::').map((part) => part.split(':').filter(Boolean));
+  const groups = right ? [...left, ...Array(8 - left.length - right.length).fill('0'), ...right] : left;
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
 // The client address added by the reverse proxy in front (use the last value; the proxy drops or shifts forward any values written by the sender)
-const clientOf = (c) => (c.req.header('x-forwarded-for') || '').split(',').pop().trim() || 'unknown';
+const clientOf = (c) => networkOf((c.req.header('x-forwarded-for') || '').split(',').pop().trim()) || 'unknown';
 const MAX_TRACKED_CLIENTS = 10_000;
 const waitFor = (client) => Math.max(0, (attempts.get(client)?.until ?? 0) - Date.now());
 function failed(client) {
-  const fails = (attempts.get(client)?.fails ?? 0) + 1;
+  const last = attempts.get(client);
+  const fails = (last && last.until + FORGET_AFTER_MS > Date.now() ? last.fails : 0) + 1;
   const wait = fails < FREE_ATTEMPTS ? 0 : Math.min(FIRST_WAIT_MS * 2 ** (fails - FREE_ATTEMPTS), MAX_WAIT_MS);
   attempts.delete(client); // Re-insert to move it to the end of the oldest-first order
   attempts.set(client, { fails, until: Date.now() + wait });
@@ -191,6 +160,7 @@ export const currentSetupCode = () => setupCode;
 
 // Origin cannot be relied on (Referrer-Policy is no-referrer, so it is null even for same-site forms), so check Sec-Fetch-Site.
 // For old browsers and commands without Sec-Fetch-Site, compare the host of Origin (the proxy in front strips HTTPS, so http vs https is not compared)
+const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 const sameOrigin = (c) => {
   const site = c.req.header('sec-fetch-site');
   if (site) return site === 'same-origin';
@@ -202,9 +172,6 @@ const sameOrigin = (c) => {
     return false;
   }
 };
-
-const field = (label, name, attrs = '') => `<label for="${name}">${label}</label><input id="${name}" name="${name}" ${attrs}>`;
-const errorLine = (message) => (message ? `<p class="error" role="alert">${escapeHtml(message)}</p>` : '');
 
 function setupPage(c, status, { error, login = '' } = {}) {
   return page(c, status, t('auth.setup.title'), t('auth.setup.hint'), null,
@@ -281,6 +248,23 @@ const originIn = (response) => {
     return null;
   }
 };
+// A body of null is valid JSON too, and reading a property of it would throw before the failure is counted
+const jsonBody = async (c) => (await c.req.json().catch(() => null)) ?? {};
+const sessionEnded = (c) => c.json({ error: t('auth.login.required') }, 401);
+// For the account changes that ask for the current password. The session is checked after the body has been read, because the request can be held open
+async function withCurrentPassword(c) {
+  const client = clientOf(c);
+  const body = await jsonBody(c);
+  if (!currentSession(c)) return { refused: sessionEnded(c) };
+  const user = getUser();
+  const wait = beginAttempt(client);
+  if (wait) return { refused: c.json({ error: waitMessage(wait) }, 429) };
+  if (!(await verifyPassword(String(body.current ?? ''), user.password_hash))) {
+    return { refused: c.json({ error: t('api.account.current_password_wrong') }, 403) };
+  }
+  attempts.delete(client);
+  return { body, user };
+}
 export const MAX_PASSKEYS = 10;
 export const PASSKEY_NAME_MAX_CHARS = 50;
 const CHALLENGE_COOKIE = 'naname_webauthn';
@@ -331,14 +315,13 @@ function installPasskeys(app) {
 
   app.post('/auth/passkey', async (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403);
-    const user = getUser();
-    const client = clientOf(c);
-    const refuse = (status = 401) => c.json({ error: t('auth.passkey.sign_in_error') }, status);
-    if (!user) return refuse();
-    if (waitFor(client)) return c.json({ error: waitMessage(waitFor(client)) }, 429);
-    const body = await c.req.json().catch(() => ({}));
-    const challenge = takeChallenge(c, 'login');
+    // Not slowed down after failures: a signature cannot be guessed, and others at the same address could keep the owner out
+    const refuse = () => c.json({ error: t('auth.passkey.sign_in_error') }, 401);
+    if (!getUser()) return refuse();
+    const body = await jsonBody(c);
     const row = typeof body.response?.id === 'string' ? db.prepare('SELECT * FROM passkeys WHERE credential_id = ?').get(body.response.id) : null;
+    // Remembered only for a key that exists: anyone can ask for challenges, and the used ones are kept in memory
+    const challenge = row ? takeChallenge(c, 'login') : null;
     let verified = false;
     let newCounter = 0;
     if (challenge && row) {
@@ -357,12 +340,12 @@ function installPasskeys(app) {
         verified = false;
       }
     }
-    if (!verified) {
-      failed(client);
-      return refuse();
-    }
+    if (!verified) return refuse();
+    // The key or the account can have been removed while the signature was checked, and a new key can get the id of a deleted one
+    const user = getUser();
+    if (!user || !db.prepare('SELECT 1 FROM passkeys WHERE id = ? AND credential_id = ? AND public_key = ?').get(row.id, row.credential_id, row.public_key)) return refuse();
     db.prepare('UPDATE passkeys SET counter = ?, last_used_at = ?, origin = COALESCE(origin, ?) WHERE id = ?').run(newCounter, Date.now(), originIn(body.response), row.id);
-    attempts.delete(client);
+    // The wrong passwords counted so far stay: with a passkey left on the account, clearing them here would allow any number of guesses
     startSession(c, user);
     return c.json({ ok: true, next: safeNext(body.next) });
   });
@@ -371,15 +354,8 @@ function installPasskeys(app) {
 
   // The password is required so that someone who merely gets to use a logged-in screen cannot add another way in
   app.post('/api/account/passkeys/options', async (c) => {
-    const user = getUser();
-    const client = clientOf(c);
-    const body = await c.req.json().catch(() => ({}));
-    const wait = beginAttempt(client);
-    if (wait) return c.json({ error: waitMessage(wait) }, 429);
-    if (!(await verifyPassword(String(body.current ?? ''), user.password_hash))) {
-      return c.json({ error: t('api.account.current_password_wrong') }, 403);
-    }
-    attempts.delete(client);
+    const { user, refused } = await withCurrentPassword(c);
+    if (refused) return refused;
     const existing = listPasskeys();
     if (existing.length >= MAX_PASSKEYS) return c.json({ error: t('api.account.passkey_limit', { n: MAX_PASSKEYS }) }, 400);
     const options = await generateRegistrationOptions({
@@ -396,7 +372,7 @@ function installPasskeys(app) {
   });
 
   app.post('/api/account/passkeys', async (c) => {
-    const body = await c.req.json().catch(() => ({}));
+    const body = await jsonBody(c);
     const challenge = takeChallenge(c, 'register');
     if (!challenge) return c.json({ error: t('api.account.passkey_register_error') }, 400);
     let info = null;
@@ -413,6 +389,8 @@ function installPasskeys(app) {
       info = null;
     }
     if (!info) return c.json({ error: t('api.account.passkey_register_error') }, 400);
+    // The request can have been held open while the account was reset or its password changed
+    if (!currentSession(c)) return sessionEnded(c);
     const name = String(body.name ?? '').trim().slice(0, PASSKEY_NAME_MAX_CHARS) || t('api.account.passkey_default_name');
     const { changes } = db
       .prepare('INSERT OR IGNORE INTO passkeys (credential_id, public_key, counter, transports, name, created_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -421,9 +399,29 @@ function installPasskeys(app) {
     return c.json(passkeyList(), 201);
   });
 
-  app.delete('/api/account/passkeys/:id', (c) => {
-    const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
+  app.patch('/api/account/passkeys/:id', async (c) => {
+    const body = await jsonBody(c);
+    if (!currentSession(c)) return sessionEnded(c);
+    const name = String(body.name ?? '').trim().slice(0, PASSKEY_NAME_MAX_CHARS);
+    if (!name) return c.json({ error: t('api.account.passkey_name_required') }, 400);
+    const { changes } = db.prepare('UPDATE passkeys SET name = ? WHERE id = ?').run(name, Number(c.req.param('id')));
     if (!changes) return c.json({ error: t('api.account.passkey_not_found') }, 404);
+    return c.json(passkeyList());
+  });
+
+  // The password is required so that someone who merely gets to use a logged-in screen cannot delete the keys and log the owner out
+  app.delete('/api/account/passkeys/:id', async (c) => {
+    const { refused } = await withCurrentPassword(c);
+    if (refused) return refused;
+    if (!currentSession(c)) return sessionEnded(c);
+    const deleted = transaction(() => {
+      const { changes } = db.prepare('DELETE FROM passkeys WHERE id = ?').run(Number(c.req.param('id')));
+      // A lost device may hold a session started with this key, so end every session except this one
+      if (changes) endSessions();
+      return changes > 0;
+    });
+    if (!deleted) return c.json({ error: t('api.account.passkey_not_found') }, 404);
+    startSession(c, getUser());
     return c.json(passkeyList());
   });
 }
@@ -448,9 +446,11 @@ function installPassword(app) {
   app.post('/auth/setup', async (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403);
     if (getUser()) return c.redirect('/auth/login', 303);
-    ensureSetupCode();
     const client = clientOf(c);
     const form = await c.req.parseBody().catch(() => ({}));
+    // After reading the body: another registration can finish while this request sends it
+    if (getUser()) return c.redirect('/auth/login', 303);
+    ensureSetupCode();
     const login = String(form.login ?? '').trim();
     if (waitFor(client)) return setupPage(c, 429, { error: waitMessage(waitFor(client)), login });
     if (!sameText(String(form.code ?? '').trim(), setupCode)) {
@@ -463,12 +463,13 @@ function installPassword(app) {
         : (passwordProblem(form.password) ?? (form.password !== form.confirm ? t('auth.password.mismatch') : null));
     if (problem) return setupPage(c, 400, { error: problem, login });
     const hash = await hashPassword(form.password);
-    // token_version starts from a different value at each registration (starting from 1 would let an old cookie pass again after deleting the account and registering again with the same ID)
-    const now = Date.now();
-    const { changes } = db.prepare('INSERT OR IGNORE INTO users (id, login, password_hash, token_version, created_at) VALUES (1, ?, ?, ?, ?)').run(login, hash, now, now);
-    if (!changes) return c.redirect('/auth/login', 303);
-    // Passkeys left over from the previous account are not carried over to the new account
-    db.exec('DELETE FROM passkeys');
+    const created = transaction(() => {
+      const { changes } = db.prepare('INSERT OR IGNORE INTO users (id, login, password_hash, token_version, created_at) VALUES (1, ?, ?, ?, ?)').run(login, hash, newTokenVersion(), Date.now());
+      // Passkeys left over from the previous account are not carried over to the new account
+      if (changes) db.exec('DELETE FROM passkeys');
+      return changes > 0;
+    });
+    if (!created) return c.redirect('/auth/login', 303);
     setupCode = null;
     attempts.delete(client);
     console.log(`[setup] ${t('auth.setup.registered')}: ${login}`);
@@ -502,37 +503,31 @@ function installPassword(app) {
   });
 
   app.post('/api/account/password', async (c) => {
-    const user = getUser();
-    const client = clientOf(c);
-    const body = await c.req.json().catch(() => ({}));
-    const wait = beginAttempt(client);
-    if (wait) return c.json({ error: waitMessage(wait) }, 429);
-    if (!(await verifyPassword(String(body.current ?? ''), user.password_hash))) {
-      return c.json({ error: t('api.account.current_password_wrong') }, 403);
-    }
-    attempts.delete(client);
+    const { body, refused } = await withCurrentPassword(c);
+    if (refused) return refused;
     const problem = passwordProblem(body.next);
     if (problem) return c.json({ error: problem }, 400);
-    db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = 1').run(await hashPassword(body.next));
-    attempts.delete(client);
+    const hash = await hashPassword(body.next);
+    if (!currentSession(c)) return sessionEnded(c);
+    // Together: a failure in between would leave the former sessions valid after the change
+    transaction(() => {
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = 1').run(hash);
+      endSessions();
+    });
     startSession(c, getUser());
-    return c.json({ ok: true });
+    return c.json({ ok: true, passkeys: listPasskeys().length });
   });
 
   app.post('/api/account/login', async (c) => {
-    const user = getUser();
-    const client = clientOf(c);
-    const body = await c.req.json().catch(() => ({}));
-    const wait = beginAttempt(client);
-    if (wait) return c.json({ error: waitMessage(wait) }, 429);
-    if (!(await verifyPassword(String(body.current ?? ''), user.password_hash))) {
-      return c.json({ error: t('api.account.current_password_wrong') }, 403);
-    }
-    attempts.delete(client);
+    const { body, refused } = await withCurrentPassword(c);
+    if (refused) return refused;
     const login = String(body.login ?? '').trim();
     if (!login || login.length > LOGIN_MAX_CHARS) return c.json({ error: t('auth.id_invalid', { n: LOGIN_MAX_CHARS }) }, 400);
-    db.prepare('UPDATE users SET login = ?, token_version = token_version + 1 WHERE id = 1').run(login);
-    attempts.delete(client);
+    if (!currentSession(c)) return sessionEnded(c);
+    transaction(() => {
+      db.prepare('UPDATE users SET login = ? WHERE id = 1').run(login);
+      endSessions();
+    });
     startSession(c, getUser());
     return c.json({ ok: true, login });
   });
@@ -545,6 +540,7 @@ function installPassword(app) {
 
   app.put('/api/account/icon', async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (!currentSession(c)) return sessionEnded(c);
     if (bytes.length > ICON_MAX_BYTES) return c.json({ error: t('api.account.icon_too_large', { n: ICON_MAX_BYTES / 1024 }) }, 413);
     const type = iconTypeOf(bytes);
     if (!type) return c.json({ error: t('api.account.icon_invalid') }, 400);
@@ -575,8 +571,15 @@ export function installAuth(app) {
       return page(c, 503, t('auth.env.incomplete'), t('auth.env.missing', { items: missing.join(', ') }));
     }
     if (c.req.path.startsWith('/auth/')) return next();
+    // SameSite=Lax still sends the cookie from a sibling subdomain or another port of localhost, so every request that changes something is checked
+    if (!SAFE_METHODS.includes(c.req.method) && !sameOrigin(c)) return c.json({ error: t('auth.cross_site') }, 403);
     const session = currentSession(c);
     if (session) {
+      if (!SAFE_METHODS.includes(c.req.method)) {
+        // The body can be held back until after a logout or a password change, so it is read here (Hono keeps it for the handler) and the session checked again
+        await c.req.arrayBuffer();
+        if (!currentSession(c)) return sessionEnded(c);
+      }
       c.set('session', session);
       return next();
     }
@@ -589,7 +592,7 @@ export function installAuth(app) {
   app.post('/auth/logout', (c) => {
     if (!sameOrigin(c)) return c.text('Forbidden', 403);
     // A copy of the cookie stops working too. Only for a valid session: this path needs no login, so otherwise anyone could log every device out
-    if (currentSession(c)) db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = 1').run();
+    if (currentSession(c)) endSessions();
     deleteCookie(c, SESSION_COOKIE, cookieOptions);
     return c.json({ ok: true });
   });

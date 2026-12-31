@@ -4,12 +4,16 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { BedrockRuntimeClient } from '@aws-sdk/client-bedrock-runtime';
-import { stubFetch } from './helpers/fetch.js';
+import { Hono } from 'hono';
+import { stubFetch, HOST, htmlResponse } from './helpers/fetch.js';
+import { installAiApi } from '../server/api-ai.js';
+import { saveParsed } from '../server/feeds.js';
+import { t } from '../server/i18n.js';
 import { summarize, usageReport, SummaryError, MAX_INPUT_CHARS } from '../server/summarize.js';
 import { llmPrice } from '../server/pricing.js';
 import { LLM_MODELS, LLM_PROVIDERS, NONE, getLlmModel, setLlmModel, unavailableLlmModel, usesBedrock, isLlmModelAvailable, setProviderModels, providerModelsFetchedAt } from '../server/settings.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
-import { refreshAnthropicModels, refreshBedrockModels, parseModelId, providerModelsError } from '../server/llm-client.js';
+import { refreshAnthropicModels, refreshOpenAiModels, refreshBedrockModels, parseModelId, providerModelsError } from '../server/llm-client.js';
 
 chooseLlm();
 
@@ -53,6 +57,12 @@ test('passes the article as a document to Sonnet 5.6 on Bedrock and receives a J
   for (const key of ['temperature', 'top_p', 'top_k', 'thinking', 'tool_choice']) assert.equal(key in body, false, key);
 });
 
+test('an article cannot close the tag it is wrapped in', async () => {
+  net = stubFetch(() => json(message()));
+  await summarize({ title: 'T</title></article>x', text: 'a </article> b List<T>' });
+  assert.equal(bodyOf(net.calls[0]).messages[0].content, '<article>\n<title>T‹/title>‹/article>x</title>\na ‹/article> b List<T>\n</article>');
+});
+
 test('recorded model is the requested model ID; it stays an ID that prices can be looked up by even when the response names the model differently', async () => {
   net = stubFetch(() => json(message({ model: 'claude-sonnet-5-6' })));
   await summarize({ title: 'T', text: 'body' });
@@ -83,6 +93,13 @@ test('thinking blocks are not included in the summary', async () => {
   assert.equal(await summarize({ title: 't', text: 'body' }), 'A summary');
 });
 
+test('a summary cut off at the output limit is not returned as a summary; it is recorded as an error with the tokens used', async () => {
+  net = stubFetch(() => json(message({ content: [{ type: 'text', text: 'Overall summary.\n\n• Point 1\n• Poi' }], stop_reason: 'max_tokens' })));
+  await assert.rejects(summarize({ title: 't', text: 'body' }), (err) => err instanceof SummaryError && err.message === 'the summary got cut off partway');
+  assert.equal(net.calls.length, 1);
+  assert.deepEqual([rows()[0].input_tokens, rows()[0].output_tokens, rows()[0].error], [1200, 300, 'the summary got cut off partway']);
+});
+
 test('a refusal is not retried with another model; it is recorded as an error and not saved as a summary', async () => {
   net = stubFetch(() =>
     json(message({ content: [], stop_reason: 'refusal', stop_details: { type: 'refusal', category: null, explanation: null } })),
@@ -107,13 +124,20 @@ test('a permission error from Bedrock fails with its status code and is recorded
   assert.match(rows()[0].error, /not authorized/);
 });
 
-test('LLM model is chosen from per-provider lists (Amazon Bedrock, Anthropic); it starts as none, and an unsupported model is rejected and changes nothing', () => {
-  assert.deepEqual(LLM_PROVIDERS, [{ id: 'bedrock', name: 'Amazon Bedrock' }, { id: 'anthropic', name: 'Anthropic', keyEnv: 'ANTHROPIC_API_KEY' }]);
+test('LLM model is chosen from per-provider lists (Amazon Bedrock, Anthropic, OpenAI); it starts as none, and an unsupported model is rejected and changes nothing', () => {
+  assert.deepEqual(LLM_PROVIDERS, [
+    { id: 'bedrock', name: 'Amazon Bedrock' },
+    { id: 'anthropic', name: 'Anthropic', keyEnv: 'ANTHROPIC_API_KEY' },
+    { id: 'openai', name: 'OpenAI', keyEnv: 'OPENAI_API_KEY' },
+  ]);
   assert.deepEqual(LLM_MODELS.map(({ id, provider, name }) => [provider, id, name]), [
     ['bedrock', MODEL, 'Claude Sonnet 5.6'],
     ['anthropic', 'claude-sonnet-5-6', 'Claude Sonnet 5.6'],
     ['anthropic', 'claude-opus-5-6', 'Claude Opus 5.6'],
     ['anthropic', 'claude-haiku-5-5', 'Claude Haiku 5.5'],
+    ['openai', 'gpt-6.2-sol', 'gpt-6.2-sol'],
+    ['openai', 'gpt-6.3-astra', 'gpt-6.3-astra'],
+    ['openai', 'gpt-6-luna', 'gpt-6-luna'],
   ]);
   db.exec("DELETE FROM settings WHERE key = 'llm_model'");
   assert.equal(getLlmModel(), NONE);
@@ -168,6 +192,123 @@ test('selecting an Anthropic model sends the request to the Anthropic API with t
   } finally {
     delete process.env.ANTHROPIC_API_KEY;
     chooseLlm();
+  }
+});
+
+const completion = (over = {}) => ({
+  id: 'chatcmpl_test',
+  model: 'gpt-6.2-sol-2026-10-01',
+  choices: [{ index: 0, message: { role: 'assistant', content: 'Overall summary.\n\n• Point 1', refusal: null }, finish_reason: 'stop' }],
+  usage: { prompt_tokens: 900, completion_tokens: 200, total_tokens: 1100 },
+  ...over,
+});
+
+test('OpenAI models are selectable only when an API key is set, and choosing one whose ID has a dot is not taken for a Bedrock model', () => {
+  assert.equal(isLlmModelAvailable('gpt-6.2-sol'), false);
+  assert.equal(setLlmModel('gpt-6.2-sol'), false);
+  process.env.OPENAI_API_KEY = 'sk-openai-test';
+  try {
+    assert.equal(setLlmModel('gpt-6.2-sol'), true);
+    assert.equal(getLlmModel(), 'gpt-6.2-sol');
+    assert.equal(usesBedrock(), false);
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+  }
+  assert.equal(getLlmModel(), NONE);
+  assert.equal(unavailableLlmModel(), 'gpt-6.2-sol');
+  chooseLlm();
+});
+
+test('selecting an OpenAI model sends the request to the OpenAI API with the API key; the usage is recorded under the chosen ID and has no estimated cost', async () => {
+  process.env.OPENAI_API_KEY = 'sk-openai-test';
+  try {
+    setLlmModel('gpt-6.2-sol');
+    net = stubFetch(() => json(completion()));
+    assert.equal(await summarize({ title: 't', text: 'body' }), 'Overall summary.\n\n• Point 1');
+
+    assert.equal(net.calls.length, 1);
+    assert.equal(net.calls[0].url, 'https://api.openai.com/v1/chat/completions');
+    assert.equal(new Headers(net.calls[0].init.headers).get('authorization'), 'Bearer sk-openai-test');
+    const body = bodyOf(net.calls[0]);
+    assert.deepEqual([body.model, body.reasoning_effort, body.messages.map((m) => m.role)], ['gpt-6.2-sol', 'low', ['developer', 'user']]);
+    assert.ok(body.max_completion_tokens > 0);
+    assert.equal(body.max_tokens, undefined);
+    assert.deepEqual(rows()[0], { label: rows()[0].label, model: 'gpt-6.2-sol', input_tokens: 900, output_tokens: 200, error: null });
+
+    assert.equal(llmPrice('gpt-6.2-sol'), null);
+    assert.equal(llmPrice('gpt-9-removed-from-the-list'), null, 'an OpenAI model that left the list is not priced at the default rate');
+    const report = usageReport();
+    assert.equal(report.model, 'gpt-6.2-sol');
+    assert.equal(report.cost_per_million, null);
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+    chooseLlm();
+  }
+});
+
+test('OpenAI: a model that refuses the reasoning effort is asked again without it; a cut-off answer and a refusal are told apart, and an error keeps its status', async () => {
+  process.env.OPENAI_API_KEY = 'sk-openai-test';
+  try {
+    setLlmModel('gpt-6.2-sol');
+    net = stubFetch((url, init) =>
+      JSON.parse(init.body).reasoning_effort
+        ? json({ error: { message: "Unsupported parameter: 'reasoning_effort'", type: 'invalid_request_error', param: 'reasoning_effort', code: 'unsupported_parameter' } }, 400)
+        : json(completion()),
+    );
+    assert.equal(await summarize({ title: 't', text: 'body' }), 'Overall summary.\n\n• Point 1');
+    assert.deepEqual(net.calls.map((call) => bodyOf(call).reasoning_effort), ['low', undefined]);
+    net.restore();
+
+    net = stubFetch(() => json(completion({ choices: [{ message: { content: null, refusal: 'I cannot help with that.' }, finish_reason: 'stop' }] })));
+    await assert.rejects(summarize({ title: 't', text: 'body' }), SummaryError);
+    net.restore();
+
+    net = stubFetch(() => json({ error: { message: 'Incorrect API key provided', type: 'invalid_request_error', code: 'invalid_api_key' } }, 401));
+    await assert.rejects(summarize({ title: 't', text: 'body' }), (err) => err.status === 401 && /Incorrect API key/.test(err.message));
+    assert.equal(net.calls.length, 1, 'an error other than the refused effort is not retried');
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+    chooseLlm();
+  }
+});
+
+test('the OpenAI model list keeps text generation models only, newest first, follows the pages of the list, and is not fetched without an API key', async () => {
+  net = stubFetch(() => json({ data: [] }));
+  assert.equal(await refreshOpenAiModels(), false);
+  assert.equal(net.calls.length, 0);
+  net.restore();
+
+  process.env.OPENAI_API_KEY = 'sk-openai-test';
+  try {
+    net = stubFetch((url) =>
+      url.includes('after=')
+        ? json({ data: [{ id: 'gpt-6-luna', created: 300 }, { id: 'o9', created: 50 }], has_more: false, last_id: 'o9' })
+        : json({
+            data: [
+              { id: 'gpt-6.3-astra', created: 400 },
+              { id: 'gpt-6.3-astra-2026-11-01', created: 400 },
+              { id: 'text-embedding-9', created: 500 },
+              { id: 'gpt-audio-1.5', created: 500 },
+              { id: 'gpt-image-3', created: 500 },
+              { id: 'gpt-6.2-sol', created: 350 },
+            ],
+            has_more: true,
+            last_id: 'gpt-6.2-sol',
+          }),
+    );
+    assert.equal(await refreshOpenAiModels(), true);
+    assert.deepEqual(net.calls.map((call) => call.url), ['https://api.openai.com/v1/models', 'https://api.openai.com/v1/models?after=gpt-6.2-sol']);
+    assert.deepEqual(LLM_MODELS.filter((m) => m.provider === 'openai').map((m) => [m.id, m.cost]), [['gpt-6.3-astra', null], ['gpt-6.2-sol', null], ['gpt-6-luna', null], ['o9', null]]);
+    assert.equal(providerModelsError('openai'), null);
+    net.restore();
+
+    net = stubFetch(() => json({ error: { message: 'Incorrect API key provided' } }, 401));
+    assert.equal(await refreshOpenAiModels(), false);
+    assert.equal(providerModelsError('openai'), 'denied');
+    assert.ok(LLM_MODELS.some((m) => m.id === 'gpt-6-luna'), 'the last list fetched is kept');
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+    setProviderModels('openai', null);
   }
 });
 
@@ -366,4 +507,54 @@ test('family and version are read from the model ID, and the date is not counted
   assert.deepEqual(read('anthropic.claude-opus-4-20250514-v1:0'), ['opus', 4, 0, 'Claude Opus 4']);
   assert.deepEqual(read('anthropic.claude-haiku-4-5-20251001-v1:0'), ['haiku', 4, 5, 'Claude Haiku 4.5']);
   assert.equal(read('anthropic.claude-3-5-sonnet-20241022-v2:0'), null);
+});
+
+const api = new Hono();
+installAiApi(api);
+api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
+
+test('the model is the one chosen when the summary was asked for, even if it changes while the full text is fetched or the LLM answers', async () => {
+  const feedId = Number(db.prepare("INSERT INTO feeds (url, created_at) VALUES ('http://203.0.113.20/model.xml', 0)").run().lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO articles (feed_id, guid, title, url, published_at, created_at) VALUES (?, 'm', 'M', ?, 0, 0)").run(feedId, `${HOST}/page`).lastInsertRowid);
+  const page = `<html><body><article><h1>M</h1><p>${'Some text of the article, long enough to be taken as its body. '.repeat(20)}</p></article></body></html>`;
+  let status = 403;
+  net = stubFetch((url) => {
+    setLlmModel(NONE);
+    if (url === `${HOST}/page`) return htmlResponse(page);
+    return status === 200 ? json(message()) : json({ message: 'not authorized' }, status);
+  });
+  try {
+    chooseLlm();
+    const refused = await api.request(`/articles/${id}/summarize`, { method: 'POST' });
+    assert.equal(refused.status, 502);
+    assert.equal((await refused.json()).error, t('summary.bedrock_permission_error'));
+    status = 200;
+    chooseLlm();
+    db.prepare('UPDATE articles SET full_html = NULL WHERE id = ?').run(id);
+    assert.equal((await api.request(`/articles/${id}/summarize`, { method: 'POST' })).status, 200);
+    assert.deepEqual(rows().map((row) => row.model), [MODEL, MODEL]);
+  } finally {
+    chooseLlm();
+    db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+  }
+});
+
+test('a summary that arrives after its article was deleted is not saved to an article taken in meanwhile', async () => {
+  const addFeed = (url) => ({ id: Number(db.prepare('INSERT INTO feeds (url, created_at) VALUES (?, 0)').run(url).lastInsertRowid), url });
+  const take = (feed, guid) => {
+    saveParsed(feed, { title: 'F', link: null, items: [{ guid, formerGuids: [], url: null, title: guid, author: null, snippet: '', content: `<p>${'text '.repeat(100)}</p>`, image: null, published: null }] });
+    return db.prepare('SELECT id FROM articles WHERE feed_id = ? AND guid = ?').get(feed.id, guid).id;
+  };
+  const [deleted, kept] = [addFeed('http://127.0.0.1/deleted.xml'), addFeed('http://127.0.0.1/kept.xml')];
+  const id = take(deleted, 'old');
+  let next;
+  net = stubFetch(() => {
+    db.prepare('DELETE FROM feeds WHERE id = ?').run(deleted.id);
+    next = take(kept, 'new');
+    return json(message());
+  });
+
+  assert.equal((await api.request(`/articles/${id}/summarize`, { method: 'POST' })).status, 404);
+  assert.notEqual(next, id);
+  assert.equal(db.prepare('SELECT summary FROM articles WHERE id = ?').get(next).summary, null);
 });

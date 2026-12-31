@@ -119,13 +119,13 @@ test('returns 401 when not logged in', async () => {
   assert.equal(res.status, 401);
 });
 
-test('responses carry security headers and are not stored, except for pages', async () => {
+test('responses carry security headers and are not kept by the browser', async () => {
   const { headers } = await call('/feeds');
   assert.match(headers.get('content-security-policy'), /default-src 'self'/);
   assert.match(headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal(headers.get('x-content-type-options'), 'nosniff');
   assert.equal(headers.get('referrer-policy'), 'no-referrer');
-  assert.equal(headers.get('cache-control'), 'no-cache');
+  assert.equal(headers.get('cache-control'), 'no-store');
   assert.equal(headers.get('strict-transport-security'), 'max-age=31536000');
   assert.equal(headers.get('x-robots-tag'), 'noindex');
 });
@@ -133,6 +133,57 @@ test('responses carry security headers and are not stored, except for pages', as
 test('a body that is too large is rejected with 413', async () => {
   const res = await call('/opml', { method: 'POST', body: 'x'.repeat(5 * 1024 * 1024 + 1), headers: { 'content-type': 'text/xml' } });
   assert.deepEqual([res.status, res.data.error], [413, 'The submitted data is too large']);
+});
+
+test('how an article became read is recorded: one at a time, or with "mark all as read"; marking it unread clears it', async () => {
+  const feedId = feed({ url: 'http://127.0.0.1/read-by.xml', title: 'Read by' });
+  const one = article({ feed_id: feedId, title: 'Read one', published_at: now });
+  const rest = article({ feed_id: feedId, title: 'Read rest', published_at: now });
+  const readBy = (id) => db.prepare('SELECT read_by FROM articles WHERE id = ?').get(id).read_by;
+  try {
+    await call(`/articles/${one}/read`, { method: 'POST', json: { read: true } });
+    assert.equal(readBy(one), 'article');
+    await call('/mark-read', { method: 'POST', json: { feed_id: feedId } });
+    assert.deepEqual([readBy(one), readBy(rest)], ['article', 'list']);
+    await call(`/articles/${rest}/read`, { method: 'POST', json: { read: false } });
+    assert.equal(readBy(rest), null);
+  } finally {
+    db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+  }
+});
+
+test('recommended articles for Home start empty, need a login, and are refused with 400 with too few opened articles', async () => {
+  for (const method of ['GET', 'POST']) assert.equal((await call('/home/recommended', { method, auth: false })).status, 401);
+  const { status, data } = await call('/home/recommended');
+  assert.equal(status, 200);
+  assert.deepEqual([data.at, data.articles, data.running, data.days], [null, [], false, 7]);
+  assert.equal((await call('/home/recommended', { method: 'POST' })).status, 400);
+});
+
+test('feed recommendations start empty and report how many opened articles there are; a search with too few opened articles is refused with 400, and both need a login', async () => {
+  for (const method of ['GET', 'POST']) assert.equal((await call('/recommendations', { method, auth: false })).status, 401);
+  const { status, data } = await call('/recommendations');
+  assert.equal(status, 200);
+  assert.deepEqual(data, { at: null, based_on: 0, candidates: 0, feeds: [], opened: 0, min_opened: 5, running: false, all_hidden: false, hidden: [] });
+  const refused = await call('/recommendations', { method: 'POST' });
+  assert.equal(refused.status, 400);
+  assert.match(refused.data.error, /at least 5/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM summary_calls WHERE kind = 'recommend'").get().n, 0);
+});
+
+test('the number of articles used for recommended feeds is chosen in the settings; it starts at 50 and unsupported values are rejected with 400', async () => {
+  const before = (await call('/settings')).data;
+  assert.deepEqual([before.recommend_articles, before.recommend_articles_choices], [50, [20, 50, 100, 200]]);
+  try {
+    const saved = await call('/settings', { method: 'PUT', json: { recommend_articles: 100 } });
+    assert.deepEqual([saved.status, saved.data.recommend_articles], [200, 100]);
+    for (const value of [30, '100', 0, null]) {
+      assert.equal((await call('/settings', { method: 'PUT', json: { recommend_articles: value } })).status, 400, String(value));
+    }
+    assert.equal((await call('/settings')).data.recommend_articles, 100);
+  } finally {
+    db.exec("DELETE FROM settings WHERE key = 'recommend_articles'");
+  }
 });
 
 test('returns 404 for an unknown API', async () => {
@@ -186,10 +237,16 @@ test('article detail is not treated as "no translation needed" until the source 
 
 // Tests that change the language set it back to Japanese at the end so that other tests are not affected
 
-test('translation language starts as Japanese, and the selectable languages are Japanese and English', async () => {
+test('translation language follows the display language until one is chosen, and the selectable languages are Japanese and English', async () => {
   const { data } = await call('/settings');
-  assert.equal(data.language, 'ja');
+  assert.deepEqual([data.display_language, data.language], ['en', 'en']);
   assert.deepEqual(data.languages, [{ code: 'ja', name: 'Japanese' }, { code: 'en', name: 'English' }]);
+
+  assert.equal((await call('/settings', { method: 'PUT', json: { display_language: 'ja' } })).data.language, 'ja');
+  assert.equal((await call('/settings', { method: 'PUT', json: { display_language: 'en' } })).data.language, 'en');
+
+  await call('/settings', { method: 'PUT', json: { language: 'ja' } });
+  assert.equal((await call('/settings')).data.language, 'ja', 'once chosen, it no longer follows the display language');
 });
 
 test('translation language can be changed; an unsupported language is rejected with 400 and nothing changes', async () => {
@@ -201,7 +258,7 @@ test('translation language can be changed; an unsupported language is rejected w
   await call('/settings', { method: 'PUT', json: { language: 'ja' } });
 });
 
-test('retention period for read articles is chosen in settings; it starts at 90 days and unsupported values are rejected', async () => {
+test('retention period for articles is chosen in settings; it starts at 90 days and unsupported values are rejected', async () => {
   const before = (await call('/settings')).data;
   assert.deepEqual([before.article_retention_days, before.article_retention_choices], [90, [30, 60, 90, 180, 365, 0]]);
   const saved = await call('/settings', { method: 'PUT', json: { article_retention_days: 0 } });
@@ -295,14 +352,19 @@ test('LLM model is returned with the list of selectable models and can be change
   assert.deepEqual(data.llm_providers, [
     { id: 'bedrock', name: 'Amazon Bedrock', available: true, key_env: null, models_fetched_at: null, models_error: null },
     { id: 'anthropic', name: 'Anthropic', available: false, key_env: 'ANTHROPIC_API_KEY', models_fetched_at: null, models_error: null },
+    { id: 'openai', name: 'OpenAI', available: false, key_env: 'OPENAI_API_KEY', models_fetched_at: null, models_error: null },
   ]);
   assert.deepEqual(data.llm_models, [
     { id: 'global.anthropic.claude-sonnet-5-6', name: 'Claude Sonnet 5.6', provider: 'bedrock', vendor: 'anthropic', vendor_name: 'Anthropic', available: true },
     { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', provider: 'anthropic', vendor: 'anthropic', vendor_name: 'Anthropic', available: false },
     { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', provider: 'anthropic', vendor: 'anthropic', vendor_name: 'Anthropic', available: false },
     { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', provider: 'anthropic', vendor: 'anthropic', vendor_name: 'Anthropic', available: false },
+    { id: 'gpt-6.2-sol', name: 'gpt-6.2-sol', provider: 'openai', vendor: 'openai', vendor_name: 'OpenAI', available: false },
+    { id: 'gpt-6.3-astra', name: 'gpt-6.3-astra', provider: 'openai', vendor: 'openai', vendor_name: 'OpenAI', available: false },
+    { id: 'gpt-6-luna', name: 'gpt-6-luna', provider: 'openai', vendor: 'openai', vendor_name: 'OpenAI', available: false },
   ]);
   assert.equal((await call('/settings', { method: 'PUT', json: { llm_model: 'claude-sonnet-5-6' } })).status, 400);
+  assert.equal((await call('/settings', { method: 'PUT', json: { llm_model: 'gpt-6.2-sol' } })).status, 400);
 
   const saved = await call('/settings', { method: 'PUT', json: { llm_model: 'global.anthropic.claude-sonnet-5-6' } });
   assert.deepEqual([saved.status, saved.data.llm_model, saved.data.language], [200, 'global.anthropic.claude-sonnet-5-6', 'ja']);
@@ -417,6 +479,70 @@ test('home returns articles from the last day at first; the number of days is ch
   assert.equal(data.posts, undefined, 'X posts are not returned');
 });
 
+test('home shows every category at first; categories unchecked in settings are left out, and a category added later is shown', async () => {
+  const shownIds = async () => (await call('/settings')).data.home_categories.filter((c) => c.shown).map((c) => c.id);
+  const homeFeeds = async () => new Set((await call('/home')).data.articles.map((a) => a.feed_id));
+  await call('/settings', { method: 'PUT', json: { home_days: 7 } });
+  const stray = article({ feed_id: ids.gamma, title: 'Uncategorized on Home', published_at: now - HOUR });
+  try {
+    const { home_categories } = (await call('/settings')).data;
+    assert.deepEqual(home_categories.map((c) => c.id), [...db.prepare('SELECT id FROM categories ORDER BY position IS NULL, position, name COLLATE NOCASE').all().map((c) => c.id), 'none']);
+    assert.ok(home_categories.every((c) => c.shown));
+    assert.equal(home_categories.at(-1).name, null);
+    assert.deepEqual(await homeFeeds(), new Set([ids.alpha, ids.beta, ids.gamma]));
+
+    const saved = await call('/settings', { method: 'PUT', json: { home_hidden_categories: [ids.news, 'none'] } });
+    assert.equal(saved.status, 200);
+    assert.ok(!(await shownIds()).includes(ids.news) && !(await shownIds()).includes('none'));
+    assert.deepEqual(await homeFeeds(), new Set([ids.beta]));
+    assert.ok((await call(`/articles?category_id=${ids.news}`)).data.articles.length > 0, 'the list of a hidden category is unchanged');
+
+    for (const value of [[999999], ['other'], [1.5], 'none', null]) {
+      assert.equal((await call('/settings', { method: 'PUT', json: { home_hidden_categories: value } })).status, 400, JSON.stringify(value));
+    }
+    assert.deepEqual(await homeFeeds(), new Set([ids.beta]));
+
+    const added = (await call('/categories', { method: 'POST', json: { name: 'Added later' } })).data.category.id;
+    assert.ok((await shownIds()).includes(added));
+    await call('/settings', { method: 'PUT', json: { home_hidden_categories: [added] } });
+    await call(`/categories/${added}`, { method: 'DELETE' });
+    const reused = (await call('/categories', { method: 'POST', json: { name: 'Reuses the ID' } })).data.category.id;
+    assert.ok((await shownIds()).includes(reused), 'a category that reuses the ID of a deleted hidden one is shown');
+    await call(`/categories/${reused}`, { method: 'DELETE' });
+  } finally {
+    await call('/settings', { method: 'PUT', json: { home_hidden_categories: [], home_days: 1 } });
+    db.prepare('DELETE FROM articles WHERE id = ?').run(stray);
+  }
+});
+
+test('a request that changes something is refused with 403 unless it comes from this site, even with a valid login; reading is not affected', async () => {
+  const count = () => db.prepare('SELECT COUNT(*) AS n FROM categories').get().n;
+  const before = count();
+  const create = (headers) => call('/categories', { method: 'POST', body: JSON.stringify({ name: 'From elsewhere' }), headers: { 'content-type': 'text/plain', ...headers } });
+  for (const headers of [
+    { 'sec-fetch-site': 'same-site' },
+    { 'sec-fetch-site': 'cross-site' },
+    { 'sec-fetch-site': 'same-site', origin: new URL(base).origin },
+    { origin: 'https://evil.example' },
+    { origin: 'null' },
+  ]) {
+    const res = await create(headers);
+    assert.equal(res.status, 403, JSON.stringify(headers));
+    assert.ok(res.data.error);
+  }
+  for (const method of ['PUT', 'PATCH', 'DELETE']) {
+    assert.equal((await call('/settings', { method, json: { home_days: 2 }, headers: { 'sec-fetch-site': 'same-site' } })).status, 403, method);
+  }
+  assert.equal(count(), before);
+  assert.equal((await call('/settings')).data.home_days, 1);
+  assert.equal((await call('/feeds', { headers: { 'sec-fetch-site': 'cross-site' } })).status, 200);
+
+  const own = await create({ 'sec-fetch-site': 'same-origin' });
+  assert.equal(own.status, 201);
+  assert.notEqual((await create({ origin: new URL(base).origin })).status, 403, 'without Sec-Fetch-Site, an Origin of this host passes the check');
+  await call(`/categories/${own.data.category.id}`, { method: 'DELETE' });
+});
+
 test('clearing bookmarks removes every bookmark at once and keeps the articles', async () => {
   for (const id of [ids.old, ids.k8s]) await call(`/articles/${id}/bookmark`, { method: 'POST', json: { bookmarked: true } });
   assert.equal((await call('/feeds')).data.bookmarks, 2);
@@ -494,6 +620,42 @@ test('an article with a short body is rejected with 400 without calling Bedrock'
   assert.deepEqual((await call('/summary/usage')).data.calls, []);
 });
 
+test('chat: the saved conversation of an article is returned in order; a question with no LLM model chosen, an empty one and one that is too long are refused with 400 without calling the LLM', async () => {
+  const saved = db.prepare("SELECT value FROM settings WHERE key = 'llm_model'").get().value;
+  const insertMessage = db.prepare('INSERT INTO chat_messages (article_id, role, content, at) VALUES (?, ?, ?, ?)');
+  try {
+    assert.deepEqual((await call(`/articles/${ids.english}/chat`)).data, { messages: [] });
+    insertMessage.run(ids.english, 'user', 'What is it about?', now);
+    insertMessage.run(ids.english, 'assistant', 'It is about reading.', now);
+    insertMessage.run(ids.lambda, 'user', 'Other article', now);
+    const { data } = await call(`/articles/${ids.english}/chat`);
+    assert.deepEqual(data.messages.map((m) => [m.role, m.content]), [['user', 'What is it about?'], ['assistant', 'It is about reading.']]);
+
+    const ask = (question, id = ids.english) => call(`/articles/${id}/chat`, { method: 'POST', json: { question } });
+    db.exec("UPDATE settings SET value = 'none' WHERE key = 'llm_model'");
+    const off = await ask('Why?');
+    assert.deepEqual([off.status, off.data.error], [400, 'No LLM model is chosen. Choose one in the settings']);
+    chooseLlm();
+    assert.deepEqual([(await ask('  ')).status, (await ask('a'.repeat(2001))).status], [400, 400]);
+    assert.equal((await ask('Why?', 999999)).status, 404);
+    const empty = article({ feed_id: ids.beta, title: 'No text at all', content_html: '', published_at: now });
+    const noText = await ask('Why?', empty);
+    assert.deepEqual([noText.status, noText.headers.get('content-type'), noText.data], [200, 'application/x-ndjson; charset=utf-8', { error: 'This article has no text to answer from' }]);
+    db.prepare('DELETE FROM articles WHERE id = ?').run(empty);
+    assert.equal((await call('/articles/999999/chat')).status, 404);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM summary_calls WHERE kind = 'chat'").get().n, 0);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_messages').get().n, 3);
+
+    const cleared = await call('/cache/chats', { method: 'DELETE' });
+    assert.deepEqual([cleared.status, cleared.data], [200, { deleted: 2 }]);
+    assert.deepEqual((await call(`/articles/${ids.english}/chat`)).data, { messages: [] });
+    assert.deepEqual((await call('/cache/chats', { method: 'DELETE' })).data, { deleted: 0 });
+  } finally {
+    db.exec('DELETE FROM chat_messages');
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'llm_model'").run(saved);
+  }
+});
+
 test('summary of a nonexistent article returns 404', async () => {
   assert.equal((await call('/articles/999999/summarize', { method: 'POST' })).status, 404);
 });
@@ -567,6 +729,16 @@ test('adding a feed returns 400 when the URL is missing or is an internal addres
   assert.equal((await call('/feeds', { method: 'POST', json: { url: 'http://127.0.0.1/x', category_id: 999999 } })).status, 404);
 });
 
+test('a long folder name of an OPML file goes to the category that was created in the app from the same name', async () => {
+  const name = `${'n'.repeat(99)} and more`;
+  const { data } = await call('/categories', { method: 'POST', json: { name } });
+  assert.equal(data.category.name, 'n'.repeat(99));
+  await call('/opml', { method: 'POST', body: `<opml version="2.0"><body><outline text="${name}"><outline text="Long" xmlUrl="http://127.0.0.1/long-folder.xml"/></outline></body></opml>`, headers: { 'content-type': 'text/xml' } });
+  assert.equal(db.prepare("SELECT category_id FROM feeds WHERE url = 'http://127.0.0.1/long-folder.xml'").get().category_id, data.category.id);
+  db.exec("DELETE FROM feeds WHERE url = 'http://127.0.0.1/long-folder.xml'");
+  db.prepare('DELETE FROM categories WHERE id = ?').run(data.category.id);
+});
+
 test('importing OPML creates categories from folder names, skips already registered URLs and records fetch failures', async () => {
   const xml = `<?xml version="1.0"?><opml version="2.0"><body>
     <outline text="Imported">
@@ -594,7 +766,7 @@ test('exporting OPML returns a file to download with every feed under its catego
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /^text\/xml/);
   assert.equal(res.headers.get('content-disposition'), 'attachment; filename="naname-reader-feeds.opml"');
-  const exported = parseOpml(await res.text());
+  const exported = await parseOpml(await res.text());
   const stored = db.prepare('SELECT f.url, c.name FROM feeds f LEFT JOIN categories c ON c.id = f.category_id').all();
   assert.deepEqual(
     exported.map((f) => [f.url, f.category]).sort(),
@@ -655,4 +827,28 @@ test('saved translations and saved summaries are deleted separately on every art
   assert.deepEqual([usage('translate_calls'), usage('summary_calls'), usage('articles')], before);
   assert.deepEqual((await call('/cache/summaries', { method: 'DELETE' })).data, { deleted: 0 });
   db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+});
+
+test('character references in an OPML file are read as the characters they stand for, once', async () => {
+  const [feed] = await parseOpml(
+    '<opml version="2.0"><body><outline text="Tom&#39;s &#x201C;Blog&#x201D; &amp; News &amp;#39;" xmlUrl="http://127.0.0.1/feed?a=1&amp;b=2"/></body></opml>',
+  );
+  assert.equal(feed.title, 'Tom\'s \u201CBlog\u201D & News &#39;');
+  assert.equal(feed.url, 'http://127.0.0.1/feed?a=1&b=2');
+});
+
+test('a login redirect or a page under /assets/ is not kept in a cache', async () => {
+  const at = (path, headers) => fetch(new URL(path, base), { headers, redirect: 'manual' });
+  const redirect = await at('/assets/index-old.js');
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('cache-control'), 'no-store');
+});
+
+test('importing OPML skips a feed that was saved with its URL as written in the file', async () => {
+  const url = 'http://127.0.0.1/カテゴリ/feed.xml';
+  const { lastInsertRowid } = db.prepare("INSERT INTO feeds (url, title, created_at) VALUES (?, 'As written', 0)").run(url);
+  const body = `<opml version="2.0"><body><outline text="Again" xmlUrl="${url}"/></body></opml>`;
+  const { data } = await call('/opml', { method: 'POST', body, headers: { 'content-type': 'text/xml' } });
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(lastInsertRowid);
+  assert.deepEqual(data, { total: 1, added: 0 });
 });

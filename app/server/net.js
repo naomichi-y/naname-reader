@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
 import { Agent } from 'undici';
 import { t } from './i18n.js';
+import { MAX_URL_CHARS } from './limits.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -18,7 +19,7 @@ for (const [net, prefix] of [
   ['198.18.0.0', 15], ['224.0.0.0', 3],
 ]) blocked.addSubnet(net, prefix, 'ipv4');
 for (const [net, prefix] of [
-  ['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+  ['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2001::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
 ]) blocked.addSubnet(net, prefix, 'ipv6');
 
 const isBlocked = (address, family) => blocked.check(address, family === 6 ? 'ipv6' : 'ipv4');
@@ -63,7 +64,7 @@ const blockedCause = (err) => {
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; NanameReader/0.1; feed reader)';
 
-export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1024, timeout = 15000, truncate = false } = {}) {
+export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1024, timeout = 15000, truncate = false, headers = {}, httpsOnly = false } = {}) {
   let url;
   try {
     url = new URL(input);
@@ -73,24 +74,31 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
   const signal = AbortSignal.timeout(timeout);
 
   for (let hop = 0; hop < 6; hop++) {
+    if (httpsOnly && url.protocol !== 'https:') throw new HttpError(400, t('fetch.url.https_only'));
     await assertPublic(url);
     const res = await fetch(url, {
       redirect: 'manual',
       signal,
       dispatcher,
-      headers: { 'user-agent': USER_AGENT, accept },
+      headers: { ...headers, 'user-agent': USER_AGENT, accept },
     }).catch((err) => {
       throw blockedCause(err) ?? err;
     });
 
+    if (res.status === 304) {
+      await res.body?.cancel();
+      return { url: url.href, notModified: true };
+    }
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       await res.body?.cancel();
       url = new URL(res.headers.get('location'), url);
+      // Relative redirects can add to the URL at every hop, and it becomes the base of every link of the page
+      if (url.href.length > MAX_URL_CHARS) throw new HttpError(400, t('fetch.url.too_long'));
       continue;
     }
     if (!res.ok) {
       await res.body?.cancel();
-      throw new Error(`HTTP ${res.status}`);
+      throw Object.assign(new Error(`HTTP ${res.status}`), { httpStatus: res.status, retryAfter: res.headers.get('retry-after') });
     }
 
     const chunks = [];
@@ -105,6 +113,8 @@ export async function safeFetch(input, { accept = '*/*', maxBytes = 5 * 1024 * 1
       url: url.href,
       text: decode(Buffer.concat(chunks), res.headers.get('content-type') || ''),
       contentType: res.headers.get('content-type') || '',
+      etag: res.headers.get('etag'),
+      lastModified: res.headers.get('last-modified'),
     };
   }
   throw new Error(t('fetch.too_many_redirects'));

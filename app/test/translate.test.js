@@ -4,7 +4,9 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch } from './helpers/fetch.js';
-import { translateTitle, translateHtml, splitHtml, usageReport, TranslateError } from '../server/translate.js';
+import { translateTitle, translateHtml, saveTranslatedBody, MAX_BODY_CHARS, usageReport, TranslateError } from '../server/translate.js';
+import { HTML_MAX_CHARS } from '../server/limits.js';
+import { splitHtml } from '../server/split-html.js';
 import { TRANSLATE_ENGINES, NONE, getTranslateEngine, setTranslateEngine, isEngineAvailable, engineName, setLlmModel } from '../server/settings.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
 
@@ -80,7 +82,7 @@ test('LLM: the model is fixed for one article; setting it to none while the body
     setLlmModel(NONE);
     return json(message('<p>y</p>'));
   });
-  const result = await translateHtml(paragraph.repeat(6), 'https://example.com/', meta, 'ja');
+  const { html: result } = await translateHtml(paragraph.repeat(6), 'https://example.com/', meta, 'ja');
   assert.equal(net.calls.length, 6);
   assert.ok(net.calls.every((c) => decodeURIComponent(c.url).includes(MODEL)));
   assert.equal((result.match(/<p>y<\/p>/g) || []).length, 6);
@@ -133,6 +135,29 @@ test('LLM: the title is translated by the Bedrock model, which also reports the 
   );
 });
 
+test('LLM: a title cannot close the tag it is wrapped in, and a <title> written in it is put back in the translation', async () => {
+  net = stubFetch(() => json(message('<lang>en</lang>\n<translation>‹title> no tsukaikata, Vec<T></translation>')));
+  assert.deepEqual(await translateTitle('Using <title> </title> Vec<T>', meta, 'ja'), { text: '<title> no tsukaikata, Vec<T>', source: 'en' });
+  assert.equal(bodyOf(net.calls[0]).messages[0].content, '<title>Using ‹title> ‹/title> Vec<T></title>');
+});
+
+test('LLM: the < of a tag is put back also when its name was translated, but a ‹ of the title or of the translation is left as it is', async () => {
+  const translated = async (title, translation) => {
+    net?.restore();
+    net = stubFetch(() => json(message(`<lang>en</lang>\n<translation>${translation}</translation>`)));
+    return (await translateTitle(title, meta, 'ja')).text;
+  };
+  assert.equal(await translated('<Title TBD> Notes', '‹Mitei> Noto'), '<Mitei> Noto');
+  assert.equal(await translated('Why </translation> breaks', 'Naze ‹/translation> ka'), 'Naze </translation> ka');
+  assert.equal(bodyOf(net.calls[0]).messages[0].content, '<title>Why ‹/translation> breaks</title>');
+  assert.equal(await translated('Using ‹title› in prose', 'Using ‹title› in prose'), 'Using ‹title› in prose');
+  assert.equal(await translated('The <title> tag and ‹SEO›', 'La balise ‹title> et ‹SEO›'), 'La balise <title> et ‹SEO›');
+  assert.equal(await translated('Fix the <title> tag ‹ My Blog', 'Corriger ‹title> ‹ My Blog'), 'Corriger <title> ‹ My Blog');
+  assert.equal(await translated('Das ‹<title>›-Tag', 'Le tag ‹‹title>›'), 'Le tag ‹<title>›');
+  assert.equal(await translated('The <title> tag', 'La balise ‹title›'), 'La balise <title>');
+  assert.equal(await translated('The "title" attribute', "L'attribut ‹title›"), "L'attribut ‹title›");
+});
+
 test('LLM: a title reply not in the expected format is used whole as the translation, leaving the source language unknown', async () => {
   net = stubFetch(() => json(message('Konnichiwa')));
   assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'Konnichiwa', source: null });
@@ -144,7 +169,7 @@ test('LLM: the body is split into chunks of 8KB or less and code blocks (pre) ar
     const source = JSON.parse(init.body).messages[0].content.replace(/^<source>\n|\n<\/source>$/g, '');
     return json(message('```html\n' + source + '<script>alert(1)</script>\n```'));
   });
-  const result = await translateHtml(`${paragraph.repeat(5)}<pre><code>npm install</code></pre>`, 'https://example.com/', meta, 'en');
+  const { html: result } = await translateHtml(`${paragraph.repeat(5)}<pre><code>npm install</code></pre>`, 'https://example.com/', meta, 'en');
 
   assert.equal(net.calls.length, 3, 'five 3KB paragraphs split into 2, 2 and the rest');
   assert.match(bodyOf(net.calls[0]).system, /into English/);
@@ -203,7 +228,7 @@ test('Google: sends the API key in a header and receives the source language Goo
   });
   assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'translated:Hello', source: 'en' });
   const paragraph = `<p>${'x'.repeat(8 * 1024)}</p>`;
-  const result = await translateHtml(`${paragraph.repeat(3)}<pre>code</pre>`, 'https://example.com/', meta, 'ja');
+  const { html: result } = await translateHtml(`${paragraph.repeat(3)}<pre>code</pre>`, 'https://example.com/', meta, 'ja');
 
   assert.equal(net.calls[0].url, 'https://translation.googleapis.com/language/translate/v2', 'the key is not put in the URL');
   assert.equal(header(net.calls[0], 'x-goog-api-key'), 'google-key');
@@ -255,7 +280,7 @@ test('a Google or DeepL error fails with the service name and status code as the
 
 test('a body whose single element exceeds the limit keeps the tag of that element and is split at the boundaries of its child elements', () => {
   const paragraph = `<p>${'x'.repeat(40)}</p>`;
-  const pieces = splitHtml(`<div class="page">${paragraph.repeat(4)}</div><p>tail</p>`, 100);
+  const { pieces } = splitHtml(`<div class="page">${paragraph.repeat(4)}</div><p>tail</p>`, 100);
   assert.deepEqual(pieces, [
     { literal: '<div class="page">' },
     { html: paragraph.repeat(2) },
@@ -267,13 +292,13 @@ test('a body whose single element exceeds the limit keeps the tag of that elemen
 
 test('a part over the limit that cannot be split further is returned untranslated; tables and quotes over the limit are split at inner boundaries', () => {
   const long = `<p>${'<b>x</b>'.repeat(30)}</p>`;
-  assert.deepEqual(splitHtml(`<p>head</p>${long}<p>tail</p>`, 100), [{ html: '<p>head</p>' }, { literal: long }, { html: '<p>tail</p>' }]);
-  assert.deepEqual(splitHtml('y'.repeat(200), 100), [{ literal: 'y'.repeat(200) }]);
+  assert.deepEqual(splitHtml(`<p>head</p>${long}<p>tail</p>`, 100).pieces, [{ html: '<p>head</p>' }, { literal: long }, { html: '<p>tail</p>' }]);
+  assert.deepEqual(splitHtml('y'.repeat(200), 100).pieces, [{ literal: 'y'.repeat(200) }]);
 
   const row = `<tr><td>${'x'.repeat(40)}</td></tr>`;
   const small = `<table><tbody>${row}</tbody></table>`;
-  assert.deepEqual(splitHtml(small, 100), [{ html: small }]);
-  assert.deepEqual(splitHtml(`<table><tbody>${row.repeat(3)}</tbody></table>`, 120), [
+  assert.deepEqual(splitHtml(small, 100).pieces, [{ html: small }]);
+  assert.deepEqual(splitHtml(`<table><tbody>${row.repeat(3)}</tbody></table>`, 120).pieces, [
     { literal: '<table>' },
     { literal: '<tbody>' },
     { html: row.repeat(2) },
@@ -285,8 +310,8 @@ test('a part over the limit that cannot be split further is returned untranslate
 
 test('code blocks (pre) are returned as is without joining a translated chunk; an element containing a large pre is split even when within the limit', () => {
   const big = `<pre translate="no"><code translate="no">${'x'.repeat(2000)}</code></pre>`;
-  assert.deepEqual(splitHtml(`<p>a</p><pre><code>${'x'.repeat(2000)}</code></pre><p>b</p>`, 8192), [{ html: '<p>a</p>' }, { literal: big }, { html: '<p>b</p>' }]);
-  assert.deepEqual(splitHtml(`<div><p>a</p><pre><code>${'x'.repeat(2000)}</code></pre><p>b</p></div>`, 8192), [
+  assert.deepEqual(splitHtml(`<p>a</p><pre><code>${'x'.repeat(2000)}</code></pre><p>b</p>`, 8192).pieces, [{ html: '<p>a</p>' }, { literal: big }, { html: '<p>b</p>' }]);
+  assert.deepEqual(splitHtml(`<div><p>a</p><pre><code>${'x'.repeat(2000)}</code></pre><p>b</p></div>`, 8192).pieces, [
     { literal: '<div>' },
     { html: '<p>a</p>' },
     { literal: big },
@@ -294,7 +319,7 @@ test('code blocks (pre) are returned as is without joining a translated chunk; a
     { literal: '</div>' },
   ]);
   const small = '<div><p>a</p><pre translate="no">npm i</pre></div>';
-  assert.deepEqual(splitHtml('<div><p>a</p><pre>npm i</pre></div>', 8192), [{ html: small }]);
+  assert.deepEqual(splitHtml('<div><p>a</p><pre>npm i</pre></div>', 8192).pieces, [{ html: small }]);
 });
 
 test('LLM: when one body chunk fails the remaining chunks are not sent, and the tokens of those already sent are recorded', async () => {
@@ -344,4 +369,110 @@ test('usage is aggregated by month, source and engine, and the estimated cost us
     deepl: { per_million: 25 },
     amazon: { per_million: 15, detect_per_unit: 0.0001 },
   });
+});
+
+test('a body translated into a language the row has since left is not saved; one in the language of the row is', () => {
+  const feedId = Number(db.prepare("INSERT INTO feeds (url, created_at) VALUES ('http://203.0.113.20/lang.xml', 0)").run().lastInsertRowid);
+  const insert = (guid, lang) =>
+    Number(db.prepare('INSERT INTO articles (feed_id, guid, title, published_at, created_at, translation_lang) VALUES (?, ?, ?, 0, 0, ?)').run(feedId, guid, guid, lang).lastInsertRowid);
+  const body = (id) => ({ ...db.prepare('SELECT translated_html, translated_full_html FROM articles WHERE id = ?').get(id) });
+
+  const moved = insert('moved', 'en');
+  assert.equal(saveTranslatedBody(moved, false, { html: '<p>日本語</p>', cut: false }, 'ja'), false);
+  assert.deepEqual(body(moved), { translated_html: null, translated_full_html: null });
+  assert.equal(saveTranslatedBody(moved, true, { html: '<p>English</p>', cut: false }, 'en'), true);
+  assert.deepEqual(body(moved), { translated_html: null, translated_full_html: '<p>English</p>' });
+
+  const unrecorded = insert('unrecorded', null);
+  assert.equal(saveTranslatedBody(unrecorded, false, { html: '<p>English</p>', cut: false }, 'en'), false);
+  assert.equal(saveTranslatedBody(unrecorded, false, { html: '<p>日本語</p>', cut: false }, 'ja'), true, 'a row with no language recorded was made in Japanese');
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+});
+
+test('a body longer than the limit is translated up to it and marked as cut; what is not sent does not count', () => {
+  const p = `<p>${'x'.repeat(93)}</p>`;
+  assert.equal(p.length, 100);
+  assert.deepEqual(splitHtml(p.repeat(3), 100, 300), { pieces: Array(3).fill({ html: p }), cut: false });
+  assert.deepEqual(splitHtml(`<div>${p.repeat(3)}</div><p>rest</p>`, 100, 250), {
+    pieces: [{ literal: '<div>' }, { html: p }, { html: p }, { literal: '</div>' }],
+    cut: true,
+  });
+  const pre = `<pre>${'y'.repeat(400)}</pre>`;
+  assert.equal(splitHtml(`${p}${pre}${p}`, 1000, 200).cut, false);
+});
+
+test('whether the translation was cut is saved with the body it belongs to', () => {
+  const feedId = Number(db.prepare("INSERT INTO feeds (url, created_at) VALUES ('http://203.0.113.20/cut.xml', 0)").run().lastInsertRowid);
+  const id = Number(db.prepare("INSERT INTO articles (feed_id, guid, published_at, created_at, translation_lang) VALUES (?, 'cut', 0, 0, 'en')").run(feedId).lastInsertRowid);
+  saveTranslatedBody(id, true, { html: '<p>a</p>', cut: true }, 'en');
+  saveTranslatedBody(id, false, { html: '<p>b</p>', cut: false }, 'en');
+  assert.deepEqual({ ...db.prepare('SELECT translated_cut, translated_full_cut FROM articles WHERE id = ?').get(id) }, { translated_cut: 0, translated_full_cut: 1 });
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(feedId);
+});
+
+test('the limit of one article is 100,000 characters', () => {
+  assert.equal(MAX_BODY_CHARS, 100_000);
+  const p = `<p>${'word '.repeat(200)}</p>`;
+  const { pieces, cut } = splitHtml(p.repeat(300), 8192, MAX_BODY_CHARS);
+  assert.equal(cut, true);
+  assert.ok(pieces.reduce((sum, piece) => sum + piece.html.length, 0) <= MAX_BODY_CHARS);
+});
+
+test('a body split into many pieces by code blocks is translated up to 200 requests and marked as cut', async () => {
+  net = stubFetch(() => json(message('<p>translated</p>')));
+  const piece = '<p>a</p><pre>b</pre>';
+  const whole = await translateHtml(piece.repeat(200), 'https://example.com/', meta);
+  assert.deepEqual([net.calls.length, whole.cut], [200, false]);
+  const long = await translateHtml(piece.repeat(250), 'https://example.com/', meta);
+  assert.deepEqual([net.calls.length, long.cut], [400, true]);
+  assert.equal(long.html.match(/translated/g).length, 200);
+});
+
+test('text that fits in the last request is still sent', () => {
+  assert.deepEqual(splitHtml('<p>a</p><pre>b</pre><p>c</p><p>d</p><pre>e</pre>', 1000, Infinity, 2), {
+    pieces: [{ html: '<p>a</p>' }, { literal: '<pre translate="no">b</pre>' }, { html: '<p>c</p><p>d</p>' }, { literal: '<pre translate="no">e</pre>' }],
+    cut: false,
+  });
+});
+
+test('a line break or an image between code blocks is not sent and does not use up the requests', () => {
+  const img = '<img loading="lazy" src="https://a.example/a.png">';
+  const { pieces, cut } = splitHtml(`${`<pre>b</pre><br>${img}`.repeat(5)}<p>end</p>`, 1000, Infinity, 1);
+  assert.equal(cut, false);
+  assert.deepEqual(pieces.filter((piece) => 'html' in piece), [{ html: '<p>end</p>' }]);
+  assert.equal(pieces.filter((piece) => piece.literal?.startsWith('<img')).length, 5);
+});
+
+test('whitespace past the limit of one article is returned as is without being sent', () => {
+  const p = `<p>${'x'.repeat(93)}</p>`;
+  const blank = ' '.repeat(50);
+  assert.deepEqual(splitHtml(`${p}${p}${blank}`, 1000, 200), { pieces: [{ html: p + p }, { literal: blank }], cut: false });
+});
+
+test('whitespace that is not sent does not use up the limit of one article', () => {
+  const blank = ' '.repeat(1000);
+  const pre = `<pre>${'y'.repeat(10)}</pre>`;
+  const { pieces, cut } = splitHtml(`${`${blank}${pre}`.repeat(5)}<p>Hello</p>`, 8192, 2000);
+  assert.equal(cut, false);
+  assert.deepEqual(pieces.filter((piece) => 'html' in piece), [{ html: '<p>Hello</p>' }]);
+});
+
+test('LLM: the model is the one chosen when the translation started, even if it changes while the body is being split', async () => {
+  net = stubFetch(() => json(message('<p>y</p>')));
+  const translating = translateHtml('<p>x</p>', 'https://example.com/', meta, 'ja');
+  setLlmModel(NONE);
+  await translating;
+  assert.equal(net.calls.length, 1);
+  assert.ok(decodeURIComponent(net.calls[0].url).includes(MODEL));
+  assert.equal(calls()[0].model, MODEL);
+});
+
+test('a translation whose links make it too long is refused with a reason, and a long original is not', async () => {
+  const base = `https://a.example/${'p'.repeat(1900)}/`;
+  net = stubFetch(() => json(message('<a href=a>x</a>'.repeat(6000))));
+  await assert.rejects(translateHtml('<p>Hello</p>', base, meta), (err) => err instanceof TranslateError && /too large/.test(err.message));
+  net.restore();
+  net = stubFetch(() => json(message('<p>translated</p>')));
+  const long = `<pre>${'x'.repeat(HTML_MAX_CHARS)}</pre>`;
+  assert.ok((await translateHtml(`${long}<p>Hello</p>`, base, meta)).html.length > HTML_MAX_CHARS);
 });

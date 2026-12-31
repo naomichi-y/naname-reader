@@ -4,6 +4,7 @@ import { buildPath, parsePath, sameScope } from '../web/src/routes.js';
 
 const cases = [
   ['/', { type: 'home' }, null],
+  ['/recommended', { type: 'home', id: 'recommended' }, null],
   ['/feeds', { type: 'all' }, null],
   ['/feeds/articles/12', { type: 'all' }, 12],
   ['/feeds/3', { type: 'feed', id: 3 }, null],
@@ -13,6 +14,7 @@ const cases = [
   ['/categories/none/articles/4', { type: 'category', id: null }, 4],
   ['/bookmarks', { type: 'bookmarks' }, null],
   ['/bookmarks/articles/7', { type: 'bookmarks' }, 7],
+  ['/recommendations', { type: 'recommendations' }, null],
   ['/analytics', { type: 'analytics', id: null }, null],
   ['/analytics/translate', { type: 'analytics', id: 'translate' }, null],
   ['/analytics/summary', { type: 'analytics', id: 'summary' }, null],

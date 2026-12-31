@@ -116,8 +116,60 @@ test('reordering also works from the keyboard: Alt + ↓ / ↑ moves a feed one 
   await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Beta News']);
   await expect.poll(order).toEqual(['Alpha News', 'Beta News']);
 
-  await categoryRow(page, 'News').getByRole('button').focus();
+  await categoryRow(page, 'News').locator('.nav-main').focus();
   await page.keyboard.press('Alt+ArrowUp');
   await expect(categoryNames(page)).toHaveText(['News', 'Engineering', 'Later', 'Uncategorized']);
   await expect.poll(() => savedCategories(app.db)).toEqual(['News', 'Engineering', 'Later']);
+});
+
+test('a category is collapsed and opened with its button, stays collapsed after a reload, and still takes a feed dropped on it', async ({ page, app }) => {
+  const engineering = group(page, 'Engineering');
+  await expect(feedNames(page, 'Engineering')).toHaveCount(40);
+  await expect(categoryRow(page, 'Later').locator('button.group-toggle')).toHaveCount(0);
+
+  await engineering.getByRole('button', { name: 'Collapse Engineering' }).click();
+  await expect(feedNames(page, 'Engineering')).toHaveCount(0);
+  await expect(categoryRow(page, 'Engineering').locator('.count')).toHaveText('1');
+  await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Beta News']);
+
+  await page.reload();
+  const expand = engineering.getByRole('button', { name: 'Expand Engineering' });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(feedNames(page, 'Engineering')).toHaveCount(0);
+
+  await feedRow(page, 'Gamma').dragTo(categoryRow(page, 'Engineering'));
+  await expect.poll(() => app.db.prepare('SELECT category_id FROM feeds WHERE id = ?').get(app.ids.gamma).category_id).toBe(app.ids.engineering);
+
+  await expand.focus();
+  await page.keyboard.press('Enter');
+  await expect(feedNames(page, 'Engineering')).toHaveCount(41);
+  await expect(feedNames(page, 'Engineering').last()).toHaveText('Gamma');
+  expect(await page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe('[]');
+});
+
+test('the collapsed state of a category that no longer exists or has no feeds is forgotten, so that a feed put into it later is not hidden', async ({ page, app }) => {
+  await page.evaluate((keys) => localStorage.setItem('collapsedCategories', JSON.stringify(keys)), ['99999', String(app.ids.later), String(app.ids.news), 'none']);
+  await page.reload();
+
+  await expect(feedNames(page, 'News')).toHaveCount(0);
+  await expect(feedNames(page, 'Uncategorized')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe(JSON.stringify([String(app.ids.news), 'none']));
+});
+
+test('the button that collapses a category is at least 24px square and does not overlap the category name', async ({ page }) => {
+  const toggle = await group(page, 'News').locator('button.group-toggle').boundingBox();
+  const name = await categoryRow(page, 'News').locator('.nav-main').boundingBox();
+  expect(toggle.width).toBeGreaterThanOrEqual(24);
+  expect(toggle.height).toBeGreaterThanOrEqual(24);
+  expect(toggle.x + toggle.width).toBeLessThanOrEqual(name.x);
+});
+
+test('a collapsed category whose feed is open is marked as the open place, and a change is applied to what another tab saved', async ({ page, app }) => {
+  await feedRow(page, 'Alpha News').locator('.nav-main').click();
+  await expect(categoryRow(page, 'News')).not.toHaveClass(/active/);
+  await page.evaluate((keys) => localStorage.setItem('collapsedCategories', JSON.stringify(keys)), [String(app.ids.engineering)]);
+
+  await group(page, 'News').getByRole('button', { name: 'Collapse News' }).click();
+  await expect(categoryRow(page, 'News')).toHaveClass(/active/);
+  expect(await page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe(JSON.stringify([String(app.ids.engineering), String(app.ids.news)]));
 });

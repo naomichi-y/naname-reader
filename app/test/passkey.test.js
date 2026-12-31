@@ -11,7 +11,7 @@ const HOST = 'naname.test';
 const ORIGIN = `https://${HOST}`;
 
 const { db } = await import('../server/db.js');
-const { installAuth, currentSetupCode, resetAttempts, MAX_PASSKEYS } = await import('../server/auth.js');
+const { installAuth, currentSetupCode, resetAttempts, MAX_PASSKEYS, PASSKEY_NAME_MAX_CHARS } = await import('../server/auth.js');
 
 const hono = new Hono();
 installAuth(hono);
@@ -232,6 +232,12 @@ test('login fails for a signature without user verification, one made on another
   assert.equal(await attempt(() => ({})), 401);
 });
 
+test('a login with an unknown key does not use up the challenge, so such attempts leave nothing in memory', async () => {
+  const { options, challenge } = await loginOptions();
+  assert.equal((await finishLogin(authenticator().get(options), challenge)).status, 401);
+  assert.equal((await finishLogin(device.get(options), challenge)).status, 200);
+});
+
 test('submissions from another site are rejected', async () => {
   const cross = { 'sec-fetch-site': 'cross-site' };
   assert.equal((await app.request('/auth/passkey/options', json({}, [], cross))).status, 403);
@@ -239,15 +245,17 @@ test('submissions from another site are rejected', async () => {
   assert.equal((await app.request('/auth/passkey', json({ response: device.get(options) }, [challenge], cross))).status, 403);
 });
 
-test('after repeated passkey failures even a correct signature is throttled', async () => {
-  for (let i = 0; i < 5; i++) {
+test('a passkey logs in also while the client has to wait after failures, and neither a failed nor a successful passkey login changes the wait for the password', async () => {
+  for (let i = 0; i < 6; i++) {
     const { options, challenge } = await loginOptions();
     assert.equal((await finishLogin(authenticator().get(options), challenge)).status, 401);
   }
+  assert.equal((await registerOptions('wrong password!')).res.status, 403);
+  for (let i = 0; i < 4; i++) await registerOptions('wrong password!');
+  assert.equal((await registerOptions()).res.status, 429);
   const { options, challenge } = await loginOptions();
-  const res = await finishLogin(device.get(options), challenge);
-  assert.equal(res.status, 429);
-  assert.equal(cookieOf(res, 'naname_session'), null);
+  assert.equal((await finishLogin(device.get(options), challenge)).status, 200);
+  assert.equal((await registerOptions()).res.status, 429);
 });
 
 test(`at most ${MAX_PASSKEYS} passkeys; registration cannot be started once the limit is reached`, async () => {
@@ -259,11 +267,69 @@ test(`at most ${MAX_PASSKEYS} passkeys; registration cannot be started once the 
   db.exec("DELETE FROM passkeys WHERE credential_id LIKE 'filler-%'");
 });
 
-test('deleting a passkey stops login with that key', async () => {
+test('renaming a passkey changes only its name; an empty name is refused and a long one is cut at the limit', async () => {
+  const before = db.prepare('SELECT * FROM passkeys').get();
+  const rename = (id, body) =>
+    app.request(`/api/account/passkeys/${id}`, { method: 'PATCH', headers: { cookie: session, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.equal((await app.request(`/api/account/passkeys/${before.id}`, { method: 'PATCH' })).status, 401);
+  assert.equal((await rename(9999, { name: 'Phone' })).status, 404);
+  assert.equal((await rename(before.id, { name: '   ' })).status, 400);
+  assert.equal((await rename(before.id, {})).status, 400);
+  assert.equal(db.prepare('SELECT name FROM passkeys WHERE id = ?').get(before.id).name, before.name);
+
+  const res = await rename(before.id, { name: '  Phone  ' });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).passkeys[0].name, 'Phone');
+  await rename(before.id, { name: 'x'.repeat(PASSKEY_NAME_MAX_CHARS + 10) });
+  const after = db.prepare('SELECT * FROM passkeys WHERE id = ?').get(before.id);
+  assert.equal(after.name, 'x'.repeat(PASSKEY_NAME_MAX_CHARS));
+  assert.deepEqual({ ...after, name: before.name }, { ...before });
+});
+
+const removePasskey = (id, current = PASSWORD) => app.request(`/api/account/passkeys/${id}`, { ...json({ current }, [session]), method: 'DELETE' });
+
+test('deleting a passkey requires the current password; without it the key stays and no session ends', async () => {
   const { id } = db.prepare('SELECT id FROM passkeys').get();
-  assert.equal((await app.request('/api/account/passkeys/9999', { method: 'DELETE', headers: { cookie: session } })).status, 404);
-  const res = await app.request(`/api/account/passkeys/${id}`, { method: 'DELETE', headers: { cookie: session } });
+  assert.equal((await removePasskey(id, 'wrong password')).status, 403);
+  assert.equal((await app.request(`/api/account/passkeys/${id}`, { method: 'DELETE', headers: { cookie: session } })).status, 403);
+  resetAttempts();
+  const { passkeys } = await (await app.request('/api/account/passkeys', { headers: { cookie: session } })).json();
+  assert.deepEqual(passkeys.map((passkey) => passkey.id), [id]);
+});
+
+test('changing the password reports how many passkeys still work', async () => {
+  const change = (current, next) => app.request('/api/account/password', json({ current, next }, [session]));
+  const res = await change(PASSWORD, 'the new long password');
+  assert.deepEqual(await res.json(), { ok: true, passkeys: 1 });
+  session = cookieOf(res, 'naname_session');
+  session = cookieOf(await change('the new long password', PASSWORD), 'naname_session');
+});
+
+test('when the other sessions cannot be ended, the password, the ID and the passkey stay as they were', async () => {
+  const state = () => ({ ...db.prepare('SELECT login, password_hash, token_version, (SELECT COUNT(*) FROM passkeys) AS passkeys FROM users').get() });
+  const before = state();
+  const { id } = db.prepare('SELECT id FROM passkeys').get();
+  db.exec("CREATE TEMP TRIGGER disk_full BEFORE UPDATE OF token_version ON users BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  try {
+    assert.equal((await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]))).status, 500);
+    assert.equal((await app.request('/api/account/login', json({ current: PASSWORD, login: 'other' }, [session]))).status, 500);
+    assert.equal((await removePasskey(id)).status, 500);
+  } finally {
+    db.exec('DROP TRIGGER disk_full');
+  }
+  assert.deepEqual(state(), before);
+});
+
+test('deleting a passkey stops login with that key and ends every session except the one that deleted it', async () => {
+  const { id } = db.prepare('SELECT id FROM passkeys').get();
+  assert.equal((await removePasskey(9999)).status, 404);
+  const res = await removePasskey(id);
   assert.deepEqual((await res.json()).passkeys, []);
+  const renewed = cookieOf(res, 'naname_session');
+  const list = (cookie) => app.request('/api/account/passkeys', { headers: { cookie } });
+  assert.equal((await list(session)).status, 401);
+  assert.equal((await list(renewed)).status, 200);
+  session = renewed;
   assert.equal((await loginOptions()).res.status, 400);
 });
 
@@ -272,6 +338,19 @@ test('passkeys of the previous account are not carried over when the account is 
   await setupAccount();
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n, 0);
   assert.doesNotMatch(await (await app.request('/auth/login')).text(), /passkey/);
+});
+
+test('when the passkeys of the previous account cannot be deleted, the new account is not created', async () => {
+  db.exec("INSERT INTO passkeys (credential_id, public_key, name, created_at) VALUES ('left-over', x'00', 'Left over', 0)");
+  db.exec("CREATE TEMP TRIGGER disk_full BEFORE DELETE ON passkeys BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  try {
+    await setupAccount();
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
+  } finally {
+    db.exec('DROP TRIGGER disk_full');
+  }
+  await setupAccount();
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n, 0);
 });
 
 test('a passkey works only on the domain where it was registered; on another host no button is shown and login cannot be started', async () => {
@@ -302,4 +381,104 @@ test('a key registered before origins were remembered remembers the origin of it
   const { options, challenge } = await loginOptions();
   assert.equal((await finishLogin(device.get(options), challenge)).status, 200);
   assert.equal(db.prepare('SELECT origin FROM passkeys').get().origin, ORIGIN);
+});
+
+// A request whose body is sent only when send() is called
+function held(path, body, cookies, method = 'POST') {
+  let send;
+  const stream = new ReadableStream({
+    start(controller) {
+      send = () => {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+        controller.close();
+      };
+    },
+  });
+  const init = json({}, cookies);
+  return { response: app.request(path, { ...init, method, body: stream, duplex: 'half' }), send };
+}
+
+test('a registration held open while the account is reset does not add its key to the new account', async () => {
+  await setupAccount();
+  const { options, challenge } = await registerOptions();
+  const request = held('/api/account/passkeys', { name: 'Old', response: authenticator().create(options) }, [session, challenge]);
+  await setupAccount();
+  request.send();
+  assert.equal((await request.response).status, 401);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM passkeys').get().n, 0);
+});
+
+test('a password change held open while the password is changed elsewhere is refused', async () => {
+  await setupAccount();
+  const request = held('/api/account/password', { current: PASSWORD, next: 'password of the intruder' }, [session]);
+  const changed = await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]));
+  assert.equal(changed.status, 200);
+  const hash = db.prepare('SELECT password_hash FROM users').get().password_hash;
+  request.send();
+  assert.equal((await request.response).status, 401);
+  assert.equal(db.prepare('SELECT password_hash FROM users').get().password_hash, hash);
+});
+
+test('a body of null is refused as a failed passkey login', async () => {
+  await setupAccount();
+  assert.equal((await app.request('/auth/passkey', json(null))).status, 401);
+});
+
+test('any API request held open while the session ends is refused before it does anything', async () => {
+  let ran = 0;
+  const other = new Hono();
+  installAuth(other);
+  other.post('/api/act', async (c) => {
+    ran++;
+    return c.json(await c.req.json());
+  });
+  await setupAccount();
+  let release;
+  const stream = new ReadableStream({
+    start: (controller) => (release = () => { controller.enqueue(new TextEncoder().encode('{"a":1}')); controller.close(); }),
+  });
+  const send = (body) => other.request(`http://${HOST}/api/act`, { ...json({}, [session]), body, duplex: 'half' });
+  assert.deepEqual(await (await send('{"a":1}')).json(), { a: 1 });
+  const open = send(stream);
+  await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]));
+  release();
+  assert.equal((await open).status, 401);
+  assert.equal(ran, 1);
+});
+
+test('an icon or a passkey name held open while the password is changed is refused', async () => {
+  for (const [method, path] of [['PUT', '/api/account/icon'], ['PATCH', '/api/account/passkeys/1']]) {
+    await setupAccount();
+    const request = held(path, { name: 'x' }, [session], method);
+    await app.request('/api/account/password', json({ current: PASSWORD, next: 'the new long password' }, [session]));
+    request.send();
+    assert.equal((await request.response).status, 401, path);
+  }
+});
+
+test('a login whose key is deleted during the check is refused, even when a new key has taken over its row number', async () => {
+  await setupAccount();
+  const old = authenticator();
+  await register(old);
+  const { id } = db.prepare('SELECT id FROM passkeys').get();
+  const { options, challenge } = await loginOptions();
+  const { subtle } = globalThis.crypto;
+  const verify = subtle.verify;
+  let replaced = false;
+  subtle.verify = function (...args) {
+    db.exec('DELETE FROM passkeys');
+    db.prepare("INSERT INTO passkeys (id, credential_id, public_key, name, created_at) VALUES (?, 'new', x'00', 'New', 1)").run(id);
+    replaced = true;
+    return verify.apply(this, args);
+  };
+  try {
+    const res = await finishLogin(old.get(options), challenge);
+    assert.ok(replaced);
+    assert.equal(res.status, 401);
+    assert.equal(cookieOf(res, 'naname_session'), null);
+    assert.equal(db.prepare('SELECT last_used_at FROM passkeys').get().last_used_at, null);
+  } finally {
+    delete subtle.verify;
+    db.exec('DELETE FROM passkeys');
+  }
 });

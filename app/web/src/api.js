@@ -1,17 +1,70 @@
 import { t } from './i18n.js';
-async function request(path, { method = 'GET', json, body, headers } = {}) {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: json ? { 'content-type': 'application/json', ...headers } : headers,
-    body: json ? JSON.stringify(json) : body,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && !path.startsWith('/me')) {
-    window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname)}`;
+
+async function checked(res) {
+  if (res.status === 401) {
+    window.location.href = `/auth/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
     return new Promise(() => {});
   }
-  if (!res.ok) throw new Error(data.error || t('common.error', { status: res.status }));
-  return data;
+  if (res.ok) return res;
+  const data = await res.json().catch(() => ({}));
+  throw new Error(data.error || t('common.error', { status: res.status }));
+}
+
+// An error that is shown until it is closed is taken away when the same request succeeds later: each failure carries the name of its request, and each success is announced
+const successListeners = new Set();
+export const onRequestSuccess = (listener) => {
+  successListeners.add(listener);
+  return () => successListeners.delete(listener);
+};
+
+async function request(path, { method = 'GET', json, body, headers } = {}) {
+  const name = `${method} ${path}`;
+  try {
+    const res = await checked(
+      await fetch(`/api${path}`, {
+        method,
+        headers: json ? { 'content-type': 'application/json', ...headers } : headers,
+        body: json ? JSON.stringify(json) : body,
+      }),
+    );
+    const data = await res.json().catch(() => ({}));
+    for (const listener of successListeners) listener(name);
+    return data;
+  } catch (err) {
+    err.request = name;
+    throw err;
+  }
+}
+
+// The answer arrives as one JSON object per line: pieces of text, then the saved conversation or an error
+async function askChat(id, question, onText) {
+  const res = await checked(await fetch(`/api/articles/${id}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) }));
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  let messages = null;
+  for (;;) {
+    const { value, done } = await reader.read().catch(() => {
+      throw new Error(t('chat.interrupted'));
+    });
+    buffer += value ?? '';
+    const lines = buffer.split('\n');
+    buffer = done ? '' : lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        throw new Error(t('chat.interrupted'));
+      }
+      if (event.error) throw new Error(event.error);
+      if (event.text) onText(event.text);
+      if (event.messages) messages = event.messages;
+    }
+    if (done) break;
+  }
+  if (!messages) throw new Error(t('chat.interrupted'));
+  return messages;
 }
 
 const query = (params) => {
@@ -49,11 +102,19 @@ export const api = {
   translate: (id, full) => request(`/articles/${id}/translate`, { method: 'POST', json: { full } }),
   reorder: (fields) => request('/order', { method: 'PUT', json: fields }),
   home: () => request('/home'),
+  recommendedArticles: () => request('/home/recommended'),
+  findRecommendedArticles: () => request('/home/recommended', { method: 'POST' }),
   search: (q) => request(`/search${query({ q })}`),
   feedStatus: () => request('/feeds/status'),
   translateUsage: () => request('/translate/usage'),
   summarize: (id) => request(`/articles/${id}/summarize`, { method: 'POST' }),
+  chat: (id) => request(`/articles/${id}/chat`),
+  askChat,
   summaryUsage: () => request('/summary/usage'),
+  recommendations: () => request('/recommendations'),
+  findRecommendations: () => request('/recommendations', { method: 'POST' }),
+  hideRecommendation: (url) => request('/recommendations/hidden', { method: 'POST', json: { url } }),
+  unhideRecommendation: (url) => request(`/recommendations/hidden${query({ url })}`, { method: 'DELETE' }),
   settings: () => request('/settings'),
   clearSaved: (kind) => request(`/cache/${kind}`, { method: 'DELETE' }),
   saveSettings: (settings) => request('/settings', { method: 'PUT', json: settings }),
@@ -64,7 +125,8 @@ export const api = {
   passkeys: () => request('/account/passkeys'),
   passkeyOptions: (current) => request('/account/passkeys/options', { method: 'POST', json: { current } }),
   addPasskey: (name, response) => request('/account/passkeys', { method: 'POST', json: { name, response } }),
-  deletePasskey: (id) => request(`/account/passkeys/${id}`, { method: 'DELETE' }),
+  renamePasskey: (id, name) => request(`/account/passkeys/${id}`, { method: 'PATCH', json: { name } }),
+  deletePasskey: (id, current) => request(`/account/passkeys/${id}`, { method: 'DELETE', json: { current } }),
   listModels: (provider) => request('/settings/models', { method: 'POST', json: { provider } }),
   testSetting: (target) => request('/settings/test', { method: 'POST', json: { target } }),
   clearBookmarks: () => request('/bookmarks/clear', { method: 'POST' }),

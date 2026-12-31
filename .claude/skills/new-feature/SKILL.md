@@ -22,7 +22,11 @@ Before opening the code, read in this order.
 | The article list, preview, read state, bookmarks | `docs/en/articles.md` |
 | Translation, the top and bottom panes | `docs/en/translation.md` |
 | Article summaries (Amazon Bedrock) | `docs/en/summary.md` |
+| Chat about an article | `docs/en/chat.md` |
+| Recommended feeds | `docs/en/recommendations.md` |
 | Analytics, usage totals | `docs/en/analytics.md` |
+| Display language, UI text | `docs/en/display-language.md` |
+| Theme, colors | `docs/en/theme.md` |
 | Login, environment variables, outbound requests, handling of HTML, tables | `docs/en/operations.md` |
 
 After reading, check the following.
@@ -55,10 +59,10 @@ The places to touch are usually a combination of the following.
 
 | Change | Place |
 |---|---|
-| API | `app/server/index.js` |
+| API | `app/server/api-*.js` (by area) |
 | Adding a table or column | `app/server/db.js` (make it add itself automatically at startup. Do not break existing data) |
 | Functions that call the API from the screen | `app/web/src/api.js` |
-| Screen | `app/web/src/App.jsx` |
+| Screen | `app/web/src/*.jsx` (one file per part; the shared components are in `ui.jsx`) |
 | URL (`buildPath` / `parsePath`) | `app/web/src/routes.js` |
 | Styles | `app/web/src/styles.css` |
 
@@ -70,7 +74,7 @@ Rules to keep.
 - **Keep comments to a minimum.** The default is "do not write one". Write one only for a reason without which a later reader would break or misunderstand the code (the reason for a security check, a counterintuitive order or value, a workaround, a mechanism that avoids billing, a "if you change this, change that other place too" note). One line per place.
   - Do not write: explanations that are clear from reading the code or configuration, restatements of names, descriptions at the top of a file, separator headings, history or dates, references to the docs. Specifications and history go in the docs.
   - The same applies to `compose.yaml`, `Dockerfile`, `.env.example`, and tests. A test conveys its content through its name (`test('…')`); do not write comments that trace the steps.
-- Descriptive text on the screen (the notes shown under a settings item or under a table) is neither too long nor cut too short. The guide is 3 to 5 sentences per place. Always write: "what it is used for", "how to choose or use it (such as how the fields relate)", "what happens when it is changed", "the conditions for choosing it (API key, permission)", and "cautions such as cost or sending data outside". What is not shown on the screen and goes in the docs is the explanation of how it works (the timing of fetches, internal rules, the fine handling of exceptions). When adding a sentence, first check that it does not overlap with a sentence already there. (2026-12-26: it was pointed out that 7 sentences is too long and that cutting down to 2 sentences is too simplistic)
+- Descriptive text on the screen (the notes shown under a settings item or under a table) is neither too long nor cut too short. The guide is 3 to 5 sentences per place. Always write: "what it is used for", "how to choose or use it (such as how the fields relate)", "what happens when it is changed", and "the conditions for choosing it (API key, permission)". Do not write that a service costs money or that content is sent to its provider: both are obvious for a service the user chose (2026-12-27: the user asked for these sentences to be removed). The same applies to confirmations and tooltips. The estimated costs on the Analytics page are not affected, and the docs still state what is billed and what is sent where. What is not shown on the screen and goes in the docs is the explanation of how it works (the timing of fetches, internal rules, the fine handling of exceptions). When adding a sentence, first check that it does not overlap with a sentence already there. (2026-12-26: it was pointed out that 7 sentences is too long and that cutting down to 2 sentences is too simplistic)
 - Make sure it does not break on narrow screens (720px or less) or in dark mode. Use CSS variables for colors (`--accent`, `--muted`, and so on).
 - Do not add changes that were not asked for. If you judged one necessary and added it, always say so in the report.
 
@@ -88,6 +92,7 @@ These are the types of defects found when the whole source was reviewed on 2026-
 
 **Server (authentication)**
 
+- Put a security check at the shared entrance, not on each route, and when a route is added confirm that the check applies to it (the same-origin check covered only `/auth`, so `/api` accepted requests from other sites). Exception: the shared check in `auth.js` does not cover `/auth/`, so a new POST route there calls `sameOrigin` itself.
 - Count failures before the time-consuming verification (`await`). If counted afterwards, everything sent at the same time proceeds all the way to verification.
 - Make sure a number used for invalidation (such as `token_version`) does not return to the same value even after it is recreated.
 - When the limit on records held in memory is exceeded, do not delete everything. Discard starting from what is safe to delete.
@@ -97,12 +102,18 @@ These are the types of defects found when the whole source was reviewed on 2026-
 - For processing that sends in parallel, if one fails, do not send the rest. For those already sent, wait for the responses and record the usage.
 - Do not send the parts known not to be translated or used (such as code).
 - Input that exceeds the limit is split or dropped before sending (do not send it and let it fail).
+- Look at why the model stopped (cut off at the output limit, refused) before saving its output. A saved result is reused, so a broken one stays (a summary cut off partway was saved as a normal one).
+- When several paths have the same shape (everything that calls `complete` or `stream` in `llm-client.js`: translation, summary, recommended feeds, AI picks, chat), a check that one has is needed in the others too.
 - The ID kept in the usage record has the same shape as the key used to look up the rate (the name in the response may have a different shape).
 
 **Server (values coming from outside)**
 
 - A URL that came from outside is narrowed to `http` / `https` only before it is saved (it is passed to links and `window.open`).
 - "Check, then register" processing is handled with `INSERT OR IGNORE` and a check of the result, so that it does not break even when requests arrive at the same time.
+- A regular expression run on text from outside must not slow down on input that never closes (`<meta\s[^>]*>` on a page of unclosed `<meta ` stopped the server for about a minute). Scan once from the start (`tagsOf` in `html-tags.js`) or limit the length.
+- Text that is not HTML (a title) does not go through the processing that removes HTML tags: `Vec<T>` loses `<T>`. Use `toTitle`. Its result is plain text that can still contain tags: show it only as text (React text, `escapeHtml`), never as HTML.
+- When a tag is allowed in `cleanHtml`, make every attribute of it that holds a URL absolute (`srcset` of `<source>` was left relative and pointed at the reader's own domain).
+- Processing that fetches an outside site on a schedule sends the validators it was given (`ETag`, `Last-Modified`), waits longer after each failure, and follows `Retry-After`.
 
 **Settings (initial values, upgrades, values that depend on each other)**
 
@@ -112,7 +123,28 @@ Found in the code review of 2026-12-26, after "Do not use" became the initial va
 - A setting read during a long job (the model while the chunks of a body are translated) is read once at the start and passed along. Reading it again for each step breaks or mixes the result when the setting changes midway.
 - When a saved value can no longer be used, do not switch to another value or turn the feature off silently. Show on the settings screen that it became unusable, and which value it was.
 - A scheduled call to an outside service (a model list, a price list) runs only while the service is in use. An install that does not use the service has no credentials, and would show and log a failure forever.
+- Initial values that relate to each other must agree (the display language started as English while the translation language started as Japanese).
 - When an initial value changes, write down in the docs what an existing install gets, and add a test that starts from a database with data in it (`db.test.js`).
+
+**Screen (empty states, shared layouts)**
+
+Found on 2026-12-27.
+
+- A screen with no data shows the next thing to do, with its button, not only "there is nothing" (Home with no feeds).
+- When the text or layout of a part is changed, search for the other screens of the same shape and change them together (the header row of Home was shortened and the one of Recommended feeds was left).
+- In development mode a saved file is live at once. Save related changes together and do not leave a broken state for long.
+- Hooks go before any early return, and a changed screen is opened or covered by its E2E test: the build and the unit tests pass even when the screen is blank (a hook placed after an early return blanked the settings page).
+
+**Screen (modals, lists that load in pages, messages)**
+
+Found in the review of the screens on 2026-12-30.
+
+- Something that opens over the screen (a modal) has a decided answer for the browser's Back, Forward and a reload, and an E2E test for it. The Back gesture of a phone is the usual way to close one (the full-text modal of a tile stayed open while the screen behind it changed).
+- A message that can appear while a modal dialog is open is drawn inside that dialog: everything outside it is inert and under its backdrop, so it can be neither read nor closed there.
+- An operation that walks through a list (a key, a next button) goes on past the last item that is loaded when there is more to load (`j` stopped at the 50th article).
+- An error does not go away by a timer: a long reason takes longer to read than any fixed time. Only the result of a successful action may.
+- A `title` on a row whose text can be cut off shows the full text. A hint goes after it, not in its place.
+- A new screen is added to the list in `narrow.spec.js` that opens every screen at 390px and checks that nothing scrolls sideways. "Does not break on narrow screens" was already a rule here when a table of Analytics pushed the page sideways: the test is what keeps it.
 
 ## 4. Verify
 
@@ -122,11 +154,12 @@ Found in the code review of 2026-12-26, after "Do not use" became the initial va
 - When SQL is added, try it against real data inside the running container, with the database opened read-only.
 - Once the tests and the build pass, apply the change to the running app without waiting for confirmation. The procedure depends on `APP_ENV` in `.env` (`CLAUDE.md`). In production mode (including when it is not set), rebuild the container with `docker compose up -d --build app` (the code is baked into the image, so nothing appears on the screen until it is rebuilt). In development mode (`development`), the change is applied the moment it is saved, so do not rebuild (rebuild only when dependencies or the `Dockerfile` were changed). In both, after applying, confirm the startup with `docker compose logs --tail 5 app`, and write in the report that the change was applied. If the tests do not pass, do not apply it.
 - When a screen or form is added, also add an E2E test (`app/e2e/`) that goes through that operation. Server-only tests cannot find defects that depend on how the headers and cookies added by the browser are handled (2026-12-26: a defect where the setup screen's form got a 403 because of the `Origin: null` the browser sends was missed by unit tests alone).
+- A test sets the settings it depends on itself, and does not rely on an initial value (changing one initial value broke 8 tests).
 - When a defect is fixed, add a test that reproduces the defect, and confirm that it fails with the code before the fix (a test that merely passes will not reveal the next breakage).
 - When you cannot actually open the screen to check it, write in the report that it was not checked.
 
 - **Do not narrow the width of components placed on the settings or Analytics pages.** Elements directly under `.page-body` are centered, so putting `max-width` or `margin` on the component itself shifts it away from the left edge of the heading. Narrow the input fields or rows inside it instead (2026-12-26: the account form and the passkey list were misaligned).
-- **Pages built by the server (login-related) have the same appearance as the app's screens.** Use `page()` in `auth.js`, and match the colors to the same values as `styles.css`.
+- **Pages built by the server (login-related) have the same appearance as the app's screens.** Use `page()` in `auth-page.js`, and match the colors to the same values as `styles.css`.
 - **When a screen is added, take a screenshot and check it by eye.** Even if the tests pass, a misalignment does not show.
 
 ## 5. Update the docs (always last)

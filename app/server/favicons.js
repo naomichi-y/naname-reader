@@ -1,15 +1,40 @@
 import { db } from './db.js';
 import { safeFetch } from './net.js';
-
-const attr = (tag, name) =>
-  new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined);
+import { tagsOf, attrOf as attr } from './html-tags.js';
+import { httpLink } from './sanitize.js';
 
 export function findIcon(html, baseUrl) {
-  const links = [...html.matchAll(/<link\s[^>]*>/gi)]
-    .map(([tag]) => ({ rel: (attr(tag, 'rel') || '').toLowerCase().split(/\s+/), href: attr(tag, 'href') }))
-    .filter((l) => l.href);
-  const link = links.find((l) => l.rel.includes('icon')) || links.find((l) => l.rel.includes('apple-touch-icon'));
-  return new URL(link ? link.href.replace(/&amp;/g, '&') : '/favicon.ico', baseUrl).href;
+  let touchIcon = null;
+  for (const tag of tagsOf(html, 'link')) {
+    const rel = (attr(tag, 'rel') || '').toLowerCase().split(/\s+/);
+    const isIcon = rel.includes('icon');
+    if (!isIcon && (touchIcon || !rel.includes('apple-touch-icon'))) continue;
+    // Some sites put a data: placeholder first and the real icon after it
+    const href = httpLink((attr(tag, 'href') || '').replace(/&amp;/g, '&'), baseUrl);
+    if (href && isIcon) return href;
+    touchIcon ??= href;
+  }
+  return touchIcon ?? new URL('/favicon.ico', baseUrl).href;
+}
+
+export async function iconFor(feed) {
+  let page;
+  try {
+    page = feed.site_url || new URL(feed.url).origin;
+    const res = await safeFetch(page, {
+      accept: 'text/html,application/xhtml+xml',
+      maxBytes: 512 * 1024,
+      truncate: true,
+      timeout: 10000,
+    });
+    return findIcon(res.text, res.url);
+  } catch {
+    try {
+      return new URL('/favicon.ico', page).href;
+    } catch {
+      return null;
+    }
+  }
 }
 
 export async function fillMissingIcons() {
@@ -17,21 +42,8 @@ export async function fillMissingIcons() {
   const save = db.prepare('UPDATE feeds SET icon_url = ? WHERE id = ?');
   const worker = async () => {
     for (let feed = feeds.shift(); feed; feed = feeds.shift()) {
-      let page;
-      try {
-        page = feed.site_url || new URL(feed.url).origin;
-        const res = await safeFetch(page, {
-          accept: 'text/html,application/xhtml+xml',
-          maxBytes: 512 * 1024,
-          truncate: true,
-          timeout: 10000,
-        });
-        save.run(findIcon(res.text, res.url), feed.id);
-      } catch {
-        try {
-          save.run(new URL('/favicon.ico', page).href, feed.id);
-        } catch {}
-      }
+      const icon = await iconFor(feed);
+      if (icon) save.run(icon, feed.id);
     }
   };
   await Promise.all(Array.from({ length: 4 }, worker));

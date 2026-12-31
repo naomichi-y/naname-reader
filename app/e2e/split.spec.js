@@ -98,3 +98,18 @@ test('the close button at the top right of the translation pane returns to origi
   await expect(page.locator('.preview .pane')).toHaveCount(1);
   await expect(page.locator('.preview').getByRole('button', { name: 'Show Japanese translation' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('a translation that was cut partway says so above it and where it ends; a complete one does not', async ({ page, app }) => {
+  const notice = page.locator('.preview .pane.translation').getByText('only its first part was translated');
+  translated(app);
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  await showTranslation(page);
+  await expect(page.locator('.preview .pane.translation .content')).toHaveText('Translated body.');
+  await expect(notice).toHaveCount(0);
+
+  app.db.prepare('UPDATE articles SET translated_cut = 1 WHERE id = ?').run(app.ids.lambda);
+  await page.reload();
+  await showTranslation(page);
+  await expect(notice).toHaveCount(2);
+  if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT });
+});

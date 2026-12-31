@@ -1,13 +1,11 @@
 // Feed URLs are internal addresses (fetching is always refused) so that nothing goes out to the network
 import { test as base, expect } from '@playwright/test';
-import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { sessionCookie, TEST_USER } from '../test/helpers/session.js';
+import { startServer } from './server.js';
 
 const SECRET = 'e2e-test-session-secret-0123456789-abcdef';
 const HOUR = 3600_000;
@@ -15,14 +13,6 @@ const DAY = 24 * HOUR;
 
 // Number of feeds in "Engineering". Long enough that the sidebar does not fit on one screen
 export const ENGINEERING_FEEDS = 40;
-
-const freePort = () =>
-  new Promise((resolve) => {
-    const probe = createServer().listen(0, () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
 
 // Nothing is chosen on a new install, and the summary and translation icons are hidden until something is
 export const chooseLlm = (db, model = 'global.anthropic.claude-sonnet-5-6', engine = 'llm') =>
@@ -40,6 +30,7 @@ function seed(db) {
   };
   insert('users', TEST_USER);
   chooseLlm(db);
+  db.exec("INSERT OR REPLACE INTO settings (key, value) VALUES ('language', 'ja')");
   // Set icon_url so the app does not go looking for an icon
   const feed = (row) =>
     insert('feeds', { icon_url: 'http://127.0.0.1/icon.png', last_fetched_at: now - 1000, created_at: now, ...row });
@@ -79,37 +70,17 @@ function seed(db) {
 
 export const test = base.extend({
   app: async ({}, use) => {
-    const port = await freePort();
     const dir = mkdtempSync(join(tmpdir(), 'naname-reader-e2e-'));
     const dbPath = join(dir, 'test.db');
-    const server = spawn(process.execPath, ['server/index.js'], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: {
-        PATH: process.env.PATH,
-        PORT: String(port),
-        DB_PATH: dbPath,
-        SESSION_SECRET: SECRET,
-        // Keep the app from fetching unit prices from the AWS price list
-        PRICE_LOOKUP: 'off',
-        // Even if code that calls AWS is reached, keep it from going out to look for credentials
-        AWS_REGION: 'ap-northeast-1',
-        AWS_ACCESS_KEY_ID: 'AKIATESTTESTTESTTEST',
-        AWS_SECRET_ACCESS_KEY: 'test-secret',
-        AWS_EC2_METADATA_DISABLED: 'true',
-      },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
+    let server;
     try {
-      await new Promise((resolve, reject) => {
-        server.stdout.on('data', (chunk) => String(chunk).includes('listening') && resolve());
-        server.on('exit', (code) => reject(new Error(`The server did not start (${code}). Run npm run build first`)));
-      });
+      server = await startServer({ DB_PATH: dbPath, SESSION_SECRET: SECRET });
       const db = new DatabaseSync(dbPath);
       const ids = seed(db);
-      await use({ url: `http://127.0.0.1:${port}`, ids, db });
+      await use({ url: `http://127.0.0.1:${server.port}`, ids, db });
       db.close();
     } finally {
-      server.kill();
+      server?.stop();
       rmSync(dir, { recursive: true, force: true });
     }
   },
@@ -126,14 +97,15 @@ export const test = base.extend({
         url: app.url,
       },
     ]);
-    // Never let E2E call the billed translation and summary APIs; fail the test if it tries
+    // Never let E2E call the billed translation, summary and chat APIs; fail the test if it tries
     const paid = [];
-    await context.route(/\/api\/articles\/[^/]+\/(translate|summarize)/, (route) => {
+    await context.route((url) => /\/api\/articles\/[^/]+\/(translate|summarize|chat)/.test(url.pathname) || ['/api/recommendations', '/api/home/recommended'].includes(url.pathname), (route) => {
+      if (route.request().method() === 'GET') return route.continue();
       paid.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
       return route.fulfill({ status: 503, json: { error: 'Not called in E2E' } });
     });
     await use(page);
-    expect(paid, 'E2E never calls the translation or summary APIs').toEqual([]);
+    expect(paid, 'E2E never calls the translation, summary, chat or recommendation APIs').toEqual([]);
   },
 });
 

@@ -34,6 +34,7 @@ async function ask(model, system, content, maxTokens, use) {
     result = await complete({ model, system, content, maxTokens, timeout: TIMEOUT_MS });
   } catch (err) {
     use({ chars: [...content].length, model });
+    err.model = model;
     throw err;
   }
   use({ chars: [...content].length, model, inputTokens: result.usage.input_tokens, outputTokens: result.usage.output_tokens });
@@ -44,27 +45,35 @@ async function ask(model, system, content, maxTokens, use) {
 }
 
 // Strip the code fence and <source> tag that the model sometimes adds without being asked
-const unwrap = (text) =>
-  text
+const unwrap = (text) => {
+  const inner = text
     .replace(/^```[a-z]*\s*\n/i, '')
     .replace(/\n```\s*$/, '')
-    .replace(/^<source>\s*/i, '')
-    .replace(/\s*<\/source>$/i, '');
+    .replace(/^<source>\s*/i, '');
+  return /<\/source>$/i.test(inner) ? inner.slice(0, -'</source>'.length).trimEnd() : inner;
+};
+
+// Without this a title could close its own tag and put text among the instructions, or cut the answer short
+const inert = (text) => text.replace(/<(?=\s*\/?\s*(?:title|translation|lang)\b)/gi, '‹');
+// The translation is shown, so the < is put back. A ‹ closed by › is a quotation mark, and in a title with a ‹ of its own only the one before a tag is ours
+const restored = (text, title) => {
+  if (inert(title) === title) return text;
+  if (title.includes('‹')) return text.replace(/‹(?=\s*\/?\s*(?:title|translation|lang)\b)(?![^<>‹›]*›)/gi, '<');
+  return text.replace(/‹(\s*\/?\s*(?:title|translation|lang)\b[^<>‹›]*)›/gi, '<$1>').replace(/‹(?![^<>‹›]*›)/g, '<');
+};
 
 export const llm = {
   maxChunkBytes: 8 * 1024,
 
   async title(text, target, use) {
-    const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${text}</title>`, TITLE_MAX_TOKENS, use);
+    const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${inert(text)}</title>`, TITLE_MAX_TOKENS, use);
     const translation = answer.match(/<translation>([\s\S]*?)<\/translation>/i)?.[1].trim();
     const source = answer.match(/<lang>\s*([a-z]{2,3}(?:-[a-z]{2,4})?)\s*<\/lang>/i)?.[1].toLowerCase() ?? null;
-    return { text: translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, source };
+    return { text: restored(translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, text), source };
   },
 
-  async html(chunks, target, use) {
+  async html(chunks, target, use, model) {
     const system = htmlSystem(languageName(target));
-    // Do not change models within one article even if the setting changes while translating
-    const model = getLlmModel();
     const out = new Array(chunks.length);
     let next = 0;
     // If any one fails, the translation is unusable. Do not send the remaining chunks (whatever is sent is billed)

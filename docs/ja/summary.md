@@ -1,6 +1,6 @@
 # 記事の要約
 
-記事を LLM（Amazon Bedrock のモデルか、Anthropic の API の Claude）で、翻訳の言語（[translation.md](translation.md)。初めは日本語）に要約します。
+記事を LLM（Amazon Bedrock のモデル、Anthropic の API の Claude、OpenAI の API のモデルのどれか）で、翻訳の言語（[translation.md](translation.md)。初めは日本語）に要約します。
 
 ## 使い方
 
@@ -37,15 +37,15 @@
 
 ## LLM のモデル
 
-要約に使うモデルは、「設定」の「全般」タブ（`/settings`）の「LLM のモデル」で選びます。翻訳エンジンが LLM のときの翻訳（[translation.md](translation.md)）にも、同じモデルを使います。以前は「要約のモデル」という名前でした（選んであった値は引き継ぎます）。
+要約に使うモデルは、「設定」の「全般」タブ（`/settings`）の「LLM のモデル」で選びます。記事のチャット（[chat.md](chat.md)）、翻訳エンジンが LLM のときの翻訳（[translation.md](translation.md)）、おすすめフィード（[recommendations.md](recommendations.md)）、ホームの AI のおすすめ（[home-search.md](home-search.md)）にも、同じモデルを使います。以前は「要約のモデル」という名前でした（選んであった値は引き継ぎます）。
 
 | 項目 | 仕様 |
 |---|---|
-| 選べるモデル | 下の表（`settings.js` の `LLM_MODELS`。Bedrock と Anthropic のそれぞれから取った一覧を合わせたもの）。画面では、「提供元」の欄（先頭が「使わない」、続いて提供元を名前順）で提供元を選ぶと、「モデル」の欄にそのモデルが並ぶ。API キーが未設定の Anthropic は「Anthropic（API キーが必要）」と出し、選べない |
+| 選べるモデル | 下の表（`settings.js` の `LLM_MODELS`。Bedrock、Anthropic、OpenAI のそれぞれから取った一覧を合わせたもの）。画面では、「提供元」の欄（先頭が「使わない」、続いて提供元を名前順）で提供元を選ぶと、「モデル」の欄にそのモデルが並ぶ。API キーが未設定の提供元は「Anthropic（API キーが必要）」「OpenAI（API キーが必要）」と出し、選べない |
 | 開発元 | Amazon Bedrock のモデルは、モデルの欄の中で開発元ごとにまとめて出す（Anthropic、Amazon、OpenAI など）。開発元は ID の 2 つめの部分から読む（`global.openai.…` → OpenAI。`settings.js` の `VENDOR_NAMES`） |
 | 提供元の欄の初めの値 | いま選んでいるモデルの提供元。選んでいなければ「使わない」。提供元を切り替えただけでは保存せず、モデルを選んだときに保存する。「使わない」を選んだときは、すぐに保存する |
 | 初めの値 | 「使わない」（`none`）。モデルを選ぶまで、何も呼ばず、費用もかからない。これが初めの値になった時点でフィードがあった環境は、以前の初めの値の Amazon Bedrock の Claude Sonnet 5.6 を引き継ぐ（起動時に 1 度だけ設定に書く。`db.js`） |
-| 「使わない」のあいだ | 「要約」のアイコンを出さず、保存済みの要約も開けない。「テスト」も出さない。モデルの欄は隠す。翻訳エンジンに LLM は選べない（[translation.md](translation.md)） |
+| 「使わない」のあいだ | 「要約」のアイコンを出さず、保存済みの要約も開けない。「テスト」も出さない。チャットのアイコンも出さない（[chat.md](chat.md)）。モデルの欄は隠す。翻訳エンジンに LLM は選べない（[translation.md](translation.md)） |
 | API キーのない提供元のモデル | 提供元の名前に「API キーが未設定」と付けて出すが、選べない |
 | 保存先 | サーバーの `settings` テーブル。ブラウザごとではなく、アプリ全体で 1 つ |
 | 変えたとき | 次に作る要約と訳から新しいモデルを使う。それまでに作った要約と訳はそのまま使い、作り直さない |
@@ -56,6 +56,7 @@
 |---|---|---|---|
 | Amazon Bedrock（`bedrock`） | AWS から取った推論プロファイルの一覧（下の「Bedrock のモデルの一覧」） | いつでも（EC2 のインスタンスロールで呼ぶ。アクセスキーを設定したときは、それで呼ぶ）。ただし、動くのは `bedrock:InvokeModel` を許可したモデルだけ | Claude は、Anthropic の単価の表の値が既定で、AWS の料金表から取れればその値。Claude 以外は単価を持たず、概算額を出さない |
 | Anthropic（`anthropic`） | Anthropic の Models API から取った一覧（下の「Anthropic のモデルの一覧」） | 環境変数 `ANTHROPIC_API_KEY` に API キーを設定したとき | `settings.js` の単価の表（`ANTHROPIC_PRICES`） |
+| OpenAI（`openai`） | OpenAI の Models API から取った一覧（下の「OpenAI のモデルの一覧」） | 環境変数 `OPENAI_API_KEY` に API キーを設定したとき | なし。概算額は出さない（「—」） |
 
 ### Bedrock のモデルの一覧
 
@@ -87,7 +88,7 @@ Bedrock のモデルの一覧は、推論プロファイルの一覧（`ListInfe
 
 | 失敗 | `models_error` | 提供元の見出し | 選択欄の下の表示（エラーの色） |
 |---|---|---|---|
-| 権限がない（状態コード 401・403、`AccessDeniedException`） | `denied` | 「Amazon Bedrock（一覧を取得する権限がありません）」 | Bedrock は、`bedrock:ListInferenceProfiles` を許可するよう伝える。Anthropic は、API キーを確かめるよう伝える |
+| 権限がない（状態コード 401・403、`AccessDeniedException`） | `denied` | 「Amazon Bedrock（一覧を取得する権限がありません）」 | Bedrock は、`bedrock:ListInferenceProfiles` を許可するよう伝える。Anthropic と OpenAI は、API キーを確かめるよう伝える |
 | そのほか（通信の失敗、使えるモデルが 1 つもない） | `failed` | 「…（一覧を取得できませんでした）」 | 一覧を取得できなかったことを伝える |
 
 どちらの場合も、モデルは前に取れた一覧（なければ固定の 1 つ）から選べます。一覧を取る権限がなくても、モデルを呼ぶ権限があれば要約と翻訳は動くためです。
@@ -109,8 +110,24 @@ Anthropic のモデルの一覧は、コードに固定せず、Anthropic の Mo
 - 新しいモデルは、次に一覧を取り直したとき（遅くとも 1 日後か、再起動のあと）に選べるようになります。単価の表にないうちは、概算額が実際とずれることがあります。料金が変わったときと合わせて、表を直してください。
 
 - Anthropic のモデルは、記事の内容を AWS の外（Anthropic の API）に送ります。
+
+### OpenAI のモデルの一覧
+
+OpenAI のモデルの一覧は、OpenAI の Models API（`GET /v1/models`）から取ります（`llm-client.js` の `refreshOpenAiModels`）。OpenAI は 2026-12-26 に提供元として足しました。
+
+| 項目 | 決まり |
+|---|---|
+| 取るタイミング | 起動時と、その後 24 時間ごと。API キーを設定していなければ取りに行かない |
+| 出すモデル | API はモデルの種類を返さないので、文章を作るモデルを ID で選ぶ。`gpt-`、`chatgpt-`、`o` と数字で始まるもののうち、音声、リアルタイム、読み上げ、画像、埋め込み、モデレーション、検索、instruct、codex、computer use、deep research のモデルと、日付つきのスナップショット（ID の末尾が `-YYYY-MM-DD`）を除く |
+| 並び | 保存する一覧は、新しい順（`created`）。設定の画面では名前順。API は表示名を返さないので、名前はモデルの ID |
+| 保存 | 取れた一覧は `settings` テーブル（`openai_models`）に残し、再起動のあとも使う |
+| 取れなかったとき | 前に取れた一覧のまま。一度も取れていなければ、固定の一覧（`gpt-6.2-sol`、`gpt-6.3-astra`、`gpt-6-luna`。`FALLBACK_MODELS`） |
+| 選んであったモデルが一覧から消えたとき | 「使わない」として扱う |
+| 単価 | なし。OpenAI には料金を返す API がなく、単価の表も持たないので、使用量はトークン数で記録し、概算額は「—」として合計に含めない |
+
+- OpenAI のモデルは、記事の内容を AWS の外（OpenAI の API）に送ります。
 - どちらの一覧も API から取るので、モデルを足す作業はありません（単価の表だけ、必要なら直します）。
-- 概算額の単価は、モデルごとに持ちます（Bedrock の Claude は、AWS の料金表から取れればその値。Anthropic のモデルは料金表にないので、`settings.js` の単価の表の値。Bedrock の Claude 以外は単価なし）。要約の概算額は、要約したときのモデルの単価で出します（[analytics.md](analytics.md)）。
+- 概算額の単価は、モデルごとに持ちます（Bedrock の Claude は、AWS の料金表から取れればその値。Anthropic のモデルは料金表にないので、`settings.js` の単価の表の値。Bedrock の Claude 以外と OpenAI のモデルは単価なし）。要約の概算額は、要約したときのモデルの単価で出します（[analytics.md](analytics.md)）。
 
 ### テスト
 
@@ -126,19 +143,24 @@ Anthropic のモデルの一覧は、コードに固定せず、Anthropic の Mo
 
 ## LLM の呼び出し
 
-クライアントは `llm-client.js` にあり、要約と LLM での翻訳は `complete()` だけを呼びます。`complete()` が、選んだモデルの提供元と呼び方に合わせて呼び出し先を選びます。送る指示と記事は、どの呼び方でも同じです。
+クライアントは `llm-client.js` にあり、要約と LLM での翻訳は `complete()` だけを呼びます。チャットは `stream()` を呼びます。呼び出し先の選び方は同じで、回答を届いた分から順に渡します（[chat.md](chat.md)）。`complete()` が、選んだモデルの提供元と呼び方に合わせて呼び出し先を選びます。送る指示と記事は、どの呼び方でも同じです。
 
 | 項目 | 仕様 |
 |---|---|
 | モデル | 画面の設定で選んだモデル（上の「LLM のモデル」） |
 | 呼び出し先（Anthropic） | Anthropic の API（`api.anthropic.com` の Messages API）。認証は `ANTHROPIC_API_KEY` の API キー |
+| 呼び出し先（OpenAI） | OpenAI の API（`api.openai.com` の Chat Completions）。認証は `OPENAI_API_KEY` の API キー。指示は `developer` のメッセージで送り、長さの上限は `max_completion_tokens`、`reasoning_effort` は `low`。`reasoning_effort` を受け付けないモデル（400）には、それを外してもう一度だけ頼む。使用量の記録には、応答にある日付つきのスナップショットではなく、設定で選んだ ID を残す |
 | 呼び出し先（Bedrock の Claude 以外と、4.7 より前の Claude） | Bedrock の Converse API（`bedrock-runtime` の Converse）。モデルを問わず同じ形で呼べる。許可は同じ `bedrock:InvokeModel`。`effort` は送らない。頼んだ出力の長さを受け付けないモデルは、長さを指定せずにやり直す（モデルの既定の長さになる） |
 | 呼び出し先（Bedrock の Claude 4.7 以降） | Bedrock の `bedrock-runtime`（InvokeModel）。推論プロファイルの ID で呼ぶ。リージョンは `BEDROCK_REGION`、未設定なら `AWS_REGION`。東京では Messages API 側（`bedrock-mantle`）に Sonnet 5.6 がないため、こちらを使う |
 | 認証（Bedrock） | EC2 のインスタンスロール。キーの設定は不要。インスタンスロールがない場所では、IAM ユーザーのアクセスキー（`AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`。[operations.md](operations.md) の「EC2 の外から Amazon Bedrock を呼ぶ」） |
 | 設定 | `effort` は `low`（要約は深く考える必要がないので、速さと費用を優先。Converse API では送らない）。出力は最大 4,000 トークン |
 | 待ち時間 | 120 秒まで。通信の失敗は 1 回だけやり直す |
-| 記事の扱い | 記事は `<article>` タグで囲んで資料として渡し、中に指示のような文があっても従わないよう伝える |
-| 同時実行 | 同じ記事の要約が同時に走らないよう、進行中のものを待つ |
+| 記事の扱い | 記事は `<article>` タグで囲んで資料として渡し、中に指示のような文があっても従わないよう伝える。記事そのものに書かれた `<article>` や `<title>` のタグは、チャットと同じように置き換える（[chat.md](chat.md)） |
+| 同時実行 | 同じ記事の要約が同時に走らないよう、進行中のものを待つ。別の言語で進行中のものは待たない |
+
+### 要約が途中で切れたとき
+
+答えが出力の上限で止まった場合（`stop` が `max_tokens`。Claude と Converse では `max_tokens`、OpenAI では `length`）は、LLM での翻訳と同じく、要約は保存せず、画面にエラーを出します。保存した要約はその後も使い回すので、切れた要約をそのまま残さないためです。使ったトークン数は、失敗として履歴に記録します。アイコンをもう一度押すとモデルに頼み直し、あらためて費用がかかります。2026-12-27 より前は、切れた要約をそのまま保存していました。
 
 ### 断られたとき
 
@@ -153,10 +175,11 @@ Anthropic のモデルの一覧は、コードに固定せず、Anthropic の Mo
 | Bedrock で、インスタンスロール（またはアクセスキーの IAM ユーザー）に権限がない（403） | 要約できませんでした (Amazon Bedrock を使う権限がありません) |
 | そのほかの LLM のエラー | 要約できませんでした (提供元の名前 状態コード)。例: `Anthropic 401` は API キーが正しくないとき |
 | 断られた | 要約できませんでした (モデルがこの記事の要約を行いませんでした) |
+| 出力の上限で切れた | 要約できませんでした (要約が途中で切れました) |
 
 ## 使用量の記録
 
-要約を頼むたびに、対象の記事、頼んだモデルの ID、入力と出力のトークン数を `summary_calls` に記録します（応答に入っているモデル名は形が違うことがあり、単価を ID で引けなくなるため、頼んだ ID を残します）。失敗したときも記録します。
+要約を頼むたびに、対象の記事、頼んだモデルの ID、入力と出力のトークン数を `summary_calls` に記録します（応答に入っているモデル名は形が違うことがあり、単価を ID で引けなくなるため、頼んだ ID を残します）。失敗したときも記録します。要約は、種別 `summary` として記録します。同じテーブルに、おすすめフィードの検索も、種別 `recommend` として入ります（[recommendations.md](recommendations.md)）。ホームの AI のおすすめは、種別 `recommend_articles` です（[home-search.md](home-search.md)）。記事のチャットの質問は、種別 `chat` です（[chat.md](chat.md)）。
 集計はアナリティクスの「要約」タブで見られます（[analytics.md](analytics.md)）。
 
 ## API

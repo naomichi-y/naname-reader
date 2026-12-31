@@ -32,5 +32,21 @@ ${items
   .join('\n')}
 </channel></rss>`;
 
+export const atom = (title, entries) => `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>${title}</title><link href="${HOST}/"/>
+${entries
+  .map(
+    (entry) => `<entry>
+  <title>${entry.title}</title>
+  <link href="${entry.link}"/>
+  <id>${entry.link}</id>
+  <updated>2026-01-01T00:00:00Z</updated>
+  <summary type="html">${entry.summary ?? ''}</summary>
+  ${entry.enclosure ? `<link rel="enclosure" href="${entry.enclosure}" type="${entry.type ?? 'image/png'}" length="0" />` : ''}
+</entry>`,
+  )
+  .join('\n')}
+</feed>`;
+
 export const xmlResponse = (body) => new Response(body, { headers: { 'content-type': 'application/rss+xml; charset=utf-8' } });
 export const htmlResponse = (body) => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } });

@@ -7,6 +7,19 @@ mkdirSync(dirname(path), { recursive: true });
 
 export const db = new DatabaseSync(path);
 
+export function transaction(run) {
+  db.exec('BEGIN');
+  try {
+    const result = run();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    // SQLite rolls back by itself after some errors (a full disk), and a second ROLLBACK would hide them
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -103,7 +116,20 @@ if (!db.prepare('PRAGMA table_info(passkeys)').all().some((column) => column.nam
 }
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS hidden_feeds (
+    url       TEXT PRIMARY KEY,
+    title     TEXT NOT NULL,
+    site_url  TEXT,
+    icon_url  TEXT,
+    hidden_at INTEGER NOT NULL
+  )
+`);
 db.exec("UPDATE OR IGNORE settings SET key = 'llm_model' WHERE key = 'summary_model'");
+db.exec(`
+  INSERT OR IGNORE INTO settings (key, value) SELECT 'last_article_id', COALESCE(MAX(id), 0) FROM articles;
+  INSERT OR IGNORE INTO settings (key, value) SELECT 'last_feed_id', COALESCE(MAX(id), 0) FROM feeds;
+`);
 
 // "none" became the initial value later. An install that already has feeds keeps the model and engine it was using without having chosen them
 const inUse = Boolean(db.prepare('SELECT 1 FROM feeds LIMIT 1').get());
@@ -111,23 +137,46 @@ for (const [key, former] of [['llm_model', 'global.anthropic.claude-sonnet-5-6']
   db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, inUse ? former : 'none');
 }
 
+for (const name of ['translated_cut', 'translated_full_cut']) {
+  if (!columns.includes(name)) db.exec(`ALTER TABLE articles ADD COLUMN ${name} INTEGER`);
+}
 if (!columns.includes('bookmarked_at')) db.exec('ALTER TABLE articles ADD COLUMN bookmarked_at INTEGER');
+
+// article: read one at a time, list: "mark all as read". For rows read before this column existed, "mark all as read" is told apart by its rows sharing one read_at
+if (!columns.includes('read_by')) {
+  db.exec(`
+    ALTER TABLE articles ADD COLUMN read_by TEXT;
+    UPDATE articles
+    SET read_by = CASE WHEN read_at IN (SELECT read_at FROM articles WHERE read_at IS NOT NULL GROUP BY read_at HAVING COUNT(*) > 1) THEN 'list' ELSE 'article' END
+    WHERE read_at IS NOT NULL;
+  `);
+}
 
 const feedColumns = db.prepare('PRAGMA table_info(feeds)').all().map((c) => c.name);
 if (!feedColumns.includes('icon_url')) db.exec('ALTER TABLE feeds ADD COLUMN icon_url TEXT');
+// An icon saved as data: (a placeholder some sites put first) is looked for again at the next fetch
+db.exec("UPDATE feeds SET icon_url = NULL WHERE icon_url IS NOT NULL AND icon_url NOT LIKE 'http://%' AND icon_url NOT LIKE 'https://%'");
+if (!feedColumns.includes('etag')) {
+  db.exec(`
+    ALTER TABLE feeds ADD COLUMN etag TEXT;
+    ALTER TABLE feeds ADD COLUMN last_modified TEXT;
+    ALTER TABLE feeds ADD COLUMN fail_count INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE feeds ADD COLUMN next_fetch_at INTEGER;
+  `);
+}
+// Filled in again at the next fetch, which must not be answered with 304
+db.exec(`
+  UPDATE feeds SET site_url = NULL, etag = NULL, last_modified = NULL
+  WHERE site_url IS NOT NULL AND site_url NOT LIKE 'http://%' AND site_url NOT LIKE 'https://%'
+`);
 
 if (feedColumns.includes('category')) {
-  db.exec('BEGIN');
-  try {
+  transaction(() => {
     db.prepare("INSERT OR IGNORE INTO categories (name, created_at) SELECT DISTINCT category, ? FROM feeds WHERE category <> ''").run(Date.now());
     db.exec('ALTER TABLE feeds ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL');
     db.exec('UPDATE feeds SET category_id = (SELECT id FROM categories WHERE name = feeds.category)');
     db.exec('ALTER TABLE feeds DROP COLUMN category');
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  });
 }
 
 db.exec(`
@@ -166,6 +215,20 @@ db.exec(`
     error         TEXT
   );
   CREATE INDEX IF NOT EXISTS summary_calls_at ON summary_calls (at);
+`);
+if (!db.prepare('PRAGMA table_info(summary_calls)').all().some((c) => c.name === 'kind')) {
+  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations) / recommend_articles (articles chosen for Home) / chat (questions about an article)
+}
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS chat_messages (
+    id         INTEGER PRIMARY KEY,
+    article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+    role       TEXT NOT NULL,              -- user / assistant
+    content    TEXT NOT NULL,
+    at         INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS chat_messages_article ON chat_messages (article_id, id);
 `);
 
 // Drop the tables of the X feature (referencing children first)

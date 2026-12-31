@@ -8,9 +8,10 @@ This is the language in which translations and summaries are created. The langua
 
 | Item | Specification |
 |---|---|
-| Initial value | Japanese (`ja`) |
+| Initial value | The same as the display language, until a language is chosen here (English on a new install). While none is chosen, changing the display language changes the translation language with it, and translations and summaries made in the other language are no longer used. Once chosen, it no longer follows. If the display language is not one of the selectable languages, English |
+| An install that never chose a language | Until 2026-12-27 the initial value was Japanese. From then on such an install follows the display language too: with the display in English, translations and summaries are made in English, and the Japanese ones are kept but not used until Japanese is chosen |
 | Selectable languages | Japanese, English (`LANGUAGES` in `settings.js`) |
-| A saved setting in a language that can no longer be chosen | Treated as the initial value (Japanese). Translations and summaries created in that language are kept, but are not used |
+| A saved setting in a language that can no longer be chosen | Treated as not chosen (the initial value). Translations and summaries created in that language are kept, but are not used |
 | Stored in | The `settings` table on the server. One for the whole app, not per browser |
 | When changed | The screen is reloaded. Translations and summaries created until then are kept, not deleted, but are not used. They are recreated in the new language when an article is opened (this costs money) |
 | When changed back | Unless they have been overwritten, the translations and summaries created before are used again |
@@ -23,7 +24,7 @@ This is the service used for translation. It is chosen on the "General" tab of "
 
 | Engine | Setting value | Destination | Condition for being selectable | Billing unit |
 |---|---|---|---|---|
-| LLM | `llm` | The model chosen under "LLM model" (besides Claude, other models on Amazon Bedrock can be chosen too). The model and the destination (Amazon Bedrock or the Anthropic API) are decided by "LLM model" ([summary.md](summary.md)) and are shared with summaries | While an LLM model is chosen | Number of input and output tokens |
+| LLM | `llm` | The model chosen under "LLM model" (besides Claude, other models on Amazon Bedrock can be chosen too). The model and the destination (Amazon Bedrock, the Anthropic API, or the OpenAI API) are decided by "LLM model" ([summary.md](summary.md)) and are shared with summaries | While an LLM model is chosen | Number of input and output tokens |
 | Google Cloud Translation | `google` | Cloud Translation Basic (v2) | When an API key is set in the environment variable `GOOGLE_TRANSLATE_API_KEY` | Number of characters |
 | DeepL | `deepl` | DeepL API | When an API key is set in the environment variable `DEEPL_API_KEY` | Number of characters |
 
@@ -109,6 +110,7 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 
 - Nothing is translated while the full text is being fetched. This avoids translating both the feed content and the full text and being billed twice.
 - So that translations of the same article do not run at the same time, those in progress are merged into one on the server side. Even when the translation of the excerpt and the translation of the full text are requested at the same time, the title is translated only once.
+- The translation language is read once when a translation starts. If the language is changed before the body comes back, that body is not saved, so one article never holds a title and a body in two languages. A request made in the new language does not wait for the one in the old language; it starts its own.
 - On failure, an error is shown in the translation pane ("Errors" below).
 
 ## How it translates
@@ -122,7 +124,8 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 - When a single element alone exceeds the limit (for example, an article whose whole body is inside one `div`), the start and end tags of that element are left untranslated and it is split at the boundaries of the elements inside it. Paragraphs (`p`), list items, headings, tables, quotations, and figures are sent as one piece as long as they fit within the limit (because splitting inside them would break sentences).
 - Tables, list items, quotations, and figures that exceed the limit are split at the boundaries of the elements inside them (rows, paragraphs, and so on). A part that still cannot be split and exceeds the limit (a very long paragraph, for example) is put back as the original without translation. This is because sending it would cut the response off partway and leave the whole article untranslated.
 - An element that contains a `pre` of 1KB or more (`LITERAL_PRE_MIN_BYTES`) is split even if it fits within the limit, and the `pre` is not sent (so as not to be billed for sending something that is not translated). An element is not split for a small `pre`; the `pre` gets `translate="no"` and is sent together with the rest.
-- Chunks that are only whitespace are not sent.
+- Chunks without text (only whitespace, a line break, or an image) are not sent.
+- At most 100,000 characters of one body are sent, counted with the HTML tags (`MAX_BODY_CHARS` in `translate.js`). What is not sent, such as `pre`, does not count. At most 200 requests are made for one body (`MAX_BODY_REQUESTS`, without counting the retry after a network failure), because the text after a `pre` that is not sent starts a new request. A body longer than either limit is translated up to there, never stopping inside a paragraph, and the rest is left out of the translation pane. "This article is long, so only its first part was translated" is shown above the translation and again where it ends. Whether it was cut is saved with the translation (`translated_cut`, `translated_full_cut`). Translations saved before 2026-12-27 are complete.
 - The translated HTML is sanitized once more before it is saved.
 
 The engines differ as follows.
@@ -141,7 +144,7 @@ The engines differ as follows.
 | Model | Read once when the translation of a title or a body starts. Changing the LLM model while a body is being translated does not change the model for its remaining chunks |
 | Settings | `effort` is `low`. Output is at most 2,000 tokens for the title and at most 16,000 tokens for one chunk of the body |
 | Wait | Up to 180 seconds per request (a translation outputs about as much as the original, so the wait is longer than for a summary). A network failure is retried only once |
-| Handling of the article | The content of the tag is passed as the thing to translate, and the model is told not to follow anything in it that looks like an instruction |
+| Handling of the article | The content of the tag is passed as the thing to translate, and the model is told not to follow anything in it that looks like an instruction. A `<title>`, `<translation>`, or `<lang>` tag written in a title is sent with `‹` in place of `<`, so that it cannot be taken for a tag of the prompt or of the answer. The `<` is put back in the translation; a `‹` that the title had itself, or one closed by `›` as a quotation mark, stays |
 | Prompt | Written in English (`translate-llm.js`). It names the target language in English (for example "Japanese") |
 | When the model refuses (`stop_reason` is `refusal`) | The response is not used as a translation, and it is an error. There is no retry with another model |
 | When the response is cut off partway (`stop_reason` is `max_tokens`) | The response is not used as a translation, and it is an error |
@@ -163,24 +166,27 @@ When a translation fails, the translation pane shows "Could not translate (reaso
 | Situation | Reason shown |
 |---|---|
 | The LLM refused, the translation was cut off partway, or the translation was empty | A sentence saying so |
+| The body could not be split, or the translated HTML is too long ("Parsing what was fetched" in [operations.md](operations.md)) | "The page or feed is too large or too complex to read" alone. When the translation is too long, it has already been billed |
 | No translation engine is chosen (the API was called directly) | "No translation engine is chosen. Choose one in the settings" alone, with 400. Nothing is called and nothing is recorded |
 | Google Cloud Translation or DeepL returned an error | The service name and the status code (`DeepL 456` is when the character limit of the plan has been reached) |
 | Other (an LLM error, a network timeout, and so on) | The engine name (for LLM, the name of the model's provider) and the status code (or the kind of error if there is none). Examples: `Amazon Bedrock 403`, `Anthropic 401` |
 
 ## Deleting saved translations and summaries
 
-Saved translations and saved summaries are deleted with separate buttons in the "General" tab of the settings. They are for having them created again, for example after the LLM model or the translation engine is changed.
+Saved translations, saved summaries, and saved chats are deleted with separate actions in the "General" tab of the settings, in the "…" menu of each section. They are for having them created again, for example after the LLM model or the translation engine is changed.
 
 | Button | Where it is | What is deleted |
 |---|---|---|
-| "Delete saved translations" | In the row of the select box of "Translation engine", after "Test" | On every article: the translation of the title, of the body, and of the full text, and the detected source language. Translations by an LLM are included |
-| "Delete saved summaries" | In the row of the select boxes of "LLM model", after "Test" | On every article: the summary |
+| "Delete saved translations" | In the "…" menu of "Translation engine" | On every article: the translation of the title, of the body, and of the full text, and the detected source language. Translations by an LLM are included |
+| "Delete saved summaries" | In the "…" menu of "LLM model" | On every article: the summary |
+| "Delete saved chats" | In the "…" menu of "LLM model", after "Delete saved summaries" | On every article: the saved chat ([chat.md](chat.md)). The confirmation does not mention billing, because nothing is created again |
 
 | Item | Specification |
 |---|---|
+| Where the actions are | Each of the two sections has one "…" button after "Test" (its label is "Saved summaries and chats" or "Saved translations"). Pressing it opens a menu that lists the delete actions in the error color. The menu closes when an action is chosen, with Escape, or with a click outside it, and it is shifted so that it stays inside the screen. "Test" and "…" are filled buttons, so that they do not look like the select boxes |
 | When the buttons are shown | Always, also while "Do not use" is chosen (translations and summaries saved earlier may remain) |
 | What is kept | The articles themselves, the fetched full text, read state, bookmarks, the usage records (Analytics), and the settings. One button does not delete what the other deletes |
-| Confirmation | A dialog asks before deleting, and says that translating (or summarizing) again is billed again. Cancelling deletes nothing |
+| Confirmation | A dialog asks before deleting, and says that the articles are kept and that a translation (or a summary) is created again when an article is translated (or summarized). It does not mention the cost. Cancelling deletes nothing |
 | After deleting | The number of articles that had one is shown under the row. Nothing is recreated automatically: a translation or a summary is created again only when an article is translated or summarized, and that is billed again |
 | Search | After the translations are deleted, an article is no longer found by the words of its translated title until it is translated again |
 | While a translation or a summary is being created | One that finishes after the deletion is saved as usual |
@@ -195,6 +201,7 @@ Even when a translation fails partway, what was sent until then is billed, so it
 | Method and path | Content |
 |---|---|
 | `DELETE /api/cache/translations` | Deletes all saved translations, and returns the number of articles that had one (`deleted`) |
+| `DELETE /api/cache/chats` | Deletes all saved chats ([chat.md](chat.md)) |
 | `GET /api/settings` | The translation language (`language`) and the list of selectable languages (`languages`). The translation engine (`translate_engine`; `none` when none is chosen) and the list of engines (`translate_engines`; each engine has `available` for whether it can be chosen and `key_env` for the name of the environment variable of its API key) |
 | `PUT /api/settings` | Changes the translation language (`language`) and the translation engine (`translate_engine`; `none` for "Do not use"). A language that cannot be chosen, an engine without an API key, LLM while no LLM model is chosen, and an engine not in the list get a 400. When the LLM model is sent in the same request, LLM is judged against that model. When sent together with the display language ([display-language.md](display-language.md)) or the LLM model ([summary.md](summary.md)), nothing is changed if any of the values cannot be chosen |
 | `POST /api/settings/test` | "Test" in the settings (`target` is `translate`). The shape is in "API" in [summary.md](summary.md) |

@@ -49,6 +49,8 @@ test('when the chosen model can no longer be used, the settings say so until ano
   const alert = page.getByText('The model that was chosen (global.anthropic.claude-gone) can no longer be used');
   await expect(alert).toBeVisible();
   await expect(page.getByLabel('Provider')).toHaveValue('none');
+  const left = async (locator) => (await locator.boundingBox()).x;
+  expect(await left(alert), 'the message lines up with the choices above it').toBeCloseTo(await left(page.getByLabel('Provider')), 0);
 
   await page.getByLabel('Provider').selectOption('bedrock');
   await page.getByLabel('LLM model').selectOption('global.anthropic.claude-sonnet-5-6');
@@ -61,6 +63,16 @@ test('the choices in the General tab are listed in name order, with "Do not use"
   await expect(page.getByLabel('Translation engine')).toBeVisible();
   expect(await options('Display language')).toEqual(['English', '日本語']);
   expect(await options('Translation language')).toEqual(['English', 'Japanese']);
-  expect(await options('Provider')).toEqual(['Do not use', 'Amazon Bedrock', 'Anthropic (API key required)']);
+  expect(await options('Provider')).toEqual(['Do not use', 'Amazon Bedrock', 'Anthropic (API key required)', 'OpenAI (API key required)']);
   expect(await options('Translation engine')).toEqual(['Do not use', 'DeepL (no API key set)', 'Google Cloud Translation (no API key set)', 'LLM']);
+});
+
+test('a long unbroken string in the error of "Test" wraps instead of making a narrow screen scroll sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.route('**/api/settings/test', (route) => route.fulfill({ json: { ok: false, message: `https://example.com/${'a'.repeat(200)}` } }));
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Test' }).first().click();
+  await expect(page.getByText('https://example.com/aaa')).toBeVisible();
+  const overflow = await page.locator('.page-body').evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBe(0);
 });

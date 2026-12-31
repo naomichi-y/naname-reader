@@ -1,55 +1,24 @@
 // Some handling depends on headers the browser adds, so drive the actual setup and login pages
 import { test as base, expect } from '@playwright/test';
-import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { startServer } from './server.js';
 
 const PASSWORD = 'correct horse battery';
 const NEW_PASSWORD = 'another long password';
-
-const freePort = () =>
-  new Promise((resolve) => {
-    const probe = createServer().listen(0, () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
 
 const test = base.extend({
   // Passkeys do not work on an IP address, so true opens the app on localhost
   onLocalhost: [false, { option: true }],
   app: async ({ onLocalhost }, use) => {
-    const port = await freePort();
     const dir = mkdtempSync(join(tmpdir(), 'naname-reader-e2e-'));
-    const server = spawn(process.execPath, ['server/index.js'], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: {
-        PATH: process.env.PATH,
-        PORT: String(port),
-        DB_PATH: join(dir, 'test.db'),
-        PRICE_LOOKUP: 'off',
-        AWS_REGION: 'ap-northeast-1',
-        AWS_ACCESS_KEY_ID: 'AKIATESTTESTTESTTEST',
-        AWS_SECRET_ACCESS_KEY: 'test-secret',
-        AWS_EC2_METADATA_DISABLED: 'true',
-      },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    let log = '';
+    let server;
     try {
-      await new Promise((resolve, reject) => {
-        server.stdout.on('data', (chunk) => {
-          log += chunk;
-          if (log.includes('listening')) resolve();
-        });
-        server.on('exit', (code) => reject(new Error(`The server did not start (${code}). Run npm run build first`)));
-      });
-      await use({ url: `http://${onLocalhost ? 'localhost' : '127.0.0.1'}:${port}`, setupCode: log.match(/\[setup\].*?(\d{4}-\d{4}-\d{4})/)?.[1] });
+      server = await startServer({ DB_PATH: join(dir, 'test.db') });
+      await use({ url: `http://${onLocalhost ? 'localhost' : '127.0.0.1'}:${server.port}`, setupCode: server.log.match(/\[setup\].*?(\d{4}-\d{4}-\d{4})/)?.[1] });
     } finally {
-      server.kill();
+      server?.stop();
       rmSync(dir, { recursive: true, force: true });
     }
   },
@@ -87,6 +56,20 @@ test('registers on the setup page on first run and logs in with ID and password 
   await expect(page).toHaveURL(/\/auth\/login$/);
 
   await page.goto('/');
+  await page.route('**/auth/logout', (route) => route.abort());
+  await accountButton(page).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
+  await expect(page.getByText('Could not log out.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Logged out' })).toHaveCount(0);
+  await page.unroute('**/auth/logout');
+
+  await accountButton(page).click();
+  await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click();
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+  await expect(accountButton(page)).toBeFocused();
+
   await accountButton(page).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page.getByRole('heading', { name: 'Logged out' })).toBeVisible();
@@ -190,17 +173,59 @@ test.describe('passkeys', () => {
     await expect(accountButton(page)).toContainText('reader');
     await expect(page.locator('.passkey-list li')).toContainText('Last used');
 
-    page.once('dialog', (dialog) => dialog.accept());
-    await page.getByRole('button', { name: 'Delete the passkey "Work PC"' }).click();
+    await page.getByRole('button', { name: 'Rename the passkey "Work PC"' }).click();
+    await page.getByLabel('New name for "Work PC"').fill('Abandoned');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.passkey-list li')).toContainText('Work PC');
+    await page.getByRole('button', { name: 'Rename the passkey "Work PC"' }).click();
+    await page.getByLabel('New name for "Work PC"').fill('Home laptop');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Passkey renamed.')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toContainText('Home laptop');
+    await page.reload();
+    await expect(page.locator('.passkey-list li')).toContainText('Home laptop');
+
+    await page.evaluate(async () => {
+      const { passkeys } = await (await fetch('/api/account/passkeys')).json();
+      await fetch(`/api/account/passkeys/${passkeys[0].id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Changed elsewhere' }) });
+    });
+    for (const answer of [(route) => route.fulfill({ contentType: 'text/html', body: '<p>Proxy</p>' }), (route) => route.abort()]) {
+      await page.route('**/api/account/passkeys', answer);
+      await page.reload();
+      await expect(page.locator('.dialog-error')).toHaveCount(1);
+      await page.unroute('**/api/account/passkeys');
+    }
+    await page.getByLabel('Current password', { exact: true }).fill(PASSWORD);
+    await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel('New password (confirm)').fill(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Change' }).last().click();
+    await expect(page.getByText('Registered passkeys can still log in (1).')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toContainText('Changed elsewhere');
+    await expect(page.locator('.dialog-error')).toHaveCount(0);
+
+    const remove = page.getByRole('button', { name: 'Delete the passkey "Changed elsewhere"' });
+    const removePassword = page.getByLabel('Current password (delete the passkey)');
+    await remove.click();
+    await page.keyboard.press('Escape');
+    await expect(removePassword).toHaveCount(0);
+    await remove.click();
+    await removePassword.fill(PASSWORD);
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('The current password is wrong.')).toBeVisible();
+    await expect(page.locator('.passkey-list li')).toHaveCount(1);
+    await page.route('**/api/account/passkeys', (route) => route.abort());
+    await removePassword.fill(NEW_PASSWORD);
+    await page.locator('.passkey-delete').getByRole('button', { name: 'Delete' }).click();
     await expect(page.getByText('Passkey deleted.')).toBeVisible();
     await expect(page.locator('.passkey-list li')).toHaveCount(0);
+    await page.unroute('**/api/account/passkeys');
     await accountButton(page).click();
     await page.getByRole('menuitem', { name: 'Log out' }).click();
     await page.getByRole('link', { name: 'Log in' }).click();
     await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in with a passkey' })).toHaveCount(0);
     await page.getByLabel('ID').fill('reader');
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password').fill(NEW_PASSWORD);
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(accountButton(page)).toContainText('reader');
   });

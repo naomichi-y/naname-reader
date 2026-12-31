@@ -11,16 +11,28 @@ permissions:
   contents: read
 
 jobs:
+  lockfile:
+    name: Verify actions.lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # Fails when .github/workflows/actions.lock does not match the workflows (run `gh actions-lock` to update it)
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
   unit:
     name: Unit tests
+    needs: lockfile
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -30,6 +42,7 @@ jobs:
 
   e2e:
     name: E2E tests
+    needs: lockfile
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Keep the version the same as @playwright/test in app/package.json (change both when upgrading)
@@ -40,12 +53,12 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7.0.1
       - run: npm ci
       - run: npm run test:e2e
       - name: Keep the records (trace) of failed tests
         if: ${{ !cancelled() && failure() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: e2e-results
           path: app/e2e-results/

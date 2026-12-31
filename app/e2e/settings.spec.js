@@ -103,15 +103,31 @@ test('deleting a feed asks for confirmation and removes it from the sidebar too'
   await expect(feedNames(page, 'News')).toHaveText(['Alpha News']);
 });
 
-test('retention period for read articles is chosen in the General tab of settings; it starts at 90 days and is saved as soon as it is chosen', async ({ page, app }) => {
+test('retention period for articles is chosen in the General tab of settings; it starts at 90 days and is saved as soon as it is chosen', async ({ page, app }) => {
   await page.goto('/settings');
-  const select = page.getByLabel('Keep read articles for');
+  const select = page.getByLabel('Keep articles for');
   await expect(select).toHaveValue('90');
   await select.selectOption({ label: 'Never delete' });
   await expect(select).toHaveValue('0');
   await expect.poll(() => app.db.prepare("SELECT value FROM settings WHERE key = 'article_retention_days'").get()?.value).toBe('0');
   await page.reload();
-  await expect(page.getByLabel('Keep read articles for')).toHaveValue('0');
+  await expect(page.getByLabel('Keep articles for')).toHaveValue('0');
+});
+
+test('the error of a setting that could not be saved goes away when saving it succeeds afterwards', async ({ page }) => {
+  let failing = true;
+  await page.route('**/api/settings', (route) =>
+    failing && route.request().method() === 'PUT' ? route.fulfill({ status: 500, json: { error: 'Could not save the setting' } }) : route.fallback(),
+  );
+  await page.goto('/settings');
+  const select = page.getByLabel('Keep articles for');
+  const error = page.getByRole('alert');
+  await select.selectOption({ label: 'Never delete' });
+  await expect(error).toContainText('Could not save the setting');
+  failing = false;
+  await select.selectOption({ label: 'Never delete' });
+  await select.selectOption({ index: 1 });
+  await expect(error).toHaveCount(0);
 });
 
 test('"Export OPML" downloads a file that lists the feeds under their categories', async ({ page }) => {
@@ -128,7 +144,7 @@ test('"Export OPML" downloads a file that lists the feeds under their categories
 test('at a narrow width the buttons beside the "Feeds" heading stay inside the screen', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await openFeedSettingsNarrow(page);
-  for (const item of [page.getByRole('link', { name: 'Export OPML' }), page.getByRole('button', { name: '+ Add feed' })]) {
+  for (const item of [page.getByRole('link', { name: 'Export OPML' }), page.locator('.settings-head').getByRole('button', { name: '+ Add feed' })]) {
     const box = await item.boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(360);
@@ -165,7 +181,7 @@ test('a file that is not an image is not saved as the profile icon, and the reas
   await expect(sidebarPhoto(page)).toHaveText('M');
 });
 
-test('saved summaries are deleted from the LLM model section and saved translations from the Translation engine section, each after a confirmation and without touching the other', async ({ page, app }) => {
+test('saved summaries are deleted from the "…" menu of the LLM model section and saved translations from the one of the Translation engine section, each after a confirmation and without touching the other', async ({ page, app }) => {
   app.db.prepare("UPDATE articles SET translated_title = 'T', translated_html = '<p>t</p>', translation_lang = 'ja' WHERE id IN (SELECT id FROM articles ORDER BY id LIMIT 2)").run();
   app.db.prepare("UPDATE articles SET summary = 'S', summary_lang = 'ja' WHERE id = (SELECT id FROM articles ORDER BY id LIMIT 1)").run();
   const saved = () => {
@@ -174,8 +190,13 @@ test('saved summaries are deleted from the LLM model section and saved translati
   };
   const articles = app.db.prepare('SELECT COUNT(*) AS n FROM articles').get().n;
   await page.goto('/settings');
-  const summaries = page.getByRole('button', { name: 'Delete saved summaries' });
-  const translations = page.getByRole('button', { name: 'Delete saved translations' });
+  const pick = async (menu, item) => {
+    await page.getByRole('button', { name: menu }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  };
+  const summaries = { click: () => pick('Saved summaries and chats', 'Delete saved summaries') };
+  const translations = { click: () => pick('Saved translations', 'Delete saved translations') };
   const accept = () => {
     const asked = { message: '' };
     page.once('dialog', (dialog) => {
@@ -192,24 +213,48 @@ test('saved summaries are deleted from the LLM model section and saved translati
   const askedSummaries = accept();
   await summaries.click();
   await expect(page.getByText('Deleted saved summaries. Articles that had one: 1.')).toBeVisible();
-  expect(askedSummaries.message).toContain('Summarizing an article again is billed again');
+  expect(askedSummaries.message).toContain('A summary is created again when you summarize an article');
   expect(saved()).toEqual([2, 0]);
 
   const askedTranslations = accept();
   await translations.click();
   await expect(page.getByText('Deleted saved translations. Articles that had one: 2.')).toBeVisible();
-  expect(askedTranslations.message).toContain('Translating an article again is billed again');
+  expect(askedTranslations.message).toContain('A translation is created again when you translate an article');
   expect(saved()).toEqual([0, 0]);
   expect(app.db.prepare('SELECT COUNT(*) AS n FROM articles').get().n).toBe(articles);
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/cache.png`, fullPage: true });
 });
 
-test('at a narrow width the delete buttons of the LLM model and Translation engine sections stay inside the screen', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 700 });
-  await page.goto('/settings');
-  for (const name of ['Delete saved summaries', 'Delete saved translations']) {
-    const box = await page.getByRole('button', { name }).boundingBox();
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(360);
+test('each section has "Test" and one "…" button; the menu lists the delete actions, closes with Escape or a click outside, and fits a narrow screen, in Japanese too', async ({ page, app }) => {
+  for (const [language, llm, translate, items] of [
+    ['en', 'Saved summaries and chats', 'Saved translations', ['Delete saved summaries', 'Delete saved chats', 'Delete saved translations']],
+    ['ja', '保存済みの要約とチャット', '保存済みの訳', ['保存済みの要約を削除', '保存済みのチャットを削除', '保存済みの訳を削除']],
+  ]) {
+    app.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('display_language', ?)").run(language);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/settings');
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
+
+    await page.getByRole('button', { name: llm }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(items.slice(0, 2));
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/settings-menu-${language}.png` });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
+
+    await page.getByRole('button', { name: translate }).click();
+    await expect(page.getByRole('menuitem')).toHaveText(items.slice(2));
+    await page.locator('.account-backdrop').click({ position: { x: 5, y: 5 } });
+    await expect(page.getByRole('menuitem')).toHaveCount(0);
+
+    await page.setViewportSize({ width: 360, height: 700 });
+    for (const [menu, names] of [[llm, items.slice(0, 2)], [translate, items.slice(2)]]) {
+      await page.getByRole('button', { name: menu }).click();
+      for (const name of names) {
+        const box = await page.getByRole('menuitem', { name }).boundingBox();
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(360);
+      }
+      await page.keyboard.press('Escape');
+    }
   }
 });

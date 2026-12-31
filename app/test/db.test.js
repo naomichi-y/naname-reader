@@ -46,3 +46,61 @@ test('an account created before the profile icon existed is kept, and gets the i
   assert.deepEqual({ ...db.prepare('SELECT login, password_hash, token_version, icon, icon_type, icon_updated_at FROM users').get() }, { login: 'reader', password_hash: 'hash', token_version: 7, icon: null, icon_type: null, icon_updated_at: null });
   db.close();
 });
+
+test('articles read before the way of reading was recorded are sorted once at startup: those sharing one read time were read with "mark all as read", the others one at a time', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
+  startWith(file);
+  const before = new DatabaseSync(file);
+  before.exec(`
+    ALTER TABLE articles DROP COLUMN read_by;
+    INSERT INTO feeds (id, url, created_at) VALUES (1, 'http://127.0.0.1/a.xml', 0);
+    INSERT INTO articles (feed_id, guid, published_at, created_at, read_at) VALUES (1, 'opened', 0, 0, 1000), (1, 'bulk-1', 0, 0, 2000), (1, 'bulk-2', 0, 0, 2000), (1, 'unread', 0, 0, NULL);
+  `);
+  before.close();
+
+  startWith(file);
+  const db = new DatabaseSync(file);
+  const readBy = () => Object.fromEntries(db.prepare('SELECT guid, read_by FROM articles').all().map((row) => [row.guid, row.read_by]));
+  assert.deepEqual(readBy(), { opened: 'article', 'bulk-1': 'list', 'bulk-2': 'list', unread: null });
+
+  db.exec("UPDATE articles SET read_by = 'article' WHERE guid = 'bulk-1'");
+  db.close();
+  startWith(file);
+  const after = new DatabaseSync(file, { readOnly: true });
+  assert.equal(after.prepare("SELECT read_by FROM articles WHERE guid = 'bulk-1'").get().read_by, 'article', 'not sorted again at the next start');
+  after.close();
+});
+
+test('a site address that is not http or https is cleared at startup together with the validators, so that the next fetch fills it in', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
+  startWith(file);
+  const before = new DatabaseSync(file);
+  before.exec(`
+    INSERT INTO feeds (url, site_url, etag, last_modified, created_at)
+    VALUES ('http://127.0.0.1/a.xml', '/', 'e', 'm', 0), ('http://127.0.0.1/b.xml', 'https://b.example/', 'e', 'm', 0)
+  `);
+  before.close();
+  startWith(file);
+  const db = new DatabaseSync(file, { readOnly: true });
+  const rows = db.prepare('SELECT site_url, etag, last_modified FROM feeds ORDER BY url').all().map((row) => Object.values(row));
+  db.close();
+  assert.deepEqual(rows, [[null, null, null], ['https://b.example/', 'e', 'm']]);
+});
+
+test('an install from before the last article ID was recorded starts from its highest ID, and the record is not lowered when that article is deleted; the same goes for feeds', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
+  startWith(file);
+  const run = (sql) => {
+    const db = new DatabaseSync(file);
+    db.exec(sql);
+    db.close();
+  };
+  run("DELETE FROM settings WHERE key IN ('last_article_id', 'last_feed_id'); INSERT INTO feeds (id, url, created_at) VALUES (7, 'http://127.0.0.1/a.xml', 0); INSERT INTO articles (id, feed_id, guid, published_at, created_at) VALUES (41, 7, 'a', 0, 0)");
+  startWith(file);
+  run('PRAGMA foreign_keys = ON; DELETE FROM feeds');
+  startWith(file);
+
+  const db = new DatabaseSync(file, { readOnly: true });
+  assert.deepEqual(db.prepare("SELECT value FROM settings WHERE key IN ('last_article_id', 'last_feed_id') ORDER BY key").all().map((row) => row.value), ['41', '7']);
+  db.close();
+});

@@ -50,3 +50,55 @@ test('unquoted attributes are read too', () => {
 test('falls back to /favicon.ico when no icon is given', () => {
   assert.equal(findIcon('<link rel="stylesheet" href="/a.css">', BASE), 'https://example.com/favicon.ico');
 });
+
+test('a page of tags that are never closed is scanned in a short time, and a tag that follows is still read', () => {
+  const PAGE_BYTES = 512 * 1024;
+  const LIMIT_MS = 2000;
+  for (const [name, find, tail, expected] of [
+    ['meta', findOgImage, '<meta property="og:image" content="/img/og.png">', 'https://example.com/img/og.png'],
+    ['link', findIcon, '<link rel="icon" href="/icon.png">', 'https://example.com/icon.png'],
+  ]) {
+    const unclosed = `<${name} `.repeat(Math.floor(PAGE_BYTES / (name.length + 2)));
+    const started = Date.now();
+    find(unclosed, BASE);
+    assert.equal(find(unclosed + tail, BASE), expected);
+    assert.ok(Date.now() - started < LIMIT_MS, `${name}: took ${Date.now() - started} ms`);
+  }
+});
+
+test('a tag longer than the limit is skipped and the tags after it are read', () => {
+  const long = `<meta property="og:image" content="/${'a'.repeat(5000)}.png">`;
+  assert.equal(findOgImage(`${long}<meta name="twitter:image" content="/img/tw.png">`, BASE), 'https://example.com/img/tw.png');
+});
+
+test('an icon given as data: or with another scheme is passed over for the next one, and /favicon.ico is used when none is left', () => {
+  const placeholder = '<link rel="shortcut icon" type=image/png href="data:image/png;base64,iVBORw0KGgo=">';
+  assert.equal(findIcon(`${placeholder}<link rel=icon href=https://example.com/real.ico>`, BASE), 'https://example.com/real.ico');
+  assert.equal(findIcon(`${placeholder}<link rel="icon" href="javascript:alert(1)">`, BASE), 'https://example.com/favicon.ico');
+});
+
+test('an image or icon URL over 2,048 characters is dropped, and so is a page address that long', () => {
+  const long = 'x'.repeat(3000);
+  assert.equal(findOgImage(`<meta property="og:image" content="https://a.example/${long}.png">`, BASE), null);
+  assert.equal(findOgImage('<meta property="og:image" content="a.png">', `https://a.example/${long}/`), null);
+  assert.equal(findIcon(`<link rel="icon" href="https://a.example/${long}.png"><link rel="icon" href="/b.png">`, BASE), 'https://example.com/b.png');
+  assert.equal(findIcon('<link rel="icon" href="a.png">', `https://a.example/${long}/`), 'https://a.example/favicon.ico');
+});
+
+test('a long page address is not copied for each link of a page', () => {
+  const base = `https://a.example/${'x'.repeat(16_000)}/`;
+  let built = 0;
+  const { URL: Original } = globalThis;
+  globalThis.URL = class extends Original {
+    constructor(...args) {
+      super(...args);
+      built += this.href.length;
+    }
+  };
+  try {
+    findIcon('<link href=a>'.repeat(5000), base);
+  } finally {
+    globalThis.URL = Original;
+  }
+  assert.ok(built < 1_000_000, `${built} characters of addresses were built`);
+});

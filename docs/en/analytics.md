@@ -8,7 +8,7 @@ This screen shows the usage of external services and the fetch status of feeds. 
 | Translation | `/analytics/translate` |
 | Summary | `/analytics/summary` |
 
-The former `/analytics/feeds` also opens "Feeds". The maximum width of the content is 960px.
+The former `/analytics/feeds` also opens "Feeds". The maximum width of the content is 960px. A table that is wider than the screen (on a narrow screen) scrolls sideways by itself, and the rest of the page stays in place.
 
 ## Feeds
 
@@ -29,7 +29,7 @@ This is the translation usage. The amounts are estimates calculated by the rule 
 
 | Engine | Calculation | Rate |
 |---|---|---|
-| LLM | Number of input tokens × rate + number of output tokens × rate. The rates are those of the model used when the text was translated | Per model (the table in "LLM model" in [summary.md](summary.md)). For Claude on Bedrock they are fetched from the price list, and for Anthropic models they are fixed values. For models other than Claude on Bedrock the rates are unknown, so no estimated cost is shown ("—") and it is not included in the totals either |
+| LLM | Number of input tokens × rate + number of output tokens × rate. The rates are those of the model used when the text was translated | Per model (the table in "LLM model" in [summary.md](summary.md)). For Claude on Bedrock they are fetched from the price list, and for Anthropic models they are fixed values. For models other than Claude on Bedrock, and for OpenAI models, the rates are unknown, so no estimated cost is shown ("—") and it is not included in the totals either |
 | Google Cloud Translation | Number of characters sent × rate | Fixed at 20 dollars / 1 million characters (`googlePerMillionChars` in `pricing.js`) |
 | DeepL | Number of characters sent × rate | Fixed at 25 dollars / 1 million characters (`deeplPerMillionChars`; the pay-as-you-go rate of API Pro, not including the monthly base fee) |
 | Amazon Translate (removed engine; past records only) | Number of characters sent × rate, plus "number of units × rate" for the automatic detection of the source language (Amazon Comprehend) | Fixed at 15 dollars / 1 million characters and 0.0001 dollars / unit (`amazonPerMillionChars`, `amazonDetectPerUnit`; no longer fetched from the price list) |
@@ -67,7 +67,7 @@ The usage API returns the rates and the time they were last fetched (`prices_fet
 
 ## Summary
 
-This is the usage of summaries by the LLM. The amounts are estimates of "number of input tokens × rate + number of output tokens × rate".
+This is the usage of summaries and of searches for recommended feeds ([recommendations.md](recommendations.md)), of AI picks on Home ([home-search.md](home-search.md)), and of questions in the article chat ([chat.md](chat.md)), by the LLM. The amounts are estimates of "number of input tokens × rate + number of output tokens × rate".
 
 | Rate | Value |
 |---|---|
@@ -78,9 +78,9 @@ The estimated cost is calculated with the rates of the model used when the artic
 
 | Part | Content |
 |---|---|
-| Numbers at the top | The number of summaries and the estimated cost this month |
-| Usage by month | Number of summaries, numbers of input and output tokens, and estimated cost |
-| Summary history | The latest 100. Date and time, target article, numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
+| Numbers at the top | The number of summaries and the estimated cost this month. The cost includes the searches for recommended feeds, the AI picks, and the chat |
+| Usage by month | Number of summaries, number of searches for recommended feeds, number of AI picks, number of chat questions, numbers of input and output tokens, and estimated cost. The tokens and the cost are the total of all of them |
+| Summary history | The latest 100, summaries, searches for recommended feeds, AI picks, and chat questions together. Date and time, type (Summary / Recommended feeds / Recommended articles / Chat), target article (empty except for summaries and chat), numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
 
 - Only the period since this app started recording is counted (months are divided in Japan time).
 - The default rates are the prices of each model on the Anthropic API. Bedrock prices are set separately, so the values fetched from the price list are used.
@@ -92,4 +92,4 @@ The estimated cost is calculated with the rates of the model used when the artic
 |---|---|
 | `GET /api/feeds/status` | Fetch status of each feed, the automatic fetch interval (minutes), and whether a fetch is in progress |
 | `GET /api/translate/usage` | Translation usage |
-| `GET /api/summary/usage` | Summary usage |
+| `GET /api/summary/usage` | Summary usage. Each month has `summaries`, `recommendations`, `article_recommendations`, and `chats` (the numbers of each), and each record of the history has `kind` (`summary`, `recommend`, `recommend_articles`, or `chat`) |
