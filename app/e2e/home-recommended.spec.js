@@ -25,6 +25,7 @@ test('Home opens with the latest articles and switches to the AI picks and back;
   await expect(page.locator('.tile-title')).toHaveText(['Kubernetes tips', 'AWS Lambda update']);
   await expect(page.getByText(/^Last updated: .+$/)).toBeVisible();
   await expect(page.locator('.home-summary')).toHaveText(SUMMARY);
+  await expect(page.locator('.home-summary')).toHaveAttribute('lang', await page.evaluate(() => fetch('/api/settings').then((r) => r.json()).then((s) => s.language)));
   await shot(page, 'home-picks');
   await page.reload();
   await expect(page.locator('.tile')).toHaveCount(2);

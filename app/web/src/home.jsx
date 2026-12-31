@@ -182,7 +182,7 @@ function RecommendedArticles({ refreshing, onError, ...view }) {
         status={status}
         madeAt={data.at && t('home.recommended.made_at', { time: dateTime(data.at) })}
       />
-      {data.summary && <p className="home-summary">{data.summary}</p>}
+      {data.summary && <p className="home-summary" lang={language.code}>{data.summary}</p>}
     </div>
   );
   return <TileView {...view} title={t('nav.home')} data={data} lead={lead} empty={data?.at ? t('home.recommended.empty') : null} resetKey={data?.at} />;
