@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 import { useModal } from './ui.jsx';
 import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useSplitRatio, useSyncedScroll } from './panes.jsx';
-import { BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection, useSummary } from './article-actions.jsx';
+import { ArticleMeta, BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection, useSummary } from './article-actions.jsx';
 import { ChatButton, ChatPanel } from './chat.jsx';
 
 export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
@@ -83,7 +83,7 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
       <div className="pane" ref={originalPane} style={originalSize}>
         <article>
           <h1>{doc.title}</h1>
-          <p className="article-meta">{doc.feed_title}</p>
+          <ArticleMeta article={doc} />
           <SummarySection state={summary} />
           {doc.full_html && <div className="content" dangerouslySetInnerHTML={{ __html: doc.full_html }} />}
           {!doc.full_html && !error && <p className="hint">{t('reader.fetching')}</p>}

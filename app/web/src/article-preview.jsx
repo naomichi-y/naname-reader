@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { locale, t } from './i18n.js';
+import { t } from './i18n.js';
 import { ExpandIcon } from './icons.jsx';
 import { IconButton } from './ui.jsx';
 import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useResetShown, useSplitRatio, useSyncedScroll } from './panes.jsx';
-import { BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection } from './article-actions.jsx';
+import { ArticleMeta, BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection } from './article-actions.jsx';
 import { ChatButton, ChatPanel } from './chat.jsx';
 
 export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onPrevious, onNext, onRead, onBookmark, onOpenReader }) {
@@ -136,12 +136,7 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
                 <OriginalOnlyToggle value={originalOnly} target={shownTarget} />
                 <BookmarkButton article={article} onBookmark={onBookmark} />
               </div>
-              <p className="article-meta">
-                {article.feed_title}
-                {article.author && `${t('common.separator')}${article.author}`}
-                {t('common.separator')}
-                {new Date(article.published_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
-              </p>
+              <ArticleMeta article={article} />
               <SummarySection state={{ ...summaryState, open: summaryOpen, text: article.summary }} />
               {body ? (
                 <div className="content" dangerouslySetInnerHTML={{ __html: body }} />
