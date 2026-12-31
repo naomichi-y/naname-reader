@@ -13,6 +13,11 @@ concurrency:
 permissions:
   contents: read
 
+# Named, so that a step fails when a command in the middle of a pipe fails (the default shell has no pipefail)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: Build (${{ matrix.arch }})
@@ -98,6 +103,10 @@ jobs:
           if [[ "$version" != *-* ]]; then
             highest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
               sed 's#^refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)"
+            if [[ -z "$highest" ]]; then
+              echo "::error::Could not read the tags of the repository"
+              exit 1
+            fi
             if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then tags+=(--tag "$image:latest"); fi
           fi
           docker buildx imagetools create "${tags[@]}" \
