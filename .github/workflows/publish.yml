@@ -57,16 +57,24 @@ jobs:
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       # Only "not found" (404) lets the run go on: an error of the registry must not be read as "not published"
       - name: Refuse a version that is already published
+        id: check
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          status="$(curl -sS -o /dev/null -w '%{http_code}' \
+          published="$RUNNER_TEMP/published.json"
+          status="$(curl -sS --max-time 30 --retry 3 -o "$published" -w '%{http_code}' \
             -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
-            -H "Accept: application/vnd.oci.image.index.v1+json" \
+            -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
             "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
           if [[ "$status" == 200 ]]; then
-            echo "::error::Version $version is already published. A published version is not replaced: push a new version"
+            # Run again for the same commit, nothing is built: the manifest job only finishes "latest"
+            if [[ "$(jq -r '.annotations["org.opencontainers.image.revision"] // ""' "$published")" == "$GITHUB_SHA" ]]; then
+              echo "Version $version is already published from this commit: the build is skipped"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::error::Version $version is already published from another commit. A published version is not replaced: push a new version"
             exit 1
           fi
           if [[ "$status" != 404 ]]; then
@@ -76,6 +84,7 @@ jobs:
       # Each architecture is built on its own runner and pushed without a tag; the manifest job gives the pair its tags
       - name: Build and push
         id: push
+        if: steps.check.outputs.skip != 'true'
         env:
           ARCH: ${{ matrix.arch }}
         run: |
@@ -106,7 +115,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      # Run again after a failure, this job finds the version already tagged by its own commit and only finishes "latest"
+      # Run again, this job finds the version already tagged by its own commit and only finishes "latest"
       - name: Tag both architectures as one image
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -117,12 +126,16 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version="${GITHUB_REF_NAME#v}"
           published="$RUNNER_TEMP/published.json"
-          status="$(curl -sS -o "$published" -w '%{http_code}' \
+          status="$(curl -sS --max-time 30 --retry 3 -o "$published" -w '%{http_code}' \
             -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
-            -H "Accept: application/vnd.oci.image.index.v1+json" \
+            -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
             "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
           tags=()
           if [[ "$status" == 404 ]]; then
+            if [[ -z "$AMD64" || -z "$ARM64" ]]; then
+              echo "::error::Version $version is not published and was not built in this run. Run all jobs again"
+              exit 1
+            fi
             tags+=(--tag "$image:$version")
             sources=("$image@$AMD64" "$image@$ARM64")
             annotations=(
@@ -144,10 +157,9 @@ jobs:
           fi
           # "latest" is the highest release: not a pre-release (v1.2.3-rc.1), and not a fix tagged later on an older line
           if [[ "$version" != *-* ]]; then
-            highest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
-              sed 's#^refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | awk 'length($0) <= 129' | sort -V | tail -n 1)"
-            if [[ -z "$highest" ]]; then
-              echo "::error::Could not read the tags of the repository"
+            if ! highest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
+              sed 's#^refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | awk 'length($0) <= 129' | sort -V | tail -n 1)"; then
+              echo "::error::Could not read the release tags of the repository"
               exit 1
             fi
             if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then tags+=(--tag "$image:latest"); fi
