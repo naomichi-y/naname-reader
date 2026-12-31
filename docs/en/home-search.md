@@ -57,7 +57,9 @@ A tile shows the image, title, feed name, and time elapsed since publication. If
 - The minimum tile width is 340px, and the number of columns changes with the screen width. On narrow screens there is 1 column.
 - On mouse hover, a tile is enlarged by 5% and gets a shadow. It is not enlarged on touch devices or when the OS is set to reduce motion.
 - Pressing a tile opens the full-text modal of the original article on the spot (the same one that "Expand" in the article preview opens; [translation.md](translation.md)). The opened article becomes read, and the tile also takes the read appearance. When tiles are pressed one after another, only the last pressed article is opened.
-- Opening the modal does not change the URL, and closing it returns to the tile layout. The browser's Back also closes the modal and stays on the tiles (the modal has an entry of its own in the history, under the same URL; closing it with × or Esc steps back over that entry, and a reload while the modal is open leaves the tiles without it).
+- While the modal is open, the URL is the one of the tiles with `/articles/<article ID>` at the end ("Screens and URLs" in [README.md](README.md)), so the article can be opened again from a link or a browser bookmark. Closing the modal returns to the tile layout and to the URL of the tiles. The browser's Back also closes the modal and stays on the tiles (the modal has an entry of its own in the history; closing it with × or Esc steps back over that entry).
+- A reload while the modal is open, or opening its URL, shows the tiles with the modal of that article over them. When the URL is opened directly, closing the modal leaves the tiles, and Back from there leaves Naname Reader as it would have from the link. If the article no longer exists, the tiles are shown with an error and the URL becomes the one of the tiles.
+- Forward to the entry of a modal that was closed does not open it again: it stays on the tiles.
 
 ### Automatic loading
 

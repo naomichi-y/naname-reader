@@ -190,7 +190,7 @@ test('clicking a home tile opens the full-text modal in place, and closing it ma
 
   const reader = page.locator('dialog.reader');
   await expect(reader.locator('h1').first()).toHaveText('AWS Lambda update');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL(`/articles/${app.ids.lambda}`);
   await expect(reader.locator('.content')).toContainText('Body of AWS Lambda update.');
   await expect(reader).toContainText('The full text could not be fetched, so the feed content is shown.');
 
@@ -203,6 +203,7 @@ test('clicking a home tile opens the full-text modal in place, and closing it ma
 
   await reader.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
   await expect(tile).toHaveClass(/read/);
 });
 
@@ -477,21 +478,191 @@ test('an error notice raised while the full-text modal is open is shown inside t
   await expect(error).toHaveCount(0);
 });
 
-test('after a reload with the full-text modal of a tile open, Forward still reaches the screen opened after it', async ({ page }) => {
-  await page.goto('/');
+test('after a reload with the full-text modal of a tile open, the modal is open again, closing it returns to the tiles, and Forward still reaches the screen opened after it', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
   await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
   const reader = page.locator('dialog.reader');
   await expect(reader).toBeVisible();
   await page.reload();
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(reader.locator('h1').first()).toHaveText('AWS Lambda update');
+  await expect(page).toHaveURL(`/articles/${app.ids.lambda}`);
+  await reader.locator('.reader-head .reader-close').click();
   await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
 
   await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
   await expect(page).toHaveURL('/feeds');
   await page.goBack();
   await expect(page).toHaveURL('/');
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+  await page.goForward();
   await page.goForward();
   await expect(page).toHaveURL('/feeds');
+});
+
+test('the URL of an article opened from a tile opens it again over the same tiles, on Home and in a search; closing it leaves the tiles, and Back does not open it again', async ({ page, app }) => {
+  const reader = page.locator('dialog.reader');
+  for (const [tiles, query] of [
+    ['/', ''],
+    ['/search/Lambda', ''],
+    ['/search', '?q=..'],
+  ]) {
+    const opened = query ? `${tiles}${query}&article=${app.ids.lambda}` : `${tiles === '/' ? '' : tiles}/articles/${app.ids.lambda}`;
+    await page.goto(opened);
+    await expect(reader.locator('h1').first()).toHaveText('AWS Lambda update');
+    await expect(page).toHaveURL(opened);
+    await reader.locator('.reader-head .reader-close').click();
+    await expect(reader).toHaveCount(0);
+    await expect(page).toHaveURL(tiles + query);
+    await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  }
+
+  await page.goto('/search/Lambda');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/search/Lambda');
+  await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toBeVisible();
+});
+
+test('another screen opened, or the list of keyboard shortcuts shown, while the article of a reloaded tile modal is still loading leaves no entry that Forward cannot get past', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  release();
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await expect(reader).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL('/bookmarks');
+  await page.unroute(/\/api\/articles\/\d+$/);
+
+  await page.goBack();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader).toBeVisible();
+  let release2;
+  const held2 = new Promise((resolve) => (release2 = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held2;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await page.keyboard.press('?');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(shortcuts).toBeVisible();
+  release2();
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(page).toHaveURL('/');
+  await expect(reader).toHaveCount(0);
+});
+
+test('the URL of an article that no longer exists opens the tiles with an error, and the URL becomes the one of the tiles, with one Back leading to the screen before; the same after a reload with the modal of an article deleted since', async ({ page, app }) => {
+  const error = page.locator('.notice.error');
+  await page.goto('/feeds');
+  await page.goto('/search/Lambda/articles/999999');
+  await expect(error).toBeVisible();
+  await expect(page).toHaveURL('/search/Lambda');
+  await expect(page.locator('dialog.reader')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(error).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+
+  await page.goto('/search/weather');
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(page.locator('dialog.reader')).toBeVisible();
+  app.db.prepare('DELETE FROM articles WHERE id = ?').run(app.ids.weather);
+  await page.reload();
+  await expect(error).toBeVisible();
+  await expect(page).toHaveURL('/search/weather');
+  await expect(page.locator('dialog.reader')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(error).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+});
+
+test('the tile of an article opened from its URL takes the read appearance, before the tiles are loaded again', async ({ page, app }) => {
+  // The tiles never learn from the server that the article was read
+  await page.route('**/api/articles/*/read', (route) => route.fulfill({ json: { read_at: Date.now() } }));
+  const reader = page.locator('dialog.reader');
+  for (const tiles of ['/', '/search/Lambda']) {
+    await page.goto(`${tiles === '/' ? '' : tiles}/articles/${app.ids.lambda}`);
+    await expect(reader).toBeVisible();
+    await reader.locator('.reader-head .reader-close').click();
+    await expect(reader).toHaveCount(0);
+    await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toHaveClass(/read/);
+  }
+});
+
+test('the same tiles pressed in the sidebar, or an article that fails after another screen was opened, while a reloaded tile modal is still loading: one Back leads to the screen before, and no error is shown on the other screen', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  let release;
+  let held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await expect(page).toHaveURL('/');
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  release();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(reader).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+
+  await page.goForward();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader).toBeVisible();
+  app.db.prepare('DELETE FROM articles WHERE id = ?').run(app.ids.weather);
+  held = new Promise((resolve) => (release = resolve));
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  const answered = page.waitForResponse(/\/api\/articles\/\d+$/);
+  release();
+  await answered;
+  await expect(page.locator('.notice.error')).toHaveCount(0);
+  await expect(page).toHaveURL('/bookmarks');
+});
+
+test('the URL of an article of a tile stays in the address bar while the article loads', async ({ page, app }) => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/search/Lambda/articles/${app.ids.lambda}`);
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
+  release();
+  await expect(page.locator('dialog.reader h1').first()).toHaveText('AWS Lambda update');
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
 });
 
 test('"load more" works in a list opened while the next page of another list was still loading, and j pressed twice while a page loads opens its first article once', async ({ page, app }) => {
