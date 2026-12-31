@@ -546,6 +546,7 @@ export default function App() {
         me={me}
         groups={groups}
         feeds={feeds}
+        feedsLoaded={feedsLoaded}
         categories={categories}
         setFeeds={setFeeds}
         setCategories={setCategories}
