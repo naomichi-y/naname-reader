@@ -44,7 +44,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+          number='(0|[1-9][0-9]*)'
+          # A part of a pre-release is a number without a leading zero, or has a letter or a hyphen in it
+          part="($number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v$number\.$number\.$number(-$part(\.$part)*)?$ ]]; then
             echo "::error::The tag must look like v1.2.3 or v1.2.3-rc.1, with no leading zero in a number: $GITHUB_REF_NAME"
             exit 1
           fi
@@ -145,6 +148,10 @@ jobs:
             -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
             -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
             "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/$version")"
+          highest_release() {
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
+              sed 's#^refs/tags/##' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | awk 'length($0) <= 129' | sort -V | tail -n 1
+          }
           tags=()
           if [[ "$status" == 404 ]]; then
             if [[ -z "$AMD64" || -z "$ARM64" ]]; then
@@ -176,18 +183,38 @@ jobs:
           fi
           # "latest" is the highest release: not a pre-release (v1.2.3-rc.1), and not a fix tagged later on an older line
           if [[ "$version" != *-* ]]; then
-            if ! highest="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref' |
-              sed 's#^refs/tags/##' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | awk 'length($0) <= 129' | sort -V | tail -n 1)"; then
+            if ! highest="$(highest_release)"; then
               echo "::error::Could not read the release tags of the repository"
               exit 1
             fi
             if [[ "$highest" == "$GITHUB_REF_NAME" ]]; then
               tags+=(--tag "$image:latest")
+              moved=true
             else
               echo "::notice::\"latest\" is not moved: the repository has a higher release tag ($highest)"
             fi
           fi
           if (( ${#tags[@]} > 0 )); then
             docker buildx imagetools create "${tags[@]}" "${annotations[@]}" "${sources[@]}"
+          fi
+          # A higher release may have been tagged and published while this job ran: "latest" must not stay on the lower one
+          if [[ "${moved:-}" == true ]]; then
+            if ! highest="$(highest_release)"; then
+              echo "::error::Could not read the release tags of the repository"
+              exit 1
+            fi
+            if [[ "$highest" != "$GITHUB_REF_NAME" ]]; then
+              status="$(curl -sS --max-time 30 --retry 3 -o /dev/null -w '%{http_code}' \
+                -H "Authorization: Bearer $(printf %s "$GITHUB_TOKEN" | base64 -w0)" \
+                -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+                "https://ghcr.io/v2/${GITHUB_REPOSITORY,,}/manifests/${highest#v}")"
+              if [[ "$status" == 200 ]]; then
+                docker buildx imagetools create --tag "$image:latest" "$image:${highest#v}"
+                echo "::notice::\"latest\" is moved on to the higher release that was published meanwhile ($highest)"
+              elif [[ "$status" != 404 ]]; then
+                echo "::error::Could not check whether version ${highest#v} is published (HTTP $status)"
+                exit 1
+              fi
+            fi
           fi
           docker buildx imagetools inspect "$image:$version"
