@@ -375,11 +375,13 @@ export default function App() {
     if (!tileEntry && path !== window.location.pathname + window.location.search) {
       // Another screen opened while the article of a reloaded tile dialog was still loading takes over the entry of that dialog
       const stale = window.history.state?.tile && !tileOpen.current && !tileBack.current;
-      if (urlSynced.current && !stale) window.history.pushState(null, '', path);
+      // The same tiles pressed again have their entry below already
+      if (stale && path === buildPath(parsePath(window.location.pathname, window.location.search).scope, null)) leaveTileEntry();
+      else if (urlSynced.current && !stale) window.history.pushState(null, '', path);
       else window.history.replaceState(null, '', path);
     }
     urlSynced.current = true;
-  }, [scope, selectedId]);
+  }, [scope, selectedId, leaveTileEntry]);
 
   useEffect(() => {
     const onPop = () => {
