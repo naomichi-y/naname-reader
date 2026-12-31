@@ -530,6 +530,50 @@ test('the URL of an article opened from a tile opens it again over the same tile
   await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toBeVisible();
 });
 
+test('another screen opened, or the list of keyboard shortcuts shown, while the article of a reloaded tile modal is still loading leaves no entry that Forward cannot get past', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  release();
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await expect(reader).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL('/bookmarks');
+  await page.unroute(/\/api\/articles\/\d+$/);
+
+  await page.goBack();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader).toBeVisible();
+  let release2;
+  const held2 = new Promise((resolve) => (release2 = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held2;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await page.keyboard.press('?');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(shortcuts).toBeVisible();
+  release2();
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(page).toHaveURL('/');
+  await expect(reader).toHaveCount(0);
+});
+
 test('the URL of an article that no longer exists opens the tiles with an error, and the URL becomes the one of the tiles', async ({ page }) => {
   await page.goto('/search/Lambda/articles/999999');
   await expect(page.locator('.notice.error, [role="alert"]').first()).toBeVisible();

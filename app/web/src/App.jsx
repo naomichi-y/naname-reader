@@ -237,6 +237,12 @@ export default function App() {
   const [tileArticle, setTileArticle] = useState(null);
   // When pressed in succession, open only the last article pressed
   const tileSeq = useRef(0);
+  const tileOpen = useRef(false);
+  const tileBack = useRef(null);
+  // The entry of a dialog that a reload could not open again: left marked, Forward could never get past it later
+  const dropTileEntry = (path) => {
+    if (window.history.state?.tile && !tileOpen.current && !tileBack.current) window.history.replaceState(null, '', path);
+  };
   const openTileArticle = useCallback(
     async (item) => {
       const seq = ++tileSeq.current;
@@ -246,7 +252,8 @@ export default function App() {
         // The entry of the dialog closed just before is still being taken out of the history
         await tileBack.current?.done;
         // Not over a dialog that was opened while the article was loading (the list of keyboard shortcuts)
-        if (seq !== tileSeq.current || screen !== scopeRef.current || document.querySelector('dialog[open]')) return;
+        if (seq !== tileSeq.current || screen !== scopeRef.current) return;
+        if (document.querySelector('dialog[open]')) return dropTileEntry(buildPath(screen, null));
         // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
         const path = buildPath(screen, data.article.id);
         if (window.history.state?.tile) window.history.replaceState({ tile: true }, '', path);
@@ -255,14 +262,12 @@ export default function App() {
         settle('open');
         setRead(data.article, true, { auto: true });
       } catch (err) {
-        // The entry of a dialog that a reload could not open again
-        if (seq === tileSeq.current && window.history.state?.tile && !tileOpen.current) window.history.replaceState(null, '', buildPath(screen, null));
+        if (seq === tileSeq.current && screen === scopeRef.current) dropTileEntry(buildPath(screen, null));
         failAs('open', err);
       }
     },
     [setRead, failAs, settle],
   );
-  const tileOpen = useRef(false);
   tileOpen.current = Boolean(tileArticle);
   const dropTileArticle = useCallback(() => {
     // There is no preview, so reverting "show translation too" to original only is done here
@@ -270,7 +275,6 @@ export default function App() {
     tileSeq.current++; // Even if an article is loading, do not open it after closing
     setTileArticle(null);
   }, []);
-  const tileBack = useRef(null);
   const closeTileArticle = useCallback(() => {
     dropTileArticle();
     if (!window.history.state?.tile || tileBack.current) return;
@@ -364,7 +368,9 @@ export default function App() {
     const tileEntry = !urlSynced.current && window.history.state?.tile;
     const path = buildPath(scope, selectedId);
     if (!tileEntry && path !== window.location.pathname + window.location.search) {
-      if (urlSynced.current) window.history.pushState(null, '', path);
+      // Another screen opened while the article of a reloaded tile dialog was still loading takes over the entry of that dialog
+      const stale = window.history.state?.tile && !tileOpen.current && !tileBack.current;
+      if (urlSynced.current && !stale) window.history.pushState(null, '', path);
       else window.history.replaceState(null, '', path);
     }
     urlSynced.current = true;
