@@ -164,12 +164,15 @@ docker compose logs --tail 20 app  # 起動を確認する
 | 項目 | 内容 |
 |---|---|
 | アーキテクチャ | `amd64` と `arm64`。それぞれ同じアーキテクチャのランナーでビルドし、1 つのタグにまとめる |
-| タグ | `v` を除いたバージョン（`1.2.3`）と `latest`。プレリリース（`v1.2.3-rc.1`）はバージョンだけで、`latest` にはしない |
+| タグ | `v` を除いたバージョン（`1.2.3`）と `latest`。`latest` を付けるのは、タグの中でいちばん高いリリースだけ。プレリリース（`v1.2.3-rc.1`）と、あとから古い系列に打った修正は、バージョンだけになる |
+| すでに公開済みのバージョン | ビルドの前にワークフローが失敗し、公開済みのイメージはそのまま残る。直したリリースは、新しいバージョンにする |
 | ほかの形のタグ | ビルドの前にワークフローが失敗し、何もプッシュしない |
 | 認証 | その実行の `GITHUB_TOKEN`（`packages: write`）。シークレットの設定は要らない |
-| 動かし方 | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`。変数は `--env-file .env` で渡す。データは `/data` にマウントしたボリュームにあり、バージョンアップは `docker pull` のあとコンテナを起動し直す |
+| 動かし方 | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`。変数は `--env-file .env` で渡す（値は引用符なしで書く。`docker compose` と違い、`docker run` は引用符も値の一部にする）。データは `/data` にマウントしたボリュームにある。バージョンアップは、`docker pull` のあと `docker rm -f naname-reader` でコンテナを消し、同じ `docker run` をもう一度実行する（再起動では古いイメージのまま） |
 
 - イメージにあるのは本番モードだけです。`APP_ENV` と `APP_PORT` は、アプリではなく `compose.yaml` が読む変数なので、ここでは何もしません（ポートは `-p` で選びます）。
+- この文書で `docker compose exec app …`、`docker compose logs app` と書いているコマンドは、`docker exec naname-reader …`、`docker logs naname-reader` になります。
+- `docker compose` で動かしていた環境のデータは、`naname-reader-data` ではなく compose のボリュームにあります。データを引き継ぐには、compose のアプリを止めて、そのボリュームをマウントします（`-v <名前>:/data`。名前は `docker volume ls` で `_app_data` で終わるもの）。
 - 最初のプッシュでは、パッケージは非公開で作られます。GitHub のパッケージの設定で、一度だけ公開に変えてください。以後のバージョンは公開のままです。
 
 ## 定期実行

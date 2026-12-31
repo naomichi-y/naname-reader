@@ -51,7 +51,7 @@ docker run -d --name naname-reader --restart unless-stopped \
   ghcr.io/naomichi-y/naname-reader:latest
 ```
 
-The setup code is then in `docker logs naname-reader 2>&1 | grep setup`. To set the variables of `.env`, add `--env-file .env`.
+The setup code is then in `docker logs naname-reader 2>&1 | grep setup`. To set the variables of `.env`, add `--env-file .env`, with the values written without quotes.
 
 The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader from another machine, serve it over HTTPS.
 

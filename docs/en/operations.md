@@ -164,12 +164,15 @@ Pushing a tag of the form `v1.2.3` runs the workflow `.github/workflows/publish.
 | Item | Content |
 |---|---|
 | Architectures | `amd64` and `arm64`, each built on a runner of its own architecture and joined under one tag |
-| Tags | The version without the `v` (`1.2.3`), and `latest`. A pre-release (`v1.2.3-rc.1`) gets only its version, not `latest` |
+| Tags | The version without the `v` (`1.2.3`), and `latest`. `latest` goes only to the highest release among the tags: a pre-release (`v1.2.3-rc.1`) and a fix tagged later on an older line get only their version |
+| A version that is already published | The workflow fails before it builds, and the published image stays as it is. A changed release gets a new version |
 | A tag of another form | The workflow fails before it builds, and nothing is pushed |
 | Credentials | The `GITHUB_TOKEN` of the run, with `packages: write`. No secret needs to be set |
-| Running it | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`. The variables are passed with `--env-file .env`, the data is in the volume mounted at `/data`, and an upgrade is `docker pull` followed by starting the container again |
+| Running it | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`. The variables are passed with `--env-file .env` (write the values without quotes: unlike `docker compose`, `docker run` keeps them as part of the value). The data is in the volume mounted at `/data`. To upgrade, run `docker pull`, remove the container with `docker rm -f naname-reader`, and run the same `docker run` again (a restart keeps the old image) |
 
 - The image has only the production mode: `APP_ENV` and `APP_PORT` are read by `compose.yaml`, not by the app, so they do nothing here (the port is chosen with `-p`).
+- The commands of this document written as `docker compose exec app …` and `docker compose logs app` become `docker exec naname-reader …` and `docker logs naname-reader`.
+- An install that ran with `docker compose` has its data in the volume of compose, not in `naname-reader-data`. To keep the data, stop the compose app and mount that volume instead (`-v <name>:/data`, with the name ending in `_app_data` in `docker volume ls`).
 - The first push creates the package as private. Make it public once, in the settings of the package on GitHub; later versions stay public.
 
 ## Scheduled jobs
