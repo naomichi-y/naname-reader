@@ -90,7 +90,7 @@ export function HomeView({ view, onView, feedCount, onAddFeed, onImported, ...pr
       label={t('home.view.aria')}
       tabs={[
         ['newest', t('home.view.newest')],
-        ['recommended', t('home.view.recommended'), language.canSummarize ? null : t('home.view.recommended_unavailable')],
+        ['recommended', t('home.view.recommended'), language.loaded && !language.canSummarize ? t('home.view.recommended_unavailable') : null],
       ]}
       tab={recommended ? 'recommended' : 'newest'}
       onTab={(id) => onView(id === 'recommended' ? 'recommended' : null)}
