@@ -9,7 +9,7 @@ import { RecommendError, MIN_ARTICLES } from '../server/recommend.js';
 import { articleRecommendations, refreshArticleRecommendations, parsePicks, CANDIDATE_DAYS, MAX_CANDIDATE_ARTICLES, MAX_PICKS, MAX_SUMMARY_CHARS } from '../server/recommend-articles.js';
 import { usageReport } from '../server/summarize.js';
 import { HttpError } from '../server/net.js';
-import { NONE, setHomeHiddenCategories } from '../server/settings.js';
+import { NONE, getLanguage, setLanguage, setHomeHiddenCategories } from '../server/settings.js';
 
 const DAY = 24 * 3600_000;
 const now = Date.now();
@@ -90,6 +90,11 @@ test(`the summary written with the picks is saved with them, as one line of at m
   await refreshArticleRecommendations();
   assert.deepEqual(picked(), ['New B', 'New A']);
   assert.equal(articleRecommendations('a.id').summary, 'You read about [Rust] lately. These cover {compilers}.');
+  const written = articleRecommendations('a.id').summary_language;
+  assert.equal(written, getLanguage());
+  setLanguage(written === 'en' ? 'ja' : 'en');
+  assert.equal(articleRecommendations('a.id').summary_language, written, 'the language it was written in, not the one chosen now');
+  setLanguage(written);
   assert.match(net.calls[0].init.body, /3 or 4 sentences of plain text in \w+/);
 
   net.restore();

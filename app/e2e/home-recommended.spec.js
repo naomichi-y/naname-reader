@@ -4,7 +4,7 @@ const SUMMARY = 'You have been opening articles about containers. The picks cove
 const save = (db, ids) =>
   db
     .prepare("INSERT INTO settings (key, value) VALUES ('article_recommendations', ?)")
-    .run(JSON.stringify({ at: Date.now(), based_on: 6, candidates: 5, ids, summary: SUMMARY }));
+    .run(JSON.stringify({ at: Date.now(), based_on: 6, candidates: 5, ids, summary: SUMMARY, language: 'fr' }));
 const open = (db, n) => db.prepare("UPDATE articles SET read_at = id, read_by = 'article' WHERE id IN (SELECT id FROM articles ORDER BY id LIMIT ?)").run(n);
 const shot = async (page, name) => {
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
@@ -25,7 +25,7 @@ test('Home opens with the latest articles and switches to the AI picks and back;
   await expect(page.locator('.tile-title')).toHaveText(['Kubernetes tips', 'AWS Lambda update']);
   await expect(page.getByText(/^Last updated: .+$/)).toBeVisible();
   await expect(page.locator('.home-summary')).toHaveText(SUMMARY);
-  await expect(page.locator('.home-summary')).toHaveAttribute('lang', await page.evaluate(() => fetch('/api/settings').then((r) => r.json()).then((s) => s.language)));
+  await expect(page.locator('.home-summary')).toHaveAttribute('lang', 'fr');
   await shot(page, 'home-picks');
   await page.reload();
   await expect(page.locator('.tile')).toHaveCount(2);

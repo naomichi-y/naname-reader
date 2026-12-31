@@ -85,14 +85,15 @@ async function run() {
     '</new_articles>',
   ].join('\n');
 
+  const language = getLanguage();
   const { ids, summary } = await ask({
     model,
     kind: 'recommend_articles',
-    system: system(languageName(getLanguage())),
+    system: system(languageName(language)),
     content,
     parse: (text) => parsePicks(text, articles),
   });
-  const saved = { at: Date.now(), based_on: opened.length, candidates: articles.length, ids, summary };
+  const saved = { at: Date.now(), based_on: opened.length, candidates: articles.length, ids, summary, language };
   writeSetting(SAVED_KEY, JSON.stringify(saved));
 }
 
@@ -123,6 +124,7 @@ export function articleRecommendations(columns) {
     based_on: saved?.based_on ?? 0,
     candidates: saved?.candidates ?? 0,
     summary: articles.length && typeof saved?.summary === 'string' ? saved.summary : '',
+    summary_language: saved?.language ?? null,
     articles,
     opened: recentlyOpened().length,
     min_opened: MIN_ARTICLES,
