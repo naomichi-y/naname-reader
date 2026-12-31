@@ -195,7 +195,7 @@ export default {
   'language.ja': '日本語',
   'nav.all_articles': 'すべての記事',
   'nav.bookmarks': 'ブックマーク',
-  'nav.empty': '「設定」でフィードを登録すると、ここに表示されます。',
+  'nav.empty': '下の「＋ フィードを追加」でフィードを登録すると、ここに表示されます。',
   'nav.home': 'ホーム',
   'nav.log_out_error': 'ログアウトできませんでした。まだログインしたままなので、もう一度お試しください',
   'nav.log_out': 'ログアウト',

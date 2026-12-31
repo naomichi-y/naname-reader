@@ -195,7 +195,7 @@ export default {
   'language.ja': 'Japanese',
   'nav.all_articles': 'All articles',
   'nav.bookmarks': 'Bookmarks',
-  'nav.empty': 'Feeds you add in Settings appear here.',
+  'nav.empty': 'Feeds you add with "+ Add feed" below appear here.',
   'nav.home': 'Home',
   'nav.log_out_error': 'Could not log out. You are still logged in, so try again',
   'nav.log_out': 'Log out',

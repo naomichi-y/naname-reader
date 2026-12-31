@@ -41,7 +41,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open `http://localhost:3100/`. The setup page asks for a code; find it with `docker compose logs app | grep setup`, then choose an ID and a password of 10 characters or more. Add feeds from **Settings**, by site URL, feed URL, or OPML file.
+Open `http://localhost:3100/`. The setup page asks for a code; find it with `docker compose logs app | grep setup`, then choose an ID and a password of 10 characters or more. Add feeds with **+ Add feed** in the sidebar or from **Settings**, by site URL, feed URL, or OPML file.
 
 The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader from another machine, serve it over HTTPS.
 
