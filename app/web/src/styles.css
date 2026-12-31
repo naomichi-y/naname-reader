@@ -231,6 +231,7 @@ a { color: var(--accent); }
 .home-lead { margin-bottom: 20px; }
 .home-lead .recommend-actions { margin-top: 0; }
 .home-lead-time { margin-left: auto; }
+.home-summary { margin: 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
 .view-switch { flex: none; display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .view-switch button { padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .view-switch button:hover { color: var(--text); }

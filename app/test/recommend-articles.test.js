@@ -6,10 +6,10 @@ import { db } from '../server/db.js';
 import { stubFetch } from './helpers/fetch.js';
 import { MODEL, chooseLlm } from './helpers/llm.js';
 import { RecommendError, MIN_ARTICLES } from '../server/recommend.js';
-import { articleRecommendations, refreshArticleRecommendations, parsePicks, CANDIDATE_DAYS, MAX_CANDIDATE_ARTICLES, MAX_PICKS } from '../server/recommend-articles.js';
+import { articleRecommendations, refreshArticleRecommendations, parsePicks, CANDIDATE_DAYS, MAX_CANDIDATE_ARTICLES, MAX_PICKS, MAX_SUMMARY_CHARS } from '../server/recommend-articles.js';
 import { usageReport } from '../server/summarize.js';
 import { HttpError } from '../server/net.js';
-import { NONE, setHomeHiddenCategories } from '../server/settings.js';
+import { NONE, getLanguage, setLanguage, setHomeHiddenCategories } from '../server/settings.js';
 
 const DAY = 24 * 3600_000;
 const now = Date.now();
@@ -77,9 +77,65 @@ test(`at most ${MAX_CANDIDATE_ARTICLES} unread articles are sent, the newest one
 
 test(`numbers that were not sent and repeated numbers are dropped, and at most ${MAX_PICKS} are kept`, () => {
   const articles = Array.from({ length: MAX_PICKS + 5 }, (_, i) => ({ id: 100 + i }));
-  assert.deepEqual(parsePicks('[2, 0, -1, 999, 2, "1", 1.5, null, 1]', articles), [101, 100]);
-  assert.equal(parsePicks(JSON.stringify(articles.map((_, i) => i + 1)), articles).length, MAX_PICKS);
+  assert.deepEqual(parsePicks('[2, 0, -1, 999, 2, "1", 1.5, null, 1]', articles).ids, [101, 100]);
+  assert.equal(parsePicks(JSON.stringify(articles.map((_, i) => i + 1)), articles).ids.length, MAX_PICKS);
   assert.throws(() => parsePicks('none of them', articles), RecommendError);
+});
+
+test(`the summary written with the picks is saved with them, as one line of at most ${MAX_SUMMARY_CHARS} characters, and is replaced by the next choice`, async () => {
+  readMany(MIN_ARTICLES);
+  article('New A', { minutesAgo: 10 });
+  article('New B', { minutesAgo: 20 });
+  net = stubFetch(() => answer('```json\n{"picks": [2, 1], "summary": "You read about [Rust] lately.\\nThese cover {compilers}."}\n```'));
+  await refreshArticleRecommendations();
+  assert.deepEqual(picked(), ['New B', 'New A']);
+  assert.equal(articleRecommendations('a.id').summary, 'You read about [Rust] lately. These cover {compilers}.');
+  const written = articleRecommendations('a.id').summary_language;
+  assert.equal(written, getLanguage());
+  setLanguage(written === 'en' ? 'ja' : 'en');
+  assert.equal(articleRecommendations('a.id').summary_language, written, 'the language it was written in, not the one chosen now');
+  setLanguage(written);
+  assert.match(net.calls[0].init.body, /3 or 4 sentences of plain text in \w+/);
+
+  net.restore();
+  net = stubFetch(() => answer(JSON.stringify({ picks: [1], summary: 's'.repeat(MAX_SUMMARY_CHARS + 50) })));
+  await refreshArticleRecommendations();
+  assert.equal(articleRecommendations('a.id').summary, 's'.repeat(MAX_SUMMARY_CHARS));
+  assert.equal(parsePicks(JSON.stringify({ picks: [1], summary: 's'.repeat(MAX_SUMMARY_CHARS - 1) + '😀😀' }), [{ id: 1 }]).summary, 's'.repeat(MAX_SUMMARY_CHARS - 1) + '😀');
+});
+
+test('there is no summary when the answer is the array alone, when nothing is chosen, and when the summary is not text', () => {
+  const articles = [{ id: 100 }, { id: 101 }];
+  assert.deepEqual(parsePicks('[1]', articles), { ids: [100], summary: '' });
+  assert.deepEqual(parsePicks('{"picks": [], "summary": "Nothing matched."}', articles), { ids: [], summary: '' });
+  assert.deepEqual(parsePicks('{"picks": [2], "summary": {"text": "x"}}', articles), { ids: [101], summary: '' });
+  assert.throws(() => parsePicks('{"summary": "no picks"}', articles), RecommendError);
+});
+
+test('an object without a list of picks is not read as picks, even with a bracketed number in its summary', () => {
+  const articles = [{ id: 100 }, { id: 101 }];
+  assert.throws(() => parsePicks('{"summary": "See [2]."}', articles), RecommendError);
+  assert.throws(() => parsePicks('{"picks": null, "summary": "The closest was article [1]."}', articles), RecommendError);
+});
+
+test('the picks are kept, without a summary, when the summary is cut off or is not valid JSON; text around the object and a list inside the list do not lose the summary', () => {
+  const articles = [{ id: 100 }, { id: 101 }];
+  assert.deepEqual(parsePicks('{"picks": [1], "summary": "cut off', articles), { ids: [100], summary: '' });
+  assert.deepEqual(parsePicks('{"picks": [2, 1], "summary": "about "Rust" lately"}', articles), { ids: [101, 100], summary: '' });
+  assert.deepEqual(parsePicks('Here: {"picks": [1], "summary": "s"} (format: {picks, summary})', articles), { ids: [100], summary: 's' });
+  assert.deepEqual(parsePicks('{"picks": [[9, 1], 2], "summary": "Nested."}', articles), { ids: [101], summary: 'Nested.' });
+  assert.deepEqual(parsePicks('[{"picks": [2, 1], "summary": "In an array."}]', articles), { ids: [101, 100], summary: 'In an array.' });
+  assert.throws(() => parsePicks('{"picks": [1, "summary": "no end of the list"}', articles), RecommendError);
+});
+
+test('the summary of a saved choice is not shown once none of the chosen articles is left', async () => {
+  readMany(MIN_ARTICLES);
+  const only = article('Only');
+  net = stubFetch(() => answer('{"picks": [1], "summary": "About one article."}'));
+  await refreshArticleRecommendations();
+  assert.equal(articleRecommendations('a.id').summary, 'About one article.');
+  db.prepare('DELETE FROM articles WHERE id = ?').run(only);
+  assert.equal(articleRecommendations('a.id').summary, '');
 });
 
 test('a chosen article stays after it is read; a deleted one, one whose category is left out of Home later, and an article that took over the ID of a deleted one are not shown', async () => {
