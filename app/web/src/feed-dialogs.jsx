@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { UNCATEGORIZED } from './format.js';
@@ -82,8 +82,15 @@ export function EditDialog({ target, categories, onClose, onSaved }) {
   );
 }
 
-export function AddFeedDialog({ categories, defaultCategoryId, defaultUrl, onClose, onAdded, onImported }) {
+export function AddFeedDialog({ categories, defaultCategoryId, defaultUrl, onClose, onAdded, onImported, onError }) {
   const modal = useModal();
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const [url, setUrl] = useState(defaultUrl);
   const [categoryId, setCategoryId] = useState(defaultCategoryId);
   const [busy, setBusy] = useState(false);
@@ -95,6 +102,8 @@ export function AddFeedDialog({ categories, defaultCategoryId, defaultUrl, onClo
     try {
       await task();
     } catch (err) {
+      // The dialog was dismissed while the request ran: its own message would not be seen
+      if (!shown.current) return onError(err);
       setError(err.message);
       setBusy(false);
     }

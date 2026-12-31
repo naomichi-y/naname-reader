@@ -740,6 +740,9 @@ test('"+ Add feed" in the footer of the sidebar opens the dialog from any screen
   await expect(dialog.getByLabel('Category')).toHaveValue(String(app.ids.news));
 });
 
+// The last thing the app does when adding ends is to load the feeds again
+const feedsReloaded = (page) => page.waitForResponse((res) => res.request().method() === 'GET' && new URL(res.url()).pathname === '/api/feeds');
+
 const holdAddFeed = async (page, app) => {
   let release;
   const held = new Promise((resolve) => (release = resolve));
@@ -781,9 +784,10 @@ test('a feed whose adding ends after its dialog was dismissed leaves the screen 
   await expect(items(page)).toHaveText(['Weekend weather']);
   await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
 
+  const reloaded = feedsReloaded(page);
   release();
   await expect(page.locator('.notice')).toContainText('Gamma');
-  await page.waitForTimeout(500);
+  await reloaded;
   await expect(page).toHaveURL(`/feeds/${app.ids.beta}`);
   await expect(items(page)).toHaveText(['Weekend weather']);
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Add feed' })).toBeVisible();
@@ -811,10 +815,71 @@ test('the browser\'s Back while a feed is being added from the sidebar closes th
   await expect(page).toHaveURL('/feeds');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  const reloaded = feedsReloaded(page);
   release();
   await expect(page.locator('.notice')).toContainText('Gamma');
-  await page.waitForTimeout(500);
+  await reloaded;
   await expect(page).toHaveURL('/feeds');
   await page.goForward();
   await expect(page).toHaveURL(`/feeds/${app.ids.beta}`);
+});
+
+test('"+ Add feed" while a category that no longer exists is open starts with "Uncategorized"', async ({ page }) => {
+  await page.goto('/categories/99999');
+  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
+  await expect(page.getByRole('dialog').getByLabel('Category')).toHaveValue('');
+});
+
+test('adding a feed that fails after its dialog was dismissed is reported as a notice', async ({ page }) => {
+  await page.goto('/feeds');
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route('**/api/feeds', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    return route.fulfill({ status: 409, json: { error: 'This feed could not be added' } });
+  });
+  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
+  await page.locator('dialog.dialog button[type="submit"]').click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  release();
+  await expect(page.getByRole('alert')).toContainText('This feed could not be added');
+});
+
+test('an OPML import that ends after its dialog was dismissed does not close a dialog opened since', async ({ page }) => {
+  await page.goto('/feeds');
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route('**/api/opml', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    return route.fulfill({ json: { total: 1, added: 1 } });
+  });
+  const add = page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' });
+  await add.click();
+  await page.locator('dialog.dialog input[type="file"]').setInputFiles({ name: 'feeds.opml', mimeType: 'text/xml', buffer: Buffer.from('<opml/>') });
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await add.click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://typed.example/');
+
+  release();
+  await expect(page.locator('.notice')).toContainText('Added 1 of 1 feeds');
+  await expect(page.locator('dialog.dialog input[type="text"]')).toHaveValue('https://typed.example/');
+});
+
+test('the browser\'s Back closes the dialog for editing a feed', async ({ page }) => {
+  await page.goto('/feeds');
+  // Reach the settings inside the app, so that Back is a move in its history and not a new page load
+  await page.evaluate(() => {
+    window.history.pushState(null, '', '/settings/feeds');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await page.getByLabel('Category to show').selectOption({ label: 'Uncategorized (1)' });
+  await page.getByRole('button', { name: 'Edit "Gamma"' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
