@@ -5,9 +5,9 @@ on:
     tags:
       - 'v*'
 
-# One run at a time, so that two tags pushed together cannot finish in the wrong order and leave "latest" on the older one
+# One group per tag: a single group would drop a waiting run when a third tag arrives. "latest" does not depend on the order (see the manifest job)
 concurrency:
-  group: publish
+  group: publish-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
