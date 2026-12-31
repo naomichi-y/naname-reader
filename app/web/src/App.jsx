@@ -275,7 +275,9 @@ export default function App() {
         settle('open');
         setRead(data.article, true, { auto: true });
       } catch (err) {
-        if (seq === tileSeq.current && screen === scopeRef.current && !tileOpen.current) leaveTileEntry();
+        // An article that is no longer asked for (another tile pressed, another screen opened) says nothing to the user
+        if (seq !== tileSeq.current || screen !== scopeRef.current) return;
+        if (!tileOpen.current) leaveTileEntry();
         failAs('open', err);
       }
     },
