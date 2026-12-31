@@ -21,11 +21,6 @@ const SCREENS_WITHOUT_LIST = ['home', 'search', 'recommendations', 'analytics', 
 const TILE_BACK_WAIT_MS = 1000;
 const formDialogOpen = () => Boolean(document.querySelector('dialog.dialog[open]'));
 
-const MERGE_MAX_PAGES = 10;
-// The order of every list: newest first, then the larger ID
-const byNewest = (a, b) => b.published_at - a.published_at || b.id - a.id;
-const isAfter = (a, b) => a.published_at < b.published_at || (a.published_at === b.published_at && a.id <= b.id);
-
 export default function App() {
   const [feeds, setFeeds] = useState([]);
   const [feedsLoaded, setFeedsLoaded] = useState(false);
@@ -142,34 +137,22 @@ export default function App() {
   useEffect(() => {
     loadArticles();
   }, [loadArticles]);
+  // A dialog that was dismissed while its request ran finishes with the callbacks of the list shown then: the list shown now is the one to load
+  const loadArticlesRef = useRef(loadArticles);
+  loadArticlesRef.current = loadArticles;
 
-  const listRef = useRef({ articles, next });
-  listRef.current = { articles, next };
   // Refetching and replacing the list would drop what "load more" added and lose the reading position, so add only the new articles
   const mergeNewArticles = useCallback(async () => {
     if (SCREENS_WITHOUT_LIST.includes(scope.type)) return;
     const seq = requestSeq.current;
     try {
-      // While older articles are still to be loaded, the new ones can fill more than one page: read on until the last article listed, so that none is skipped
-      const last = listRef.current.next ? listRef.current.articles.at(-1) : null;
-      const found = [];
-      let data;
-      let before;
-      for (let page = 0; page < MERGE_MAX_PAGES; page++) {
-        data = await api.articles(scope, { unread: unreadOnly, before });
-        if (seq !== requestSeq.current) return;
-        found.push(...data.articles);
-        const tail = data.articles.at(-1);
-        if (!last || !tail || isAfter(tail, last) || !data.next) break;
-        before = data.next;
-      }
-      // What comes after the last article listed is left to "load more", which continues from there
-      const fresh = last ? found.filter((a) => !isAfter(a, last)) : found;
+      const data = await api.articles(scope, { unread: unreadOnly });
+      if (seq !== requestSeq.current) return;
       setArticles((list) => {
         const known = new Set(list.map((a) => a.id));
-        const added = fresh.filter((a) => !known.has(a.id));
+        const added = data.articles.filter((a) => !known.has(a.id));
         if (!added.length) return list;
-        return [...added, ...list].sort(byNewest);
+        return [...added, ...list].sort((a, b) => b.published_at - a.published_at || b.id - a.id);
       });
       setNext((current) => current ?? data.next);
       settle('merge');
@@ -177,9 +160,6 @@ export default function App() {
       if (seq === requestSeq.current) failAs('merge', err);
     }
   }, [scope, unreadOnly, failAs, settle]);
-  // A dialog that was dismissed while its request ran finishes with the callback of the list shown then: the list shown now is merged
-  const mergeRef = useRef(mergeNewArticles);
-  mergeRef.current = mergeNewArticles;
   const wasRefreshing = useRef(false);
   useEffect(() => {
     if (wasRefreshing.current && !refreshing) mergeNewArticles();
@@ -208,8 +188,7 @@ export default function App() {
       if (seq !== requestSeq.current) return [];
       setArticles((list) => {
         const known = new Set(list.map((a) => a.id));
-        // After a merge into a list that had no more to load, the next page holds articles newer than the ones listed last: keep the order of the list
-        return [...list, ...data.articles.filter((a) => !known.has(a.id))].sort(byNewest);
+        return [...list, ...data.articles.filter((a) => !known.has(a.id))];
       });
       setNext(data.next);
       settle('more');
@@ -650,8 +629,8 @@ export default function App() {
           onAdded={async (feed, added) => {
             setAdding(false);
             notify(t('feeds.added', { title: feed.title, n: added }));
-            // The dialog also opens over a list of articles, which gets the articles of the new feed without losing its place
-            await Promise.all([loadFeeds(), mergeRef.current()]).catch(fail);
+            // The dialog also opens over a list of articles. That list starts again from the newest, so that the articles of the new feed are in it in order, however many they are
+            await Promise.all([loadFeeds(), loadArticlesRef.current()]).catch(fail);
           }}
           onImported={opmlImported}
         />

@@ -759,14 +759,17 @@ test('a feed added from the sidebar while a list of articles is open brings its 
   await expect(page.locator('.list .item').first()).toContainText('Article of the added feed');
 });
 
-test('a feed added with more new articles than one page brings all of them into a list that still has older articles to load', async ({ page, app }) => {
+test('a feed added with more new articles than one page starts the open list again from the newest, and "load more" gives the rest in order', async ({ page, app }) => {
   const now = Date.now();
   const insert = app.db.prepare(
     "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
   );
   for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `old-${i}`, `Old ${i}`, now - 40 * 3600_000 - i * 1000, now, now);
   await page.goto('/feeds');
-  await expect(page.locator('.list .item')).toHaveCount(50);
+  await expect(items(page)).toHaveCount(50);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(items(page).last()).toHaveText('Old 59');
+  const listed = await items(page).count();
   await page.route('**/api/feeds', (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     for (let i = 0; i < 60; i++) insert.run(app.ids.beta, `new-${i}`, `New ${i}`, now - i * 1000, now, now);
@@ -777,7 +780,14 @@ test('a feed added with more new articles than one page brings all of them into 
   await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
   await page.locator('dialog.dialog button[type="submit"]').click();
 
-  await expect(page.locator('.list .item')).toHaveCount(110);
+  await expect(items(page).first()).toHaveText('New 0');
+  await expect(items(page)).toHaveCount(50);
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(items(page)).toHaveCount(100);
+  await expect(items(page).nth(59)).toHaveText('New 59');
+  await page.getByRole('button', { name: 'Load more' }).click();
+  await expect(items(page)).toHaveCount(listed + 60);
+  await expect(items(page).last()).toHaveText('Old 59');
 });
 
 test('a feed whose adding ends after its dialog was dismissed and another list was opened does not put its articles into that list', async ({ page, app }) => {
@@ -806,30 +816,4 @@ test('a feed whose adding ends after its dialog was dismissed and another list w
   await expect(page.locator('.notice')).toContainText('Gamma');
   await page.waitForTimeout(500);
   await expect(page.locator('.list .item')).toHaveText([/Weekend weather/]);
-});
-
-test('after a feed with more than one page of new articles is added to a list with nothing more to load, "load more" keeps the newer articles above the older ones', async ({ page, app }) => {
-  const now = Date.now();
-  await page.goto('/feeds');
-  await expect(items(page).last()).toHaveText('News from Gamma');
-  await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
-  const listed = await items(page).count();
-  await page.route('**/api/feeds', (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    const insert = app.db.prepare(
-      "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
-    );
-    for (let i = 0; i < 60; i++) insert.run(app.ids.beta, `new-${i}`, `New ${i}`, now - i * 1000, now, now);
-    return route.fulfill({ json: { feed: { id: app.ids.beta, title: 'Beta News' }, added: 60 } });
-  });
-
-  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
-  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
-  await page.locator('dialog.dialog button[type="submit"]').click();
-  await expect(items(page)).toHaveCount(listed + 50);
-
-  await page.getByRole('button', { name: 'Load more' }).click();
-  await expect(items(page)).toHaveCount(listed + 60);
-  await expect(items(page).nth(59)).toHaveText('New 59');
-  await expect(items(page).last()).toHaveText('News from Gamma');
 });
