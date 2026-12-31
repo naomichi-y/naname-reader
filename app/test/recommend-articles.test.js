@@ -129,7 +129,6 @@ test('the picks are kept, without a summary, when the summary is cut off or is n
 });
 
 test('the summary of a saved choice is not shown once none of the chosen articles is left', async () => {
-
   readMany(MIN_ARTICLES);
   const only = article('Only');
   net = stubFetch(() => answer('{"picks": [1], "summary": "About one article."}'));
