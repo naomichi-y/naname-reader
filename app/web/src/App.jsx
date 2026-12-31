@@ -626,7 +626,8 @@ export default function App() {
           onAdded={async (feed, added) => {
             setAdding(false);
             notify(t('feeds.added', { title: feed.title, n: added }));
-            await loadFeeds().catch(fail);
+            // The dialog also opens over a list of articles, which gets the articles of the new feed without losing its place
+            await Promise.all([loadFeeds(), mergeNewArticles()]).catch(fail);
           }}
           onImported={opmlImported}
         />

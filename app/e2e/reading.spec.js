@@ -739,3 +739,22 @@ test('"+ Add feed" in the footer of the sidebar opens the dialog from any screen
   await add.click();
   await expect(dialog.getByLabel('Category')).toHaveValue(String(app.ids.news));
 });
+
+test('a feed added from the sidebar while a list of articles is open brings its articles into that list', async ({ page, app }) => {
+  await page.goto('/articles');
+  await expect(page.locator('.list .item').first()).toBeVisible();
+  await page.route('**/api/feeds', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const now = Date.now();
+    app.db
+      .prepare("INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')")
+      .run(app.ids.gamma, 'just-added', 'Article of the added feed', now, now, now);
+    return route.fulfill({ json: { feed: { id: app.ids.gamma, title: 'Gamma' }, added: 1 } });
+  });
+
+  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
+  await page.locator('dialog.dialog button[type="submit"]').click();
+
+  await expect(page.locator('.list .item').first()).toContainText('Article of the added feed');
+});
