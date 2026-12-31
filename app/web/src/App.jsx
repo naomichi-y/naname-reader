@@ -370,6 +370,8 @@ export default function App() {
       setScope((prev) => (sameScope(prev, loc.scope) ? prev : loc.scope));
       setReaderOpen(false);
       setShortcutsOpen(false);
+      // A feed still being added must not open itself over the screen that Back or Forward leads to
+      setAdding(false);
       dropTileArticle();
       if (!loc.articleId) {
         setSelectedId(null);

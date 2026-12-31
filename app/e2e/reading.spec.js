@@ -800,3 +800,21 @@ test('a feed added on the settings page leaves the settings page open', async ({
   await expect(page.locator('.notice')).toContainText('Added feed');
   await expect(page).toHaveURL('/settings/feeds');
 });
+
+test('the browser\'s Back while a feed is being added from the sidebar closes the dialog, and the feed that is added then does not open itself', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await feedRow(page, 'Beta News').locator('.nav-main').click();
+  await expect(page).toHaveURL(`/feeds/${app.ids.beta}`);
+  const release = await holdAddFeed(page, app);
+
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  release();
+  await expect(page.locator('.notice')).toContainText('Gamma');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL('/feeds');
+  await page.goForward();
+  await expect(page).toHaveURL(`/feeds/${app.ids.beta}`);
+});
