@@ -194,6 +194,7 @@ export default {
   'home.view.aria': 'Articles shown on Home',
   'home.view.newest': 'Latest',
   'home.view.recommended': 'AI picks',
+  'home.view.recommended_unavailable': 'Choose an LLM model in the settings to use the AI picks',
   'language.ja': 'Japanese',
   'nav.all_articles': 'All articles',
   'nav.bookmarks': 'Bookmarks',

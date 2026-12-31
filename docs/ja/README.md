@@ -179,7 +179,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `llm-choice.spec.js` | 何も選んでいないあいだは要約と翻訳のアイコンを出さないこと、設定でモデルとエンジンを選ぶと出ること。使えなくなったモデルの表示、全般タブの選択肢の並び | [summary.md](summary.md)、[translation.md](translation.md) |
 | `chat.spec.js` | 記事のチャット。プレビューと全文のダイアログのアイコンとパネル、保存済みの会話、次の記事でも開いたままであること、ドラッグでのパネルの移動、質問の送信と回答または失敗の表示、LLM のモデルを選んでいないあいだはアイコンを出さないこと、設定での保存済みのチャットの削除、狭い画面。回答の作成中にパネルを閉じて開き直したとき、接続が切れたとき、フォーカスとショートカット、上へのスクロール、日本語入力の確定の Enter | [chat.md](chat.md) |
 | `recommendations.spec.js` | おすすめフィードの画面。保存してある結果、「追加」、非表示と解除、押せない検索ボタン、LLM のモデルを選んでいないときの画面、狭い画面 | [recommendations.md](recommendations.md) |
-| `home-recommended.spec.js` | ホームの AI のおすすめ。切り替えと URL、保存してある結果とそのサマリー、選ぶ操作、押せないボタン、LLM のモデルを選んでいないとき、狭い画面 | [home-search.md](home-search.md) |
+| `home-recommended.spec.js` | ホームの AI のおすすめ。タブと URL、保存してある結果とそのサマリー、選ぶ操作、押せないボタン、LLM のモデルを選んでいないとき、狭い画面 | [home-search.md](home-search.md) |
 | `display-language.spec.js` | 表示言語を変えると画面の文言が切り替わること | [display-language.md](display-language.md) |
 | `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
 | `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え、前後の記事を開くボタン、アナリティクスの表、390px でどの画面も横にスクロールしないこと（すべての画面を開きます。画面を足したら、その一覧に加えます） | この文書の「サイドバー」、[articles.md](articles.md)、[analytics.md](analytics.md) |
