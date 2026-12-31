@@ -18,6 +18,7 @@ import { SettingsView } from './settings.jsx';
 import { AddFeedDialog, EditDialog } from './feed-dialogs.jsx';
 
 const SCREENS_WITHOUT_LIST = ['home', 'search', 'recommendations', 'analytics', 'settings'];
+const TILE_SCREENS = ['home', 'search'];
 const TILE_BACK_WAIT_MS = 1000;
 const formDialogOpen = () => Boolean(document.querySelector('dialog.dialog[open]'));
 
@@ -239,18 +240,23 @@ export default function App() {
   const openTileArticle = useCallback(
     async (item) => {
       const seq = ++tileSeq.current;
+      const screen = scopeRef.current;
       try {
         const data = await api.article(item.id);
         // The entry of the dialog closed just before is still being taken out of the history
         await tileBack.current?.done;
         // Not over a dialog that was opened while the article was loading (the list of keyboard shortcuts)
-        if (seq !== tileSeq.current || document.querySelector('dialog[open]')) return;
+        if (seq !== tileSeq.current || screen !== scopeRef.current || document.querySelector('dialog[open]')) return;
         // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
-        if (!window.history.state?.tile) window.history.pushState({ tile: true }, '', window.location.href);
+        const path = buildPath(screen, data.article.id);
+        if (window.history.state?.tile) window.history.replaceState({ tile: true }, '', path);
+        else window.history.pushState({ tile: true }, '', path);
         setTileArticle(data.article);
         settle('open');
         setRead(data.article, true, { auto: true });
       } catch (err) {
+        // The entry of a dialog that a reload could not open again
+        if (seq === tileSeq.current && window.history.state?.tile && !tileOpen.current) window.history.replaceState(null, '', buildPath(screen, null));
         failAs('open', err);
       }
     },
@@ -277,7 +283,7 @@ export default function App() {
       if (tileBack.current !== pending) return;
       tileBack.current = null;
       // The entry is still the current one: left marked, Forward could never get past it later
-      if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
+      if (window.history.state?.tile) window.history.replaceState(null, '', buildPath(scopeRef.current, null));
       finish();
     }, TILE_BACK_WAIT_MS);
   }, [dropTileArticle]);
@@ -336,9 +342,14 @@ export default function App() {
   );
 
   useEffect(() => {
-    // A reload drops the tile dialog but keeps its entry: left as it is, Forward could never get past it
-    if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
-    if (initialLocation.articleId) openArticle({ id: initialLocation.articleId });
+    const { scope: first, articleId } = initialLocation;
+    if (!TILE_SCREENS.includes(first.type)) {
+      if (articleId) openArticle({ id: articleId });
+      return;
+    }
+    // Closing the dialog steps back in the history: opened from a link, the tiles need an entry below the one of the dialog. After a reload they have it
+    if (Boolean(articleId) !== Boolean(window.history.state?.tile)) window.history.replaceState(null, '', buildPath(first, null));
+    if (articleId) openTileArticle({ id: articleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -349,8 +360,10 @@ export default function App() {
 
   const urlSynced = useRef(false);
   useEffect(() => {
+    // After a reload with a tile dialog open, the entry is the one of the dialog and keeps its URL
+    const tileEntry = !urlSynced.current && window.history.state?.tile;
     const path = buildPath(scope, selectedId);
-    if (path !== window.location.pathname + window.location.search) {
+    if (!tileEntry && path !== window.location.pathname + window.location.search) {
       if (urlSynced.current) window.history.pushState(null, '', path);
       else window.history.replaceState(null, '', path);
     }
@@ -375,11 +388,12 @@ export default function App() {
       setAdding(false);
       setEditing(null);
       dropTileArticle();
-      if (!loc.articleId) {
+      const articleId = TILE_SCREENS.includes(loc.scope.type) ? null : loc.articleId;
+      if (!articleId) {
         setSelectedId(null);
         setArticle(null);
-      } else if (loc.articleId !== selectedIdRef.current) {
-        openArticle({ id: loc.articleId });
+      } else if (articleId !== selectedIdRef.current) {
+        openArticle({ id: articleId });
       }
     };
     window.addEventListener('popstate', onPop);

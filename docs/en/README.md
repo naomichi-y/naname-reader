@@ -106,7 +106,8 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 | `/settings`, `/settings/feeds`, `/settings/account` | Settings (General, Feeds, Account. The tabs are in this order, and the one opened first is General) |
 
 - In an article list, when an article is open, `/articles/<article ID>` is appended to the end (example: `/feeds/articles/12`).
-- The older form `/articles/<article ID>` opens as "All articles".
+- On Home, the AI picks, and the search results, the same is appended while the full-text modal of a tile is open (`/articles/12`, `/recommended/articles/12`, `/search/<search term>/articles/12`; for a search term of only dots, `/search?q=<search term>&article=12`). Opening such a URL shows the tiles with the modal of that article over them ("Tiles" in [home-search.md](home-search.md)).
+- `/articles/<article ID>` was once the URL of an article in "All articles". It now opens the article over Home.
 - The X feature has been removed. The former `/x…` opens as "All articles", `/settings/x` as "General" in the settings, and `/analytics/feeds` as "Feeds" in Analytics.
 
 ## Sidebar
@@ -173,7 +174,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | File | What it checks | Corresponding document |
 |---|---|---|
 | `sidebar-sort.spec.js` | Reordering in the sidebar (categories, feeds, moving to a category, automatic scrolling while dragging, reordering with the keyboard), collapsing a category | "Sidebar" in this document |
-| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, the line of the feed name, the author and the time of publication in the full-text modal, read state, bookmarks, search, URLs, the browser's Back while the full-text modal of a tile is open, `j` at the end of the listed articles, notices, the full names in the sidebar, the list of keyboard shortcuts, "+ Add feed" in the sidebar (the added feed is opened; a dismissed dialog and Back while adding) | [articles.md](articles.md), [home-search.md](home-search.md), [feeds.md](feeds.md) |
+| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, the line of the feed name, the author and the time of publication in the full-text modal, read state, bookmarks, search, URLs, the URL of the full-text modal of a tile (opening it, a reload, an article that no longer exists) and the browser's Back while it is open, `j` at the end of the listed articles, notices, the full names in the sidebar, the list of keyboard shortcuts, "+ Add feed" in the sidebar (the added feed is opened; a dismissed dialog and Back while adding) | [articles.md](articles.md), [home-search.md](home-search.md), [feeds.md](feeds.md) |
 | `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
 | `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, the close button of the translation pane, and the note on a translation that was cut partway | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
