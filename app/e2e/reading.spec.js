@@ -758,3 +758,52 @@ test('a feed added from the sidebar while a list of articles is open brings its 
 
   await expect(page.locator('.list .item').first()).toContainText('Article of the added feed');
 });
+
+test('a feed added with more new articles than one page brings all of them into a list that still has older articles to load', async ({ page, app }) => {
+  const now = Date.now();
+  const insert = app.db.prepare(
+    "INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')",
+  );
+  for (let i = 0; i < 60; i++) insert.run(app.ids.gamma, `old-${i}`, `Old ${i}`, now - 40 * 3600_000 - i * 1000, now, now);
+  await page.goto('/feeds');
+  await expect(page.locator('.list .item')).toHaveCount(50);
+  await page.route('**/api/feeds', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    for (let i = 0; i < 60; i++) insert.run(app.ids.beta, `new-${i}`, `New ${i}`, now - i * 1000, now, now);
+    return route.fulfill({ json: { feed: { id: app.ids.beta, title: 'Beta News' }, added: 60 } });
+  });
+
+  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
+  await page.locator('dialog.dialog button[type="submit"]').click();
+
+  await expect(page.locator('.list .item')).toHaveCount(110);
+});
+
+test('a feed whose adding ends after its dialog was dismissed and another list was opened does not put its articles into that list', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await expect(page.locator('.list .item').first()).toBeVisible();
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route('**/api/feeds', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await held;
+    const now = Date.now();
+    app.db
+      .prepare("INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at, image_checked_at, source_lang) VALUES (?, ?, ?, '', ?, ?, ?, 'ja')")
+      .run(app.ids.gamma, 'late-added', 'Article of the added feed', now, now, now);
+    return route.fulfill({ json: { feed: { id: app.ids.gamma, title: 'Gamma' }, added: 1 } });
+  });
+
+  await page.locator('.sidebar-foot').getByRole('button', { name: '+ Add feed' }).click();
+  await page.locator('dialog.dialog input[type="text"]').fill('https://example.com/');
+  await page.locator('dialog.dialog button[type="submit"]').click();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await feedRow(page, 'Beta News').locator('.nav-main').click();
+  await expect(page.locator('.list .item')).toHaveText([/Weekend weather/]);
+
+  release();
+  await expect(page.locator('.notice')).toContainText('Gamma');
+  await page.waitForTimeout(500);
+  await expect(page.locator('.list .item')).toHaveText([/Weekend weather/]);
+});
