@@ -3,12 +3,12 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { dateTime, timeAgo } from './format.js';
-import { OpmlButton, PageHeader } from './ui.jsx';
+import { OpmlButton, PageHeader, Tabs } from './ui.jsx';
 import { RecommendActions, useRecommendations } from './recommendations.jsx';
 
 const HOME_PAGE_SIZE = 24;
 
-function TileView({ title, note, tools, lead, data, empty, resetKey, onOpenArticle, onMenu }) {
+function TileView({ title, note, tabs, lead, data, empty, resetKey, onOpenArticle, onMenu }) {
   const [opened, setOpened] = useState(() => new Set());
 
   const tiles = data?.articles ?? [];
@@ -43,11 +43,10 @@ function TileView({ title, note, tools, lead, data, empty, resetKey, onOpenArtic
           </>
         }
         onMenu={onMenu}
-      >
-        {tools}
-      </PageHeader>
+      />
+      {tabs}
 
-      <div className="home-body" ref={bodyRef}>
+      <div className="home-body" ref={bodyRef} role={tabs ? 'tabpanel' : undefined}>
         {!data && <p className="empty">{t('common.loading')}</p>}
         {lead}
         {data && !tiles.length && empty && (typeof empty === 'string' ? <p className="empty">{empty}</p> : empty)}
@@ -86,18 +85,19 @@ function TileView({ title, note, tools, lead, data, empty, resetKey, onOpenArtic
 export function HomeView({ view, onView, feedCount, onAddFeed, onImported, ...props }) {
   const language = useLanguage();
   const recommended = view === 'recommended';
-  const tools = (language.canSummarize || recommended) && (
-    <div className="view-switch" role="group" aria-label={t('home.view.aria')}>
-      <button aria-pressed={!recommended} onClick={() => onView(null)}>
-        {t('home.view.newest')}
-      </button>
-      <button aria-pressed={recommended} onClick={() => onView('recommended')}>
-        {t('home.view.recommended')}
-      </button>
-    </div>
+  const tabs = (
+    <Tabs
+      label={t('home.view.aria')}
+      tabs={[
+        ['newest', t('home.view.newest')],
+        ['recommended', t('home.view.recommended'), language.canSummarize ? null : t('home.view.recommended_unavailable')],
+      ]}
+      tab={recommended ? 'recommended' : 'newest'}
+      onTab={(id) => onView(id === 'recommended' ? 'recommended' : null)}
+    />
   );
-  if (recommended) return <RecommendedArticles {...props} tools={tools} />;
-  return <NewestArticles {...props} tools={tools} feedCount={feedCount} start={<HomeStart onAddFeed={onAddFeed} onImported={onImported} onError={props.onError} />} />;
+  if (recommended) return <RecommendedArticles {...props} tabs={tabs} />;
+  return <NewestArticles {...props} tabs={tabs} feedCount={feedCount} start={<HomeStart onAddFeed={onAddFeed} onImported={onImported} onError={props.onError} />} />;
 }
 
 function HomeStart({ onAddFeed, onImported, onError }) {

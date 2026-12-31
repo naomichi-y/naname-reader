@@ -109,12 +109,21 @@ export function PageHeader({ title, onMenu, children }) {
   );
 }
 
-export function Tabs({ tabs, tab, onTab }) {
+// A tab that cannot be used yet is given the reason as its third value: it stays in the tab order, so that the reason can be read, and does nothing when pressed
+export function Tabs({ tabs, tab, onTab, label }) {
   return (
-    <div className="tabs" role="tablist">
-      {tabs.map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'active' : ''}`} onClick={() => onTab(id)}>
-          {label}
+    <div className="tabs" role="tablist" aria-label={label}>
+      {tabs.map(([id, text, unavailable]) => (
+        <button
+          key={id}
+          role="tab"
+          aria-selected={tab === id}
+          aria-disabled={unavailable ? true : undefined}
+          title={unavailable || undefined}
+          className={`tab ${tab === id ? 'active' : ''}`}
+          onClick={() => unavailable || onTab(id)}
+        >
+          {text}
         </button>
       ))}
     </div>

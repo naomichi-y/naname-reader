@@ -234,10 +234,6 @@ a { color: var(--accent); }
 .home-lead .recommend-actions { margin-top: 0; }
 .home-lead-time { margin-left: auto; }
 .home-summary { margin: 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
-.view-switch { flex: none; display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-.view-switch button { padding: 4px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.view-switch button:hover { color: var(--text); }
-.view-switch button[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
 .tile {
   display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 0 0 14px;
@@ -326,6 +322,7 @@ a { color: var(--accent); }
 .tab { padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; }
 .tab:hover { color: var(--text); }
 .tab.active { border-bottom-color: var(--accent); color: var(--accent); }
+.tab[aria-disabled='true'], .tab[aria-disabled='true']:hover { color: var(--muted); opacity: 0.5; cursor: default; }
 .settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 28px; margin-bottom: 8px; }
 .settings-head h2, .settings-head h3 { flex: 1; margin: 0; font-size: 15px; }
 .settings-head h3 { font-size: 14px; }

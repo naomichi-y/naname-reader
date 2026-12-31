@@ -13,15 +13,15 @@ const shot = async (page, name) => {
 test('Home opens with the latest articles and switches to the AI picks and back; the picks are in the saved order and each view has its URL', async ({ page, app }) => {
   save(app.db, [app.ids.k8s, app.ids.lambda]);
   await page.goto('/');
-  const latest = page.getByRole('button', { name: 'Latest', exact: true });
-  const picks = page.getByRole('button', { name: 'AI picks' });
-  await expect(latest).toHaveAttribute('aria-pressed', 'true');
+  const latest = page.getByRole('tab', { name: 'Latest', exact: true });
+  const picks = page.getByRole('tab', { name: 'AI picks' });
+  await expect(latest).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.tile')).toHaveCount(4);
   await shot(page, 'home-latest');
 
   await picks.click();
   await expect(page).toHaveURL('/recommended');
-  await expect(picks).toHaveAttribute('aria-pressed', 'true');
+  await expect(picks).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.tile-title')).toHaveText(['Kubernetes tips', 'AWS Lambda update']);
   await expect(page.getByText(/^Last updated: .+$/)).toBeVisible();
   await expect(page.locator('.home-summary')).toHaveText(SUMMARY);
@@ -66,14 +66,23 @@ test('the button is disabled until enough articles have been opened', async ({ p
   await expect(page.getByText('You have opened 0 articles so far. At least 5 are needed.')).toBeVisible();
 });
 
-test('with no LLM model chosen, Home has no switch, and the AI picks opened by URL ask to choose a model', async ({ page, app }) => {
+test('with no LLM model chosen, the tab of the AI picks is shown but cannot be used and says why, and the AI picks opened by URL ask to choose a model', async ({ page, app }) => {
   chooseLlm(app.db, 'none', 'none');
   await page.goto('/');
   await expect(page.locator('.tile')).toHaveCount(4);
-  await expect(page.getByRole('button', { name: 'AI picks' })).toHaveCount(0);
+  const picks = page.getByRole('tab', { name: 'AI picks' });
+  await expect(picks).toHaveAttribute('aria-disabled', 'true');
+  await expect(picks).toHaveAttribute('title', 'Choose an LLM model in the settings to use the AI picks');
+  await shot(page, 'home-picks-unavailable');
+  // Playwright waits for an enabled element; the press is forced to see that the tab itself ignores it
+  await picks.click({ force: true });
+  await picks.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.tile')).toHaveCount(4);
   await page.goto('/recommended');
   await expect(page.getByText('No LLM model is chosen.')).toBeVisible();
-  await page.getByRole('button', { name: 'Latest', exact: true }).click();
+  await page.getByRole('tab', { name: 'Latest', exact: true }).click();
   await expect(page).toHaveURL('/');
 });
 
@@ -84,6 +93,6 @@ test('on a narrow screen the AI picks fit the width', async ({ page, app }) => {
   await page.goto('/recommended');
   await expect(page.locator('.tile')).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await expect(page.getByRole('button', { name: 'AI のおすすめ' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('tab', { name: 'AI のおすすめ' })).toBeInViewport({ ratio: 1 });
   await shot(page, 'home-picks-narrow');
 });

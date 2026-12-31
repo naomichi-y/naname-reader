@@ -194,6 +194,7 @@ export default {
   'home.view.aria': 'ホームに出す記事の種類',
   'home.view.newest': '新着記事',
   'home.view.recommended': 'AI のおすすめ',
+  'home.view.recommended_unavailable': '設定で LLM モデルを選ぶと使えます',
   'language.ja': '日本語',
   'nav.all_articles': 'すべての記事',
   'nav.bookmarks': 'ブックマーク',
