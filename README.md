@@ -18,7 +18,7 @@ A self-hosted RSS/Atom reader with AI chat, summaries, and translation built in.
 
 - **Your choice of engine.** Translate with an LLM, Google Cloud Translation, or DeepL. Summarize and chat with any model on Amazon Bedrock (Anthropic, Amazon, OpenAI, and others), with the Anthropic API, or with the OpenAI API. Switch in the settings, and check a model or an engine with one click before you rely on it.
 - **Costs you can see.** Every translation, summary, and chat question is recorded. The analytics page shows usage and an estimated cost by month, engine, and model. Translations and summaries are saved and reused, so you pay for them once per article.
-- **One container, nothing to configure.** A Node.js server with SQLite inside, started by `docker compose up`. No required environment variables, no external database, no search service.
+- **One container, nothing to configure.** A Node.js server with SQLite inside, started by one `docker run`. No required environment variables, no external database, no search service.
 - **Works on AWS without an API key.** Naname Reader calls Bedrock for summaries, chat, and LLM translation, with the instance role on EC2 or with the access key of an IAM user anywhere else. Without Bedrock, one Anthropic or OpenAI API key is enough. Google Cloud Translation and DeepL need their own API key wherever the app runs.
 - **Feeds picked for you.** One button asks the LLM for feeds you do not follow yet, based on the articles you opened recently. Only suggestions with a working feed are listed.
 - **Articles picked for you.** Home opens with the latest articles. Switch to "AI picks" and the LLM chooses, from your unread articles, the ones close to what you opened recently.
@@ -34,6 +34,18 @@ Naname Reader is built for one person. It has a single account.
 
 ## Quick start
 
+The easiest way is the image on GitHub Container Registry (for `amd64` and `arm64`; the tags are the version numbers, such as `0.2.0`, and `latest`):
+
+```sh
+docker run -d --name naname-reader --restart unless-stopped \
+  -p 127.0.0.1:3100:3000 -v naname-reader-data:/data \
+  ghcr.io/naomichi-y/naname-reader:latest
+```
+
+Open `http://localhost:3100/`. The setup page asks for a code; find it with `docker logs naname-reader 2>&1 | grep setup`, then choose an ID and a password of 10 characters or more. Add feeds with **+ Add feed** in the sidebar or from **Settings**, by site URL, feed URL, or OPML file.
+
+To build from the source instead, which is also how to run the code of a branch or to develop:
+
 ```sh
 git clone https://github.com/naomichi-y/naname-reader.git
 cd naname-reader
@@ -41,13 +53,13 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Open `http://localhost:3100/`. The setup page asks for a code; find it with `docker compose logs app | grep setup`, then choose an ID and a password of 10 characters or more. Add feeds with **+ Add feed** in the sidebar or from **Settings**, by site URL, feed URL, or OPML file.
+The setup code is then in `docker compose logs app | grep setup`.
 
 The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader from another machine, serve it over HTTPS.
 
 ## Translation and summary engines
 
-Set what you have in `.env`, a file next to `compose.yaml`, then run `docker compose up -d`. [.env.example](.env.example) lists every variable, with all of them turned off; copy it to `.env` and remove the `#` of the ones you set. Only the engines you configure can be selected in the settings.
+Set what you have in `.env`, a file next to `compose.yaml`, then run `docker compose up -d`. [.env.example](.env.example) lists every variable, with all of them turned off; copy it to `.env` and remove the `#` of the ones you set. With the image, write the variables you set to a file named `.env` (there is no clone to copy the template from: take the names from the link above, without `APP_ENV` and `APP_PORT`, which do nothing with the image), remove the container (`docker rm -f naname-reader`), and run the same `docker run` with `--env-file .env` added; write the values without quotes and without a comment after them. Only the engines you configure can be selected in the settings.
 
 | Engine | Used for | How to enable |
 |---|---|---|
