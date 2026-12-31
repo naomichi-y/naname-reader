@@ -159,14 +159,14 @@ docker compose logs --tail 20 app  # Check the startup
 
 ### Published image
 
-Pushing a tag of the form `v1.2.3` runs the workflow `.github/workflows/publish.yml`, which builds the production stage of `app/Dockerfile` and pushes it to GitHub Container Registry as `ghcr.io/naomichi-y/naname-reader`.
+Pushing a tag of the form `v1.2.3` on a commit of `main` runs the workflow `.github/workflows/publish.yml`, which builds the production stage of `app/Dockerfile` and pushes it to GitHub Container Registry as `ghcr.io/naomichi-y/naname-reader`.
 
 | Item | Content |
 |---|---|
 | Architectures | `amd64` and `arm64`, each built on a runner of its own architecture and joined under one tag |
 | Tags | The version without the `v` (`1.2.3`), and `latest`. `latest` goes only to the highest release among the tags: a pre-release (`v1.2.3-rc.1`) and a fix tagged later on an older line get only their version |
 | A version that is already published | The published image stays as it is, and a changed release gets a new version. Published from another commit, the workflow fails before it builds; the check is made once more just before the tags are given, and there it fails after the build (the two builds stay in the package without a tag). Published from the same commit (the run is started again), nothing is built and only `latest` is finished. The run also fails when the registry cannot say whether the version is published (any answer other than "found" or "not found") |
-| A tag of another form, or longer than the 128 characters an image tag holds | The workflow fails before it builds, and nothing is pushed |
+| A tag of another form, longer than the 128 characters an image tag holds, or on a commit that is not on `main` | The workflow fails before it builds, and nothing is pushed |
 | Credentials | The `GITHUB_TOKEN` of the run, with `packages: write`. No secret needs to be set |
 | Running it | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`. The variables are passed with `--env-file .env` (write the values without quotes and without a comment after them: unlike `docker compose`, `docker run` keeps both as part of the value). The data is in the volume mounted at `/data`. To upgrade, run `docker pull`, remove the container with `docker rm -f naname-reader`, and run the same `docker run` again (a restart keeps the old image) |
 

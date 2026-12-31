@@ -41,6 +41,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::The tag must look like v1.2.3 or v1.2.3-rc.1: $GITHUB_REF_NAME"
@@ -49,6 +51,15 @@ jobs:
           # The tag of an image holds 128 characters at most
           if (( ${#GITHUB_REF_NAME} > 129 )); then
             echo "::error::The tag is too long to be the tag of an image"
+            exit 1
+          fi
+          # Only what was released to main is published: a tag put on another branch by mistake must not become "latest"
+          if ! state="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" -q .status)"; then
+            echo "::error::Could not check whether the commit of the tag is on main"
+            exit 1
+          fi
+          if [[ "$state" != identical && "$state" != behind ]]; then
+            echo "::error::The commit of $GITHUB_REF_NAME is not on main. Merge it into main first, then push the tag again"
             exit 1
           fi
       - name: Log in to GHCR

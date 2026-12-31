@@ -159,14 +159,14 @@ docker compose logs --tail 20 app  # 起動を確認する
 
 ### 公開イメージ
 
-`v1.2.3` の形のタグをプッシュすると、ワークフロー `.github/workflows/publish.yml` が走り、`app/Dockerfile` の本番の段をビルドして、GitHub Container Registry に `ghcr.io/naomichi-y/naname-reader` としてプッシュします。
+`main` のコミットに `v1.2.3` の形のタグをプッシュすると、ワークフロー `.github/workflows/publish.yml` が走り、`app/Dockerfile` の本番の段をビルドして、GitHub Container Registry に `ghcr.io/naomichi-y/naname-reader` としてプッシュします。
 
 | 項目 | 内容 |
 |---|---|
 | アーキテクチャ | `amd64` と `arm64`。それぞれ同じアーキテクチャのランナーでビルドし、1 つのタグにまとめる |
 | タグ | `v` を除いたバージョン（`1.2.3`）と `latest`。`latest` を付けるのは、タグの中でいちばん高いリリースだけ。プレリリース（`v1.2.3-rc.1`）と、あとから古い系列に打った修正は、バージョンだけになる |
 | すでに公開済みのバージョン | 公開済みのイメージはそのまま残る。直したリリースは、新しいバージョンにする。別のコミットから公開済みなら、ビルドの前にワークフローが失敗する。タグを付ける直前にもう一度確かめ、そこではビルドのあとに失敗する（2 つのビルドは、タグのないままパッケージに残る）。同じコミットから公開済みなら（実行をやり直したとき）、ビルドはせず、`latest` だけを仕上げる。公開済みかどうかをレジストリから確かめられないとき（「ある」「ない」以外の応答）も失敗にする |
-| ほかの形のタグ、イメージのタグに入る 128 文字を超えるタグ | ビルドの前にワークフローが失敗し、何もプッシュしない |
+| ほかの形のタグ、イメージのタグに入る 128 文字を超えるタグ、`main` にないコミットのタグ | ビルドの前にワークフローが失敗し、何もプッシュしない |
 | 認証 | その実行の `GITHUB_TOKEN`（`packages: write`）。シークレットの設定は要らない |
 | 動かし方 | `docker run -d --name naname-reader --restart unless-stopped -p 127.0.0.1:3100:3000 -v naname-reader-data:/data ghcr.io/naomichi-y/naname-reader:latest`。変数は `--env-file .env` で渡す（値は引用符なしで、後ろにコメントも付けずに書く。`docker compose` と違い、`docker run` はどちらも値の一部にする）。データは `/data` にマウントしたボリュームにある。バージョンアップは、`docker pull` のあと `docker rm -f naname-reader` でコンテナを消し、同じ `docker run` をもう一度実行する（再起動では古いイメージのまま） |
 
