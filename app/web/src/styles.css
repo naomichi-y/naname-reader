@@ -132,6 +132,9 @@ a { color: var(--accent); }
 .group { padding-top: 8px; }
 .nav-row.category { color: var(--muted); font-size: 12px; font-weight: 700; }
 .nav-row.feed { padding-left: 18px; }
+/* The toggle sits in the left padding, so the category name stays in line with the icons of the feeds */
+.nav-row.category { padding-left: 2px; }
+.group-toggle { flex: none; width: 14px; margin-right: -4px; padding: 0; border: 0; background: none; color: inherit; font-size: 10px; line-height: 1; text-align: center; cursor: pointer; }
 .favicon { flex: none; width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
 .favicon.placeholder {
   background: var(--border);

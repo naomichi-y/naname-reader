@@ -116,8 +116,33 @@ test('reordering also works from the keyboard: Alt + ↓ / ↑ moves a feed one 
   await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Beta News']);
   await expect.poll(order).toEqual(['Alpha News', 'Beta News']);
 
-  await categoryRow(page, 'News').getByRole('button').focus();
+  await categoryRow(page, 'News').locator('.nav-main').focus();
   await page.keyboard.press('Alt+ArrowUp');
   await expect(categoryNames(page)).toHaveText(['News', 'Engineering', 'Later', 'Uncategorized']);
   await expect.poll(() => savedCategories(app.db)).toEqual(['News', 'Engineering', 'Later']);
+});
+
+test('a category is collapsed and opened with its button, stays collapsed after a reload, and still takes a feed dropped on it', async ({ page, app }) => {
+  const engineering = group(page, 'Engineering');
+  await expect(feedNames(page, 'Engineering')).toHaveCount(40);
+  await expect(categoryRow(page, 'Later').locator('button.group-toggle')).toHaveCount(0);
+
+  await engineering.getByRole('button', { name: 'Collapse Engineering' }).click();
+  await expect(feedNames(page, 'Engineering')).toHaveCount(0);
+  await expect(categoryRow(page, 'Engineering').locator('.count')).toHaveText('1');
+  await expect(feedNames(page, 'News')).toHaveText(['Alpha News', 'Beta News']);
+
+  await page.reload();
+  const expand = engineering.getByRole('button', { name: 'Expand Engineering' });
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  await expect(feedNames(page, 'Engineering')).toHaveCount(0);
+
+  await feedRow(page, 'Gamma').dragTo(categoryRow(page, 'Engineering'));
+  await expect.poll(() => app.db.prepare('SELECT category_id FROM feeds WHERE id = ?').get(app.ids.gamma).category_id).toBe(app.ids.engineering);
+
+  await expand.focus();
+  await page.keyboard.press('Enter');
+  await expect(feedNames(page, 'Engineering')).toHaveCount(41);
+  await expect(feedNames(page, 'Engineering').last()).toHaveText('Gamma');
+  expect(await page.evaluate(() => localStorage.getItem('collapsedCategories'))).toBe('[]');
 });
