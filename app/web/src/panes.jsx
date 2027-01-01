@@ -171,34 +171,26 @@ const scrollTo = (pane, at) => {
 
 // scope: the article. A position read in one article is not used in another
 export function useSyncedScroll(refA, refB, key, scope) {
-  // Where the translation was while it was shown alone: the original is not there to follow it, and starts from here when it comes back without the translation
-  const alone = useRef(null);
+  // Where the article is being read in a pane that is shown alone. The other pane is not there to follow it, and starts from here when it takes its place
+  const held = useRef(null);
   useEffect(() => {
     const a = refA.current;
     const b = refB.current;
-    const left = alone.current;
-    alone.current = null;
     if (!a && !b) return;
-    if (!b) {
-      if (left && left.scope === scope) scrollTo(a, left.at);
-      return;
-    }
-    if (!a) {
-      let frame = 0;
+    if (!a || !b) {
+      const pane = a || b;
+      if (held.current?.scope !== scope) held.current = null;
+      // Not in a frame callback: the pane may be gone by the next frame
       const record = () => {
-        alone.current = { scope, at: positionOf(b) };
+        if (blocks(pane).length) held.current = { scope, at: positionOf(pane) };
       };
-      const onScroll = () => {
-        cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(record);
-      };
+      // A translation that is still being made keeps the position until its text is there (the key changes then)
+      if (held.current && blocks(pane).length) scrollTo(pane, held.current.at);
       record();
-      b.addEventListener('scroll', onScroll, { passive: true });
-      return () => {
-        cancelAnimationFrame(frame);
-        b.removeEventListener('scroll', onScroll);
-      };
+      pane.addEventListener('scroll', record, { passive: true });
+      return () => pane.removeEventListener('scroll', record);
     }
+    held.current = null;
 
     const sync = (from, to) => scrollTo(to, positionOf(from));
 

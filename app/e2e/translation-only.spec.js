@@ -177,3 +177,21 @@ test('with the keyboard, the focus stays on the translation icon when it moves t
   await expect(reader).toHaveCount(0);
   await expect(preview.getByRole('button', { name: 'Open the full article in a dialog' })).toBeFocused();
 });
+
+test('a translation that opens alone starts at the paragraph of the original that was being read, and closing it unread brings the original back there', async ({ page, app }) => {
+  translated(app, app.ids.lambda);
+  await page.addInitScript(() => localStorage.setItem('translationOnly', '1'));
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  const preview = page.locator('.preview');
+  await expect(preview.getByText('Original 0.')).toBeVisible();
+  await preview.locator('.pane').evaluate((el) => (el.scrollTop = el.querySelectorAll('.content p')[12].getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 20));
+  await page.waitForTimeout(200);
+  expect(await firstVisible(preview.locator('.pane'))).toBe(11);
+  await show(preview);
+  await expect(preview.locator('.pane.translation')).toHaveCount(1);
+  await expect(preview.locator('.pane')).toHaveCount(1);
+  await expect.poll(() => firstVisible(preview.locator('.pane.translation'))).toBe(11);
+  await preview.getByRole('button', { name: 'Close Japanese translation' }).click();
+  await expect(preview.locator('.pane.translation')).toHaveCount(0);
+  await expect.poll(() => firstVisible(preview.locator('.pane'))).toBe(11);
+});
