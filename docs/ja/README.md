@@ -178,7 +178,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `reading.spec.js` | ホーム、カテゴリ・フィードの一覧、記事を開く、全文モーダルのフィード名・著者・公開日時の行、既読、ブックマーク、検索、URL、タイルの全文モーダルの URL（開く、再読み込み、もうない記事）と、開いているときのブラウザの「戻る」、一覧の末尾での `j`、通知、サイドバーでの名前の全体、キーボードショートカットの一覧、サイドバーの「＋ フィードを追加」（登録したフィードを開くこと、途中で閉じたダイアログ、登録中の「戻る」） | [articles.md](articles.md)、[home-search.md](home-search.md)、[feeds.md](feeds.md) |
 | `settings.spec.js` | 設定ページでのカテゴリとフィードの追加・変更・削除、OPML のエクスポートのダウンロード。プロフィールアイコンの登録と削除、保存済みの訳と要約の削除 | [feeds.md](feeds.md)、[operations.md](operations.md)、[translation.md](translation.md) |
 | `split.spec.js` | 上下 2 ペインの分け方の変更、「訳も表示」を別の記事に引き継がないこと、訳のペインの閉じるボタン、途中までの訳に出す案内 | [translation.md](translation.md) |
-| `translation-only.spec.js` | 「訳だけを表示」。原文を隠すこと、次の記事と読み込み直しのあとも選んだままであること、読んでいる位置、全文のダイアログ、翻訳中と失敗したとき、本文のない記事、キーボードのフォーカス、狭い画面 | [translation.md](translation.md) |
+| `translation-only.spec.js` | 「訳だけを表示」。原文を隠すこと、次の記事と読み込み直しのあとも選んだままであること、読んでいる位置、全文のダイアログ、翻訳中と失敗したとき、本文のない記事、キーボードのフォーカス、翻訳の言語として印を付ける範囲、狭い画面 | [translation.md](translation.md) |
 | `llm-choice.spec.js` | 何も選んでいないあいだは要約と翻訳のアイコンを出さないこと、設定でモデルとエンジンを選ぶと出ること。使えなくなったモデルの表示、全般タブの選択肢の並び | [summary.md](summary.md)、[translation.md](translation.md) |
 | `chat.spec.js` | 記事のチャット。プレビューと全文のダイアログのアイコンとパネル、保存済みの会話、次の記事でも開いたままであること、ドラッグでのパネルの移動、質問の送信と回答または失敗の表示、LLM のモデルを選んでいないあいだはアイコンを出さないこと、設定での保存済みのチャットの削除、狭い画面。回答の作成中にパネルを閉じて開き直したとき、接続が切れたとき、フォーカスとショートカット、上へのスクロール、日本語入力の確定の Enter | [chat.md](chat.md) |
 | `recommendations.spec.js` | おすすめフィードの画面。保存してある結果、「追加」、非表示と解除、押せない検索ボタン、LLM のモデルを選んでいないときの画面、狭い画面 | [recommendations.md](recommendations.md) |

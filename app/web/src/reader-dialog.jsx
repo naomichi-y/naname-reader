@@ -113,7 +113,8 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
           size={translationSize}
           only={translationOnly}
           head={head}
-          title={doc.translated_title || (translationOnly && doc.title)}
+          title={doc.translated_title}
+          originalTitle={doc.title}
           html={doc.translated_full_html}
           cut={doc.translated_full_cut}
           error={translateError}

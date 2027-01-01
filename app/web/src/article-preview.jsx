@@ -186,7 +186,8 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
                 only={translationOnly}
                 canOnly={canTranslationOnly}
                 head={head}
-                title={article.translated_title || (translationOnly && article.title)}
+                title={article.translated_title}
+                originalTitle={article.title}
                 html={translation}
                 cut={translationCut}
                 error={translateError}

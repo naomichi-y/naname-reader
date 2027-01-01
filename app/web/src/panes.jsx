@@ -232,21 +232,22 @@ export function useSyncedScroll(refA, refB, key, scope) {
 }
 
 // head: what the original pane has under its title, given while that pane is not shown
+// originalTitle: shown in place of the title until that is translated. Only what is translated is marked with the translation language: the rest is read out in the display language
 // canOnly: false where the original is shown whatever the choice, so that the button does not change a choice that cannot be seen
-export function TranslationPane({ paneRef, size, only, canOnly = true, head, title, html, cut, error, loading }) {
+export function TranslationPane({ paneRef, size, only, canOnly = true, head, title, originalTitle, html, cut, error, loading }) {
   const language = useLanguage();
   return (
     <>
       {!only && <PaneDivider />}
-      <div className="pane translation" lang={language.code} ref={paneRef} style={size}>
+      <div className="pane translation" ref={paneRef} style={size}>
         <TranslationPaneButtons paneRef={paneRef} only={only} canOnly={canOnly} />
         <article>
           <p className="pane-label">{t('translation.pane_label', { language: language.name })}</p>
-          {title && <h1>{title}</h1>}
+          {title ? <h1 lang={language.code}>{title}</h1> : only && <h1>{originalTitle}</h1>}
           {only && head}
           {html && (
             <CutNotice show={Boolean(cut)}>
-              <div className="content" dangerouslySetInnerHTML={{ __html: html }} />
+              <div className="content" lang={language.code} dangerouslySetInnerHTML={{ __html: html }} />
             </CutNotice>
           )}
           {error && <p className="dialog-error">{error}</p>}

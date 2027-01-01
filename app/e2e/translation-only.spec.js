@@ -216,3 +216,23 @@ test('an article that was closed and is opened again starts from the top, not wh
   await page.waitForTimeout(200);
   expect(await pane.evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+test('only the translated title and text are marked with the translation language; the icons, the date and the title of the original are in the display language', async ({ page, app }) => {
+  translated(app, app.ids.lambda);
+  await page.addInitScript(() => localStorage.setItem('translationOnly', '1'));
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  const preview = page.locator('.preview');
+  const language = (locator) => locator.evaluate((el) => el.closest('[lang]').lang);
+  await show(preview);
+  await expect(preview.locator('h1')).toHaveText('Translated title');
+  for (const selector of ['h1', '.content']) expect(await language(preview.locator(selector)), selector).toBe('ja');
+  for (const selector of ['.title-actions', '.article-meta', '.pane-close-row', '.pane-label']) expect(await language(preview.locator(selector)), selector).toBe('en');
+
+  app.db.prepare('UPDATE articles SET translated_title = NULL, translated_full_html = NULL WHERE id = ?').run(app.ids.lambda);
+  await page.route('**/api/articles/*/translate', (route) => route.fulfill({ status: 502, json: { error: 'Could not translate (Anthropic 529)' } }));
+  await page.reload();
+  await show(preview);
+  await expect(preview.locator('.dialog-error')).toBeVisible();
+  await expect(preview.locator('h1')).toHaveText('AWS Lambda update');
+  for (const selector of ['h1', '.dialog-error']) expect(await language(preview.locator(selector)), selector).toBe('en');
+});
