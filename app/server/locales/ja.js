@@ -53,7 +53,7 @@ export default {
   'auth.password.too_short': 'パスワードは {n} 文字以上にしてください。',
   'auth.rate_limited': '試行が続いたため、しばらく受け付けません。{seconds} 秒後にもう一度お試しください。',
   'auth.setup.code': 'セットアップのコード',
-  'auth.setup.code_hint': 'サーバーのログ（docker compose logs app）に出ています。',
+  'auth.setup.code_hint': 'サーバーのログに出ています（docker logs naname-reader。docker compose で起動した場合は docker compose logs app）。',
   'auth.setup.code_wrong': 'セットアップのコードが違います。',
   'auth.setup.hint': 'このアプリにログインするための ID とパスワードを登録します。',
   'auth.setup.password': 'パスワード（{n} 文字以上）',

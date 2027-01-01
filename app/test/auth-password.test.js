@@ -60,6 +60,12 @@ test('every page redirects to setup while no account exists, and the API returns
   assert.match(await page.text(), /name="code"/);
 });
 
+test('the setup page says where the code is for both ways of starting the app', async () => {
+  const html = await (await app.request('/auth/setup')).text();
+  assert.match(html, /docker logs naname-reader/);
+  assert.match(html, /docker compose logs app/);
+});
+
 test('setup does not register when the code printed to the log does not match, and repeated failures are throttled', async () => {
   assert.match(currentSetupCode(), /^\d{4}-\d{4}-\d{4}$/);
   const wrong = await setup({ code: '0000-0000-0000x' });
@@ -113,7 +119,7 @@ test('registering with the correct code logs in, stores the password as a hash a
 
   assert.equal((await app.request('/api/ping', { headers: { cookie: session } })).status, 200);
   const me = await (await app.request('/api/me', { headers: { cookie: session } })).json();
-  assert.deepEqual(me, { login: 'reader', icon: null });
+  assert.deepEqual(me, { login: 'reader', icon: null, login_required: true });
 });
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);

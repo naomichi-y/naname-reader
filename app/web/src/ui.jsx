@@ -134,9 +134,9 @@ export function Tabs({ tabs, tab, onTab, label }) {
   );
 }
 
-export function IconButton({ label, className = '', pressed, onClick, children }) {
+export function IconButton({ label, className = '', pressed, onClick, ref, children }) {
   return (
-    <button className={`open-reader ${className}`} title={label} aria-label={label} aria-pressed={pressed} onClick={onClick}>
+    <button ref={ref} className={`open-reader ${className}`} title={label} aria-label={label} aria-pressed={pressed} onClick={onClick}>
       {children}
     </button>
   );

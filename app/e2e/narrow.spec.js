@@ -101,6 +101,7 @@ test.describe('when the viewport is 720px wide or less', () => {
       '/feeds',
       `/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`,
       '/bookmarks',
+      '/history',
       '/recommendations',
       '/analytics',
       '/analytics/translate',

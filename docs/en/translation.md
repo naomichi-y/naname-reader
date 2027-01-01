@@ -69,7 +69,7 @@ The check that guessed the language from the kinds of characters (the former `is
 
 ## Two panes, top and bottom
 
-The "Show translation" icon is shown only while a translation engine is chosen ("Translation engine" above). Choosing "Show translation" (on the screen it includes the language name, as in "Show Japanese translation") puts the original at the top and the translation at the bottom. With nothing chosen, only the original is shown, and merely opening an article does not split the view. It applies to the following two screens.
+The "Show translation" icon is shown only while a translation engine is chosen ("Translation engine" above). Choosing "Show translation" (on the screen it includes the language name, as in "Show Japanese translation") puts the original at the top and the translation at the bottom (the translation alone, when "Show translation only" below is chosen). With nothing chosen, only the original is shown, and merely opening an article does not split the view. It applies to the following two screens.
 
 - Article preview
 - Full-text dialog of an article
@@ -82,11 +82,24 @@ The two panes keep their scroll positions in sync. The translation has the same 
 
 Each of the two screens has a toggle icon, which is always shown. The icon is not colored in either state.
 
-- At first only the original is shown. Pressing the icon makes two panes, and the translation appears. Pressing it again returns to the original only.
+- At first only the original is shown. Pressing the icon shows the translation. Pressing it again returns to the original only.
 - The translation pane has a close button (×) at its top right. It does the same as pressing the icon again: the view returns to the original only. The button stays at the top right while the pane is scrolled.
 - "Show translation" is not carried over to the next article. When you move to something else, close it, or reload the screen, the view returns to the original only. Reopening the same article later also starts with the original only. It is not saved in the browser either (the former `showTranslation` in `localStorage` is not used and is deleted).
-- The preview and the full-text dialog of the same article share the state. If you choose "Show translation" in the preview and then open the full-text dialog, the dialog opens with two panes too.
+- The preview and the full-text dialog of the same article share the state. If you choose "Show translation" in the preview and then open the full-text dialog, the dialog opens with the translation too.
 - Nothing is translated while only the original is shown. The translation is made at the moment you switch back to the Japanese translation.
+
+### "Show translation only" and "Show original too"
+
+The translation pane has a button for this at its top right, next to ×. It hides the original, so that the translation takes up the whole height.
+
+| Item | Specification |
+|---|---|
+| Initial value | Both are shown |
+| Storage | Shared by the preview and the full-text dialog and saved in the browser (`translationOnly` in `localStorage`). Unlike "Show translation", it applies to the next article too: choosing "Show translation" there shows the translation only |
+| What moves to the translation pane | What is under the title of the original: the icons (in the preview), the feed name and the time, and the summary |
+| Until the title is translated | The title of the original is shown in its place |
+| Reading position | The paragraph being read stays in place when switching, and the original comes back at the same paragraph, also when the translation is closed. A translation that opens alone starts at the paragraph of the original that was being read; one that is still being made moves there once it is translated that far, unless it has been scrolled |
+| When the original is shown anyway | An article already in the translation language, and one whose text could not be fetched. The button is not shown for the latter |
 
 ### Changing the split
 
@@ -99,7 +112,7 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 | Reset | Double-clicking the boundary returns it to half and half |
 | Keyboard | With focus on the boundary, the up and down arrow keys move it by 5% (`SPLIT_STEP`) at a time |
 | Touch | It can also be moved by grabbing it with a finger |
-| Storage | Shared by the 3 screens and saved in the browser (`splitRatio` in `localStorage`). It opens with the same split after moving to another article and after a reload |
+| Storage | Shared by the two screens and saved in the browser (`splitRatio` in `localStorage`). It opens with the same split after moving to another article and after a reload |
 
 ## When to translate
 
@@ -111,6 +124,8 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 - Nothing is translated while the full text is being fetched. This avoids translating both the feed content and the full text and being billed twice.
 - So that translations of the same article do not run at the same time, those in progress are merged into one on the server side. Even when the translation of the excerpt and the translation of the full text are requested at the same time, the title is translated only once.
 - The translation language is read once when a translation starts. If the language is changed before the body comes back, that body is not saved, so one article never holds a title and a body in two languages. A request made in the new language does not wait for the one in the old language; it starts its own.
+- The translation is shown from the top as it is made: first the title, then the paragraphs translated so far, with "Translating…" below them. Chunks that come back out of order wait for the ones before them. Each part is sanitized before it is sent to the screen. While it is incomplete, the two panes are matched by paragraph, and the original does not scroll past the last paragraph that is translated.
+- Only a translation that is complete is saved. It is finished and saved even when the pane is closed or the browser goes away partway. Opening it again while it is being made shows what there is so far, without calling the engine again.
 - On failure, an error is shown in the translation pane ("Errors" below).
 
 ## How it translates
@@ -124,6 +139,7 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 - When a single element alone exceeds the limit (for example, an article whose whole body is inside one `div`), the start and end tags of that element are left untranslated and it is split at the boundaries of the elements inside it. Paragraphs (`p`), list items, headings, tables, quotations, and figures are sent as one piece as long as they fit within the limit (because splitting inside them would break sentences).
 - Tables, list items, quotations, and figures that exceed the limit are split at the boundaries of the elements inside them (rows, paragraphs, and so on). A part that still cannot be split and exceeds the limit (a very long paragraph, for example) is put back as the original without translation. This is because sending it would cut the response off partway and leave the whole article untranslated.
 - An element that contains a `pre` of 1KB or more (`LITERAL_PRE_MIN_BYTES`) is split even if it fits within the limit, and the `pre` is not sent (so as not to be billed for sending something that is not translated). An element is not split for a small `pre`; the `pre` gets `translate="no"` and is sent together with the rest.
+- For the LLM, chunks are filled up to 3KB (`chunkBytes`), because the time a chunk takes grows with its length. Only a paragraph or the like that is longer by itself is sent in one piece up to 8KB (`maxChunkBytes`), as is text written directly beside inline elements. For a long body the 3KB grows, up to 8KB, so that small chunks do not use up the limit on the number of requests below. If they still do (an article with many `pre`), the body is split again with chunks of 8KB before anything is left out.
 - Chunks without text (only whitespace, a line break, or an image) are not sent.
 - At most 100,000 characters of one body are sent, counted with the HTML tags (`MAX_BODY_CHARS` in `translate.js`). What is not sent, such as `pre`, does not count. At most 200 requests are made for one body (`MAX_BODY_REQUESTS`, without counting the retry after a network failure), because the text after a `pre` that is not sent starts a new request. A body longer than either limit is translated up to there, never stopping inside a paragraph, and the rest is left out of the translation pane. "This article is long, so only its first part was translated" is shown above the translation and again where it ends. Whether it was cut is saved with the translation (`translated_cut`, `translated_full_cut`). Translations saved before 2026-12-27 are complete.
 - The translated HTML is sanitized once more before it is saved.
@@ -132,7 +148,7 @@ The engines differ as follows.
 
 | Engine | Limit for splitting the body | Detection of the source language from the title | How the body is sent |
 |---|---|---|---|
-| LLM | 8KB | The model is made to answer with the language code and the translation in a fixed form (`<lang>`, `<translation>`). If the form differs, the whole response is used as the translation and the source language stays unknown | Each chunk is wrapped in a `<source>` tag and passed, and the model is told to keep the tags and translate only the text. Up to 4 are sent at the same time |
+| LLM | About 3KB per chunk; 8KB for one paragraph | The model is made to answer with the language code and the translation in a fixed form (`<lang>`, `<translation>`). If the form differs, the whole response is used as the translation and the source language stays unknown | Each chunk is wrapped in a `<source>` tag and passed, and the model is told to keep the tags and translate only the text. Up to 8 are sent at the same time |
 | Google Cloud Translation | 20KB | Uses the returned `detectedSourceLanguage` | Sent with `format` set to `html` |
 | DeepL | 30KB | Uses the returned `detected_source_language` | Sent with `tag_handling` set to `html` |
 
@@ -161,7 +177,7 @@ The engines differ as follows.
 
 ## Errors
 
-When a translation fails, the translation pane shows "Could not translate (reason)".
+When a translation fails, the translation pane shows "Could not translate (reason)". Paragraphs already shown stay above it, but they are not saved, and the next attempt starts over from the body. When the connection breaks partway, it shows "The translation was interrupted" instead; the server goes on, so showing the translation again gives the rest.
 
 | Situation | Reason shown |
 |---|---|

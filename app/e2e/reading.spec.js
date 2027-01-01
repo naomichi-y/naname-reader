@@ -143,6 +143,178 @@ test('a bookmarked article appears under "Bookmarks" and disappears when the boo
   await expect(page.locator('.list .empty')).toContainText('No bookmarked articles.');
 });
 
+test('"Recently read" lists the opened articles, the last one opened first, and an article opened again moves to the top', async ({ page, app }) => {
+  await page.goto('/history');
+  await expect(page.locator('.list .empty')).toContainText('No articles read yet.');
+
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  for (const title of ['Budget plan for next year', 'AWS Lambda update']) {
+    const marked = page.waitForResponse((res) => /\/api\/articles\/\d+\/read$/.test(res.url()));
+    await page.locator('.list .item', { hasText: title }).click();
+    await marked;
+  }
+
+  await sidebar(page).getByRole('button', { name: 'Recently read' }).click();
+  await expect(page).toHaveURL('/history');
+  await expect(page.getByRole('heading', { level: 1, name: 'Recently read' })).toBeVisible();
+  await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year']);
+  await expect(page.locator('.list .item .item-meta').first()).toContainText('Read just now');
+  await expect(page.getByRole('button', { name: 'Mark all read' })).toHaveCount(0);
+  await expect(page.getByText('Unread only')).toHaveCount(0);
+
+  const opened = page.waitForResponse((res) => /\/api\/articles\/\d+\/read$/.test(res.url()));
+  await page.locator('.list .item', { hasText: 'Budget plan for next year' }).click();
+  await expect(page).toHaveURL(`/history/articles/${app.ids.budget}`);
+  await opened;
+  await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year']);
+  await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveCount(0);
+  await page.reload();
+  await expect(items(page)).toHaveText(['Budget plan for next year', 'AWS Lambda update']);
+});
+
+test('an article that is already read can be marked as unread while the time of opening it is still being recorded, and a failure to record it is not reported', async ({ page, app }) => {
+  let failing = false;
+  let answered = 0;
+  await page.route('**/api/articles/*/read', async (route) => {
+    if (failing) return route.fulfill({ status: 500, json: { error: 'Could not save' } });
+    if (route.request().postDataJSON().read) await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fallback();
+  });
+  page.on('response', (res) => {
+    if (/\/api\/articles\/\d+\/read$/.test(res.url())) answered++;
+  });
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await page.keyboard.press('m');
+  await expect(page.locator('.preview').getByRole('button', { name: 'Mark as read' })).toBeVisible();
+  await expect.poll(() => answered).toBe(2);
+  expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
+
+  app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE id = ?").run(Date.now(), app.ids.old);
+  failing = true;
+  const refused = page.waitForResponse((res) => /\/api\/articles\/\d+\/read$/.test(res.url()) && res.status() === 500);
+  await page.reload();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await refused;
+  await page.waitForTimeout(200);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('an article marked as unread stays unread when it was opened twice before and the first opening is recorded late, and when it is opened again while the toggle is on its way', async ({ page, app }) => {
+  const readAt = () => app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at;
+  const row = page.locator('.list .item', { hasText: 'Last week in review' });
+  const unread = page.locator('.preview').getByRole('button', { name: 'Mark as read' });
+  let slow = (body, n) => body.read && n === 1;
+  let asked = 0;
+  let answered = 0;
+  await page.route('**/api/articles/*/read', async (route) => {
+    if (slow(route.request().postDataJSON(), ++asked)) await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fallback();
+  });
+  page.on('response', (res) => {
+    if (/\/api\/articles\/\d+\/read$/.test(res.url())) answered++;
+  });
+  await page.addInitScript(() => localStorage.setItem('unreadOnly', '0'));
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await row.click();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await page.keyboard.press('m');
+  await expect(unread).toBeVisible();
+  await expect.poll(() => answered).toBe(3);
+  expect(readAt()).toBeNull();
+
+  app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE id = ?").run(Date.now(), app.ids.old);
+  slow = (body) => !body.read;
+  await page.reload();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await expect.poll(() => answered).toBe(4);
+  await page.keyboard.press('m');
+  await row.click();
+  await expect(unread).toBeVisible();
+  await expect.poll(() => answered).toBe(6);
+  expect(readAt()).toBeNull();
+});
+
+test('an article marked as unread stays unread when it is opened again and loaded as it was before that: the preview shows it as read and the list as unread, and marking it as unread there does not count it twice', async ({ page, app }) => {
+  let stale = false;
+  let recorded = 0;
+  await page.route(`**/api/articles/${app.ids.old}`, async (route) => {
+    if (!stale) return route.fallback();
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fulfill({ response });
+  });
+  await page.route('**/api/articles/*/read', async (route) => {
+    if (!route.request().postDataJSON().read) await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fallback();
+  });
+  page.on('response', (res) => {
+    if (/\/api\/articles\/\d+\/read$/.test(res.url()) && res.request().postDataJSON().read) recorded++;
+  });
+  await page.addInitScript(() => localStorage.setItem('unreadOnly', '0'));
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await expect.poll(() => recorded).toBe(1);
+
+  stale = true;
+  await page.keyboard.press('m');
+  await page.locator('.list .item', { hasText: 'Last week in review' }).click();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await expect.poll(() => recorded).toBe(2);
+  await expect(page.locator('.preview').getByRole('button', { name: 'Mark as unread' })).toBeVisible();
+  await expect(page.locator('.list .item', { hasText: 'Last week in review' })).not.toHaveClass(/\bread\b/);
+  expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
+  await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveText('3');
+
+  await page.keyboard.press('m');
+  await expect(page.locator('.preview').getByRole('button', { name: 'Mark as read' })).toBeVisible();
+  await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveText('3');
+});
+
+test('marking as read an article that was read elsewhere since the counts were loaded loads the unread counts again', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  const count = feedRow(page, 'Alpha News').locator('.count');
+  const before = Number(await count.textContent());
+  const title = await items(page).first().textContent();
+  await items(page).first().click();
+  await expect(count).toHaveText(String(before - 1));
+  await page.keyboard.press('m');
+  await expect(count).toHaveText(String(before));
+  app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE title = ?").run(Date.now(), title);
+
+  await page.keyboard.press('m');
+  await expect(page.locator('.preview').getByRole('button', { name: 'Mark as unread' })).toBeVisible();
+  await expect(count).toHaveText(String(before - 1));
+});
+
+test('the read state and the bookmark shown are kept when the full text arrives with the state the article had before they were changed', async ({ page, app }) => {
+  const preview = page.locator('.preview');
+  app.db.prepare("UPDATE articles SET url = 'http://127.0.0.1/a', full_html = NULL WHERE id = ?").run(app.ids.old);
+  let loaded;
+  let release;
+  const toggled = new Promise((resolve) => (release = resolve));
+  await page.route(`**/api/articles/${app.ids.old}`, async (route) => {
+    const response = await route.fetch();
+    loaded = (await response.json()).article;
+    await route.fulfill({ response });
+  });
+  await page.route('**/api/articles/*/fulltext', async (route) => {
+    await toggled;
+    await route.fulfill({ json: { article: { ...loaded, full_html: '<p>The full text of the week</p>' } } });
+  });
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
+  await expect(preview.locator('h1')).toHaveText('Last week in review');
+  await page.keyboard.press('m');
+  await expect(preview.getByRole('button', { name: 'Mark as read' })).toBeVisible();
+  await page.keyboard.press('b');
+  await expect(preview.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+  release();
+  await expect(preview).toContainText('The full text of the week');
+  await expect(preview.getByRole('button', { name: 'Mark as read' })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+});
+
 test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {
   await page.goto('/bookmarks');
   await expect(page.getByRole('button', { name: 'Remove all' })).toBeDisabled();
@@ -190,7 +362,7 @@ test('clicking a home tile opens the full-text modal in place, and closing it ma
 
   const reader = page.locator('dialog.reader');
   await expect(reader.locator('h1').first()).toHaveText('AWS Lambda update');
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL(`/articles/${app.ids.lambda}`);
   await expect(reader.locator('.content')).toContainText('Body of AWS Lambda update.');
   await expect(reader).toContainText('The full text could not be fetched, so the feed content is shown.');
 
@@ -203,6 +375,7 @@ test('clicking a home tile opens the full-text modal in place, and closing it ma
 
   await reader.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
   await expect(tile).toHaveClass(/read/);
 });
 
@@ -477,21 +650,191 @@ test('an error notice raised while the full-text modal is open is shown inside t
   await expect(error).toHaveCount(0);
 });
 
-test('after a reload with the full-text modal of a tile open, Forward still reaches the screen opened after it', async ({ page }) => {
-  await page.goto('/');
+test('after a reload with the full-text modal of a tile open, the modal is open again, closing it returns to the tiles, and Forward still reaches the screen opened after it', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
   await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
   const reader = page.locator('dialog.reader');
   await expect(reader).toBeVisible();
   await page.reload();
-  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(reader.locator('h1').first()).toHaveText('AWS Lambda update');
+  await expect(page).toHaveURL(`/articles/${app.ids.lambda}`);
+  await reader.locator('.reader-head .reader-close').click();
   await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/');
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
 
   await page.locator('.sidebar .nav-row', { hasText: 'All articles' }).click();
   await expect(page).toHaveURL('/feeds');
   await page.goBack();
   await expect(page).toHaveURL('/');
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+  await page.goForward();
   await page.goForward();
   await expect(page).toHaveURL('/feeds');
+});
+
+test('the URL of an article opened from a tile opens it again over the same tiles, on Home and in a search; closing it leaves the tiles, and Back does not open it again', async ({ page, app }) => {
+  const reader = page.locator('dialog.reader');
+  for (const [tiles, query] of [
+    ['/', ''],
+    ['/search/Lambda', ''],
+    ['/search', '?q=..'],
+  ]) {
+    const opened = query ? `${tiles}${query}&article=${app.ids.lambda}` : `${tiles === '/' ? '' : tiles}/articles/${app.ids.lambda}`;
+    await page.goto(opened);
+    await expect(reader.locator('h1').first()).toHaveText('AWS Lambda update');
+    await expect(page).toHaveURL(opened);
+    await reader.locator('.reader-head .reader-close').click();
+    await expect(reader).toHaveCount(0);
+    await expect(page).toHaveURL(tiles + query);
+    await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  }
+
+  await page.goto('/search/Lambda');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
+  await page.goBack();
+  await expect(reader).toHaveCount(0);
+  await expect(page).toHaveURL('/search/Lambda');
+  await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toBeVisible();
+});
+
+test('another screen opened, or the list of keyboard shortcuts shown, while the article of a reloaded tile modal is still loading leaves no entry that Forward cannot get past', async ({ page }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  release();
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await expect(reader).toHaveCount(0);
+  await page.goForward();
+  await expect(page).toHaveURL('/bookmarks');
+  await page.unroute(/\/api\/articles\/\d+$/);
+
+  await page.goBack();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader).toBeVisible();
+  let release2;
+  const held2 = new Promise((resolve) => (release2 = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held2;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await page.keyboard.press('?');
+  const shortcuts = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(shortcuts).toBeVisible();
+  release2();
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(page).toHaveURL('/');
+  await expect(reader).toHaveCount(0);
+});
+
+test('the URL of an article that no longer exists opens the tiles with an error, and the URL becomes the one of the tiles, with one Back leading to the screen before; the same after a reload with the modal of an article deleted since', async ({ page, app }) => {
+  const error = page.locator('.notice.error');
+  await page.goto('/feeds');
+  await page.goto('/search/Lambda/articles/999999');
+  await expect(error).toBeVisible();
+  await expect(page).toHaveURL('/search/Lambda');
+  await expect(page.locator('dialog.reader')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(error).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+
+  await page.goto('/search/weather');
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(page.locator('dialog.reader')).toBeVisible();
+  app.db.prepare('DELETE FROM articles WHERE id = ?').run(app.ids.weather);
+  await page.reload();
+  await expect(error).toBeVisible();
+  await expect(page).toHaveURL('/search/weather');
+  await expect(page.locator('dialog.reader')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  await expect(error).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+});
+
+test('the tile of an article opened from its URL takes the read appearance, before the tiles are loaded again', async ({ page, app }) => {
+  // The tiles never learn from the server that the article was read
+  await page.route('**/api/articles/*/read', (route) => route.fulfill({ json: { read_at: Date.now() } }));
+  const reader = page.locator('dialog.reader');
+  for (const tiles of ['/', '/search/Lambda']) {
+    await page.goto(`${tiles === '/' ? '' : tiles}/articles/${app.ids.lambda}`);
+    await expect(reader).toBeVisible();
+    await reader.locator('.reader-head .reader-close').click();
+    await expect(reader).toHaveCount(0);
+    await expect(page.locator('.tile', { hasText: 'AWS Lambda update' })).toHaveClass(/read/);
+  }
+});
+
+test('the same tiles pressed in the sidebar, or an article that fails after another screen was opened, while a reloaded tile modal is still loading: one Back leads to the screen before, and no error is shown on the other screen', async ({ page, app }) => {
+  await page.goto('/feeds');
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const reader = page.locator('dialog.reader');
+  await expect(reader).toBeVisible();
+  let release;
+  let held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Home' }).click();
+  await expect(page).toHaveURL('/');
+  await expect.poll(() => page.evaluate(() => window.history.state?.tile ?? null)).toBeNull();
+  release();
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(reader).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL('/feeds');
+
+  await page.goForward();
+  await page.locator('.tile', { hasText: 'Weekend weather' }).click();
+  await expect(reader).toBeVisible();
+  app.db.prepare('DELETE FROM articles WHERE id = ?').run(app.ids.weather);
+  held = new Promise((resolve) => (release = resolve));
+  await page.reload();
+  await page.locator('.sidebar .nav-row', { hasText: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  const answered = page.waitForResponse(/\/api\/articles\/\d+$/);
+  release();
+  await answered;
+  await expect(page.locator('.notice.error')).toHaveCount(0);
+  await expect(page).toHaveURL('/bookmarks');
+});
+
+test('the URL of an article of a tile stays in the address bar while the article loads', async ({ page, app }) => {
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  await page.route(/\/api\/articles\/\d+$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(`/search/Lambda/articles/${app.ids.lambda}`);
+  await expect(page.locator('.tile').first()).toBeVisible();
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
+  release();
+  await expect(page.locator('dialog.reader h1').first()).toHaveText('AWS Lambda update');
+  await expect(page).toHaveURL(`/search/Lambda/articles/${app.ids.lambda}`);
 });
 
 test('"load more" works in a list opened while the next page of another list was still loading, and j pressed twice while a page loads opens its first article once', async ({ page, app }) => {
@@ -882,4 +1225,20 @@ test('the browser\'s Back closes the dialog for editing a feed', async ({ page }
   await page.goBack();
   await expect(page).toHaveURL('/feeds');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('the full-text modal shows the feed name, the author and the time of publication below the title, as the preview does', async ({ page, app }) => {
+  app.db.prepare('UPDATE articles SET author = ? WHERE id = ?').run('Jane Doe', app.ids.lambda);
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'AWS Lambda update' }).click();
+  const meta = page.locator('dialog.reader .article-meta');
+  await expect(meta).toHaveText(/^Alpha News · Jane Doe · .*\d{4}.*\d{1,2}:\d{2}/);
+  const shown = await meta.textContent();
+
+  await page.goto(`/categories/${app.ids.news}/articles/${app.ids.lambda}`);
+  await expect(page.locator('.preview .article-meta')).toHaveText(shown);
+
+  await page.goto('/');
+  await page.locator('.tile', { hasText: 'Budget plan for next year' }).click();
+  await expect(page.locator('dialog.reader .article-meta')).toHaveText(/^Alpha News · [^·]*\d{1,2}:\d{2}/);
 });

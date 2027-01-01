@@ -80,7 +80,7 @@ function translateArticleTitle(article, meta, language) {
   return translatingTitles.get(key);
 }
 
-async function translateArticle(article, full, language) {
+async function translateArticle(article, full, language, send) {
   const meta = { source: 'article', label: article.title };
   // Discard any translation left in the previous language (so the title and body do not mix languages)
   if (savedIn(article.translation_lang) !== language) {
@@ -92,14 +92,32 @@ async function translateArticle(article, full, language) {
     // Articles already in the translation language do not get their body translated
     if (sameLanguage(await translateArticleTitle(article, meta, language), language)) return;
   }
+  send({ title: db.prepare('SELECT translated_title FROM articles WHERE id = ?').get(article.id)?.translated_title });
   const [source, column] = full
     ? [article.full_html, 'translated_full_html']
     : [article.content_html, 'translated_html'];
   if (source && !article[column]) {
-    const body = await translateHtml(source, article.url || article.feed_site_url, meta, language);
+    const body = await translateHtml(source, article.url || article.feed_site_url, meta, language, (html) => send({ html }));
     saveTranslatedBody(article.id, full, body, language);
   }
 }
+
+// A request that joins a translation in progress first gets what has been translated so far
+function startTranslation(article, full, language) {
+  const job = { soFar: {}, listeners: new Set() };
+  const send = (event) => {
+    Object.assign(job.soFar, event);
+    for (const listener of job.listeners) listener(event);
+  };
+  job.finished = translateArticle(article, full, language, send);
+  return job;
+}
+
+const ndjson = (c, run) => {
+  c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
+  c.header('X-Accel-Buffering', 'no');
+  return stream(c, (out) => run((event) => out.write(`${JSON.stringify(event)}\n`).catch(() => {})));
+};
 
 export function installAiApi(api) {
   api.post('/articles/:id/summarize', async (c) => {
@@ -135,11 +153,8 @@ export function installAiApi(api) {
     if (question.length > MAX_QUESTION_CHARS) throw new HttpError(400, t('chat.too_long', { n: MAX_QUESTION_CHARS }));
     if (answering.has(article.id)) throw new HttpError(409, t('chat.busy'));
     answering.add(article.id);
-    c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
-    c.header('X-Accel-Buffering', 'no');
     // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
-    return stream(c, async (out) => {
-      const send = (event) => out.write(`${JSON.stringify(event)}\n`).catch(() => {});
+    return ndjson(c, async (send) => {
       try {
         const text = await textForLlm(article);
         if (!text) throw new HttpError(400, t('chat.no_text'));
@@ -164,15 +179,25 @@ export function installAiApi(api) {
     const language = getLanguage();
     const key = `${article.id}:${full}:${language}`;
     if (!translating.has(key)) {
-      translating.set(key, translateArticle(article, full, language).finally(() => translating.delete(key)));
+      const job = startTranslation(article, full, language);
+      job.finished = job.finished.finally(() => translating.delete(key));
+      translating.set(key, job);
     }
-    try {
-      await translating.get(key);
-    } catch (err) {
-      console.error('translate failed:', err.engine ?? '', err.name, err.status ?? '', err.message);
-      throw new HttpError(502, t('translation.error', { reason: failureReason(err) }));
-    }
-    return c.json({ article: getArticle(article.id) });
+    const job = translating.get(key);
+    // The translation is finished and saved even when the browser goes away partway: what was sent is billed either way
+    return ndjson(c, async (send) => {
+      if (Object.keys(job.soFar).length) send(job.soFar);
+      job.listeners.add(send);
+      try {
+        await job.finished;
+        await send({ article: getArticle(article.id) });
+      } catch (err) {
+        console.error('translate failed:', err.engine ?? '', err.name, err.status ?? '', err.message);
+        await send({ error: t('translation.error', { reason: failureReason(err) }) });
+      } finally {
+        job.listeners.delete(send);
+      }
+    });
   });
 
   api.get('/home/recommended', (c) => c.json(articleRecommendations(ARTICLE_TILE_COLUMNS)));

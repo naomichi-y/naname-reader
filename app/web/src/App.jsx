@@ -18,6 +18,7 @@ import { SettingsView } from './settings.jsx';
 import { AddFeedDialog, EditDialog } from './feed-dialogs.jsx';
 
 const SCREENS_WITHOUT_LIST = ['home', 'search', 'recommendations', 'analytics', 'settings'];
+const TILE_SCREENS = ['home', 'search'];
 const TILE_BACK_WAIT_MS = 1000;
 const formDialogOpen = () => Boolean(document.querySelector('dialog.dialog[open]'));
 
@@ -143,7 +144,8 @@ export default function App() {
 
   // Refetching and replacing the list would drop what "load more" added and lose the reading position, so add only the new articles
   const mergeNewArticles = useCallback(async () => {
-    if (SCREENS_WITHOUT_LIST.includes(scope.type)) return;
+    // A fetch of the feeds adds nothing to the articles that were read, and they are not in the order of publication
+    if (SCREENS_WITHOUT_LIST.includes(scope.type) || scope.type === 'history') return;
     const seq = requestSeq.current;
     try {
       const data = await api.articles(scope, { unread: unreadOnly });
@@ -202,13 +204,15 @@ export default function App() {
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
 
-  const applyRead = useCallback((id, feedId, readAt) => {
+  const applyRead = useCallback((id, feedId, readAt, changed) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
     setArticle((a) => (a && a.id === id ? { ...a, read_at: readAt } : a));
+    // The article was already in this state on the server: the counts shown may be older than that
+    if (changed === false) return void loadFeeds().catch(() => {});
     setFeeds((list) =>
       list.map((f) => (f.id === feedId ? { ...f, unread: Math.max(0, f.unread + (readAt ? -1 : 1)) } : f)),
     );
-  }, []);
+  }, [loadFeeds]);
 
   // Do not send again if asked before the same article's toggle completes (so the unread count is not adjusted twice)
   const readPending = useRef(new Set());
@@ -216,12 +220,17 @@ export default function App() {
   scopeRef.current = scope;
   const setRead = useCallback(
     async (target, read, { auto = false } = {}) => {
-      if (Boolean(target.read_at) === read || readPending.current.has(target.id)) return;
+      if (Boolean(target.read_at) === read) {
+        // Opening an article that is already read records when it was last opened. The server leaves an unread article as it is, so a recording that arrives late, or was decided on an article loaded before it was marked as unread, does not undo that
+        if (auto) api.recordOpening(target.id).catch(() => {});
+        return;
+      }
+      if (readPending.current.has(target.id)) return;
       readPending.current.add(target.id);
       const screen = scopeRef.current;
       try {
-        const { read_at } = await api.setRead(target.id, read);
-        applyRead(target.id, target.feed_id, read_at);
+        const { read_at, changed } = await api.setRead(target.id, read);
+        applyRead(target.id, target.feed_id, read_at, changed);
         settle('read');
       } catch (err) {
         // Marking as read on opening was not asked for: once another screen is open, its failure says nothing to the user there
@@ -236,37 +245,10 @@ export default function App() {
   const [tileArticle, setTileArticle] = useState(null);
   // When pressed in succession, open only the last article pressed
   const tileSeq = useRef(0);
-  const openTileArticle = useCallback(
-    async (item) => {
-      const seq = ++tileSeq.current;
-      try {
-        const data = await api.article(item.id);
-        // The entry of the dialog closed just before is still being taken out of the history
-        await tileBack.current?.done;
-        // Not over a dialog that was opened while the article was loading (the list of keyboard shortcuts)
-        if (seq !== tileSeq.current || document.querySelector('dialog[open]')) return;
-        // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
-        if (!window.history.state?.tile) window.history.pushState({ tile: true }, '', window.location.href);
-        setTileArticle(data.article);
-        settle('open');
-        setRead(data.article, true, { auto: true });
-      } catch (err) {
-        failAs('open', err);
-      }
-    },
-    [setRead, failAs, settle],
-  );
   const tileOpen = useRef(false);
-  tileOpen.current = Boolean(tileArticle);
-  const dropTileArticle = useCallback(() => {
-    // There is no preview, so reverting "show translation too" to original only is done here
-    if (tileOpen.current) shownStore.set(null);
-    tileSeq.current++; // Even if an article is loading, do not open it after closing
-    setTileArticle(null);
-  }, []);
   const tileBack = useRef(null);
-  const closeTileArticle = useCallback(() => {
-    dropTileArticle();
+  // Steps back over the entry of the dialog, onto the tiles
+  const leaveTileEntry = useCallback(() => {
     if (!window.history.state?.tile || tileBack.current) return;
     let finish;
     const pending = { done: new Promise((resolve) => (finish = resolve)), finish };
@@ -277,10 +259,49 @@ export default function App() {
       if (tileBack.current !== pending) return;
       tileBack.current = null;
       // The entry is still the current one: left marked, Forward could never get past it later
-      if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
+      if (window.history.state?.tile) window.history.replaceState(null, '', buildPath(scopeRef.current, null));
       finish();
     }, TILE_BACK_WAIT_MS);
-  }, [dropTileArticle]);
+  }, []);
+  const openTileArticle = useCallback(
+    async (item) => {
+      const seq = ++tileSeq.current;
+      const screen = scopeRef.current;
+      try {
+        const data = await api.article(item.id);
+        // The entry of the dialog closed just before is still being taken out of the history
+        await tileBack.current?.done;
+        // Not over a dialog that was opened while the article was loading (the list of keyboard shortcuts)
+        if (seq !== tileSeq.current || screen !== scopeRef.current) return;
+        // A dialog that a reload does not open again leaves its entry, as one that was closed does
+        if (document.querySelector('dialog[open]')) return tileOpen.current || leaveTileEntry();
+        // An entry of its own in the history, so that the browser's Back closes the dialog and stays on the tiles
+        const path = buildPath(screen, data.article.id);
+        if (window.history.state?.tile) window.history.replaceState({ tile: true }, '', path);
+        else window.history.pushState({ tile: true }, '', path);
+        setTileArticle(data.article);
+        settle('open');
+        setRead(data.article, true, { auto: true });
+      } catch (err) {
+        // An article that is no longer asked for (another tile pressed, another screen opened) says nothing to the user
+        if (seq !== tileSeq.current || screen !== scopeRef.current) return;
+        if (!tileOpen.current) leaveTileEntry();
+        failAs('open', err);
+      }
+    },
+    [setRead, failAs, settle, leaveTileEntry],
+  );
+  tileOpen.current = Boolean(tileArticle);
+  const dropTileArticle = useCallback(() => {
+    // There is no preview, so reverting "show translation too" to original only is done here
+    if (tileOpen.current) shownStore.set(null);
+    tileSeq.current++; // Even if an article is loading, do not open it after closing
+    setTileArticle(null);
+  }, []);
+  const closeTileArticle = useCallback(() => {
+    dropTileArticle();
+    leaveTileEntry();
+  }, [dropTileArticle, leaveTileEntry]);
 
   // Removing a bookmark in the bookmark list does not remove it from the list right away (a mistaken press can be undone)
   const setBookmark = useCallback(
@@ -321,7 +342,7 @@ export default function App() {
           const current = () => selectedIdRef.current === item.id;
           try {
             const full = await api.fullText(item.id);
-            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article } : a));
+            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article, read_at: a.read_at, bookmarked_at: a.bookmarked_at } : a));
           } catch {
           } finally {
             if (current()) setFullLoading(false);
@@ -336,9 +357,18 @@ export default function App() {
   );
 
   useEffect(() => {
-    // A reload drops the tile dialog but keeps its entry: left as it is, Forward could never get past it
-    if (window.history.state?.tile) window.history.replaceState(null, '', window.location.href);
-    if (initialLocation.articleId) openArticle({ id: initialLocation.articleId });
+    const { scope: first, articleId } = initialLocation;
+    if (!TILE_SCREENS.includes(first.type)) {
+      if (articleId) openArticle({ id: articleId });
+      return;
+    }
+    // Closing the dialog steps back in the history: opened from a link, the tiles need an entry below the one of the dialog. After a reload they have it
+    if (Boolean(articleId) !== Boolean(window.history.state?.tile)) {
+      window.history.replaceState(null, '', buildPath(first, null));
+      // The URL of the article stays while it loads, for a reload or a login in between
+      if (articleId) window.history.pushState({ tile: true }, '', buildPath(first, articleId));
+    }
+    if (articleId) openTileArticle({ id: articleId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -349,13 +379,19 @@ export default function App() {
 
   const urlSynced = useRef(false);
   useEffect(() => {
+    // After a reload with a tile dialog open, the entry is the one of the dialog and keeps its URL
+    const tileEntry = !urlSynced.current && window.history.state?.tile;
     const path = buildPath(scope, selectedId);
-    if (path !== window.location.pathname + window.location.search) {
-      if (urlSynced.current) window.history.pushState(null, '', path);
+    if (!tileEntry && path !== window.location.pathname + window.location.search) {
+      // Another screen opened while the article of a reloaded tile dialog was still loading takes over the entry of that dialog
+      const stale = window.history.state?.tile && !tileOpen.current && !tileBack.current;
+      // The same tiles pressed again have their entry below already
+      if (stale && path === buildPath(parsePath(window.location.pathname, window.location.search).scope, null)) leaveTileEntry();
+      else if (urlSynced.current && !stale) window.history.pushState(null, '', path);
       else window.history.replaceState(null, '', path);
     }
     urlSynced.current = true;
-  }, [scope, selectedId]);
+  }, [scope, selectedId, leaveTileEntry]);
 
   useEffect(() => {
     const onPop = () => {
@@ -375,11 +411,12 @@ export default function App() {
       setAdding(false);
       setEditing(null);
       dropTileArticle();
-      if (!loc.articleId) {
+      const articleId = TILE_SCREENS.includes(loc.scope.type) ? null : loc.articleId;
+      if (!articleId) {
         setSelectedId(null);
         setArticle(null);
-      } else if (loc.articleId !== selectedIdRef.current) {
-        openArticle({ id: loc.articleId });
+      } else if (articleId !== selectedIdRef.current) {
+        openArticle({ id: articleId });
       }
     };
     window.addEventListener('popstate', onPop);
@@ -465,6 +502,8 @@ export default function App() {
   const scopeTitle =
     scope.type === 'bookmarks'
       ? t('nav.bookmarks')
+      : scope.type === 'history'
+      ? t('nav.history')
       : scope.type === 'feed'
       ? feeds.find((f) => f.id === scope.id)?.title || t('feeds.title')
       : scope.type === 'category'
@@ -589,6 +628,7 @@ export default function App() {
           onAddFeed={() => setAdding({ categoryId: null })}
           onImported={opmlImported}
           refreshing={refreshing}
+          openId={tileArticle?.id}
           onOpenArticle={openTileArticle}
           onMenu={() => setSidebarOpen(true)}
           onError={fail}
@@ -603,6 +643,7 @@ export default function App() {
       ) : scope.type === 'search' ? (
         <SearchView
           query={scope.id}
+          openId={tileArticle?.id}
           onOpenArticle={openTileArticle}
           onMenu={() => setSidebarOpen(true)}
           onError={fail}
@@ -686,7 +727,7 @@ export default function App() {
           me={me}
           onClose={() => setReaderOpen(false)}
           onBookmark={setBookmark}
-          onLoaded={(loaded) => setArticle((a) => (a && a.id === loaded.id ? { ...a, ...loaded, read_at: a.read_at } : a))}
+          onLoaded={(loaded) => setArticle((a) => (a && a.id === loaded.id ? { ...a, ...loaded, read_at: a.read_at, bookmarked_at: a.bookmarked_at } : a))}
         />
       )}
 

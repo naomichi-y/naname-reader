@@ -8,8 +8,12 @@ import { RecommendActions, useRecommendations } from './recommendations.jsx';
 
 const HOME_PAGE_SIZE = 24;
 
-function TileView({ title, note, tabs, lead, data, empty, resetKey, onOpenArticle, onMenu }) {
+function TileView({ title, note, tabs, lead, data, empty, resetKey, openId, onOpenArticle, onMenu }) {
   const [opened, setOpened] = useState(() => new Set());
+  // An article opened from its URL was not pressed here
+  useEffect(() => {
+    if (openId) setOpened((ids) => new Set(ids).add(openId));
+  }, [openId]);
 
   const tiles = data?.articles ?? [];
 

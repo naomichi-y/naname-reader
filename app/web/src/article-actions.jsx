@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react';
-import { t } from './i18n.js';
+import { locale, t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { BookmarkIcon, CheckIcon, CopyIcon, ExternalIcon, SummaryIcon } from './icons.jsx';
 import { IconButton, Working } from './ui.jsx';
+
+export function ArticleMeta({ article }) {
+  return (
+    <p className="article-meta">
+      {article.feed_title}
+      {article.author && `${t('common.separator')}${article.author}`}
+      {t('common.separator')}
+      {new Date(article.published_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
+    </p>
+  );
+}
 
 export function useSummary(initial, load) {
   const [state, setState] = useState({ open: false, loading: false, error: null, text: initial || null });

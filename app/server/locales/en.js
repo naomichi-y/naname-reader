@@ -53,7 +53,7 @@ export default {
   'auth.password.too_short': 'Use a password of {n} characters or more.',
   'auth.rate_limited': 'Too many attempts. Try again in {seconds} seconds.',
   'auth.setup.code': 'Setup code',
-  'auth.setup.code_hint': 'It is printed in the server log (docker compose logs app).',
+  'auth.setup.code_hint': 'It is printed in the server log (docker logs naname-reader, or docker compose logs app when started with docker compose).',
   'auth.setup.code_wrong': 'The setup code is wrong.',
   'auth.setup.hint': 'Register the ID and password used to log in to this app.',
   'auth.setup.password': 'Password ({n} characters or more)',

@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { locale, t } from './i18n.js';
+import { t } from './i18n.js';
 import { ExpandIcon } from './icons.jsx';
 import { IconButton } from './ui.jsx';
-import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useResetShown, useSplitRatio, useSyncedScroll } from './panes.jsx';
-import { BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection } from './article-actions.jsx';
+import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useResetShown, useSplitRatio, useSyncedScroll, useTranslationOnly } from './panes.jsx';
+import { ArticleMeta, BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection } from './article-actions.jsx';
 import { ChatButton, ChatPanel } from './chat.jsx';
 
 export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onPrevious, onNext, onRead, onBookmark, onOpenReader }) {
   const [translateError, setTranslateError] = useState(null);
+  const [partial, setPartial] = useState(null);
   const body = article && (article.full_html || article.content_html);
   const translation = article && (article.full_html ? article.translated_full_html : article.translated_html);
   const translationCut = article && (article.full_html ? article.translated_full_cut : article.translated_cut);
@@ -25,11 +26,12 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
 
   useEffect(() => {
     setTranslateError(null);
+    setPartial(null);
     if (!needsTranslation) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const data = await api.translate(articleId, translatingFull);
+        const data = await api.translate(articleId, translatingFull, (soFar) => !cancelled && setPartial(soFar));
         if (cancelled) return;
         // same_language: an article that turned out to be in the translation language already. Do not show the translation pane
         const { translated_title, translated_html, translated_full_html, translated_cut, translated_full_cut, same_language } = data.article;
@@ -74,9 +76,51 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
     if (!other.disabled) other.focus();
   }, [onPrevious, onNext]);
 
+  const translationShown = Boolean(article && !article.same_language && !originalOnly);
+  // Without a body there is nothing to translate, and the original pane says why
+  const canTranslationOnly = Boolean(body || fullLoading);
+  const translationOnly = useTranslationOnly() && translationShown && canTranslationOnly;
   const originalPane = useRef(null);
   const translationPane = useRef(null);
-  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}`);
+  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}-${translationOnly}-${Boolean(translation)}-${Boolean(article?.full_html)}-${translationOnly && partial?.html?.length}`, articleId);
+
+  // The button that opens the dialog moves between the panes with "translation only", so the one that was pressed may be gone when the dialog closes: the focus goes to the one that is there
+  const openButton = useRef(null);
+  const openedFromButton = useRef(false);
+  useEffect(() => {
+    if (readerOpen) return;
+    if (openedFromButton.current && document.activeElement === document.body) openButton.current?.focus({ preventScroll: true });
+    openedFromButton.current = false;
+  }, [readerOpen]);
+
+  const head = article && (
+    <>
+      <div className="title-actions">
+        {article.url && (
+          <>
+            <IconButton
+              label={t('reader.open')}
+              ref={openButton}
+              onClick={() => {
+                openedFromButton.current = true;
+                onOpenReader();
+              }}
+            >
+              <ExpandIcon />
+            </IconButton>
+            <OpenOriginalLink url={article.url} className="open-original" />
+            <CopyUrlButton url={article.url} />
+          </>
+        )}
+        <SummaryButton open={summaryOpen} onClick={toggleSummary} />
+        <ChatButton />
+        <OriginalOnlyToggle value={originalOnly} target={shownTarget} />
+        <BookmarkButton article={article} onBookmark={onBookmark} />
+      </div>
+      <ArticleMeta article={article} />
+      <SummarySection state={{ ...summaryState, open: summaryOpen, text: article.summary }} />
+    </>
+  );
 
   return (
     <main className="preview">
@@ -110,58 +154,44 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
       {article && !readerOpen && <ChatPanel article={article} me={me} />}
       {article && (
         <>
-          <div className="pane" key={`original-${article.id}`} ref={originalPane} style={originalSize}>
-            <article>
-              <h1>
-                {article.url ? (
-                  <a href={article.url} target="_blank" rel="noopener noreferrer">
-                    {article.title}
-                  </a>
+          {!translationOnly && (
+            <div className="pane" key={`original-${article.id}`} ref={originalPane} style={originalSize}>
+              <article>
+                <h1>
+                  {article.url ? (
+                    <a href={article.url} target="_blank" rel="noopener noreferrer">
+                      {article.title}
+                    </a>
+                  ) : (
+                    article.title
+                  )}
+                </h1>
+                {head}
+                {body ? (
+                  <div className="content" dangerouslySetInnerHTML={{ __html: body }} />
                 ) : (
-                  article.title
+                  <p className="hint">
+                    {fullLoading
+                      ? t('articles.fetching_text')
+                      : t('articles.text_error')}
+                  </p>
                 )}
-              </h1>
-              <div className="title-actions">
-                {article.url && (
-                  <>
-                    <IconButton label={t('reader.open')} onClick={onOpenReader}>
-                      <ExpandIcon />
-                    </IconButton>
-                    <OpenOriginalLink url={article.url} className="open-original" />
-                    <CopyUrlButton url={article.url} />
-                  </>
-                )}
-                <SummaryButton open={summaryOpen} onClick={toggleSummary} />
-                <ChatButton />
-                <OriginalOnlyToggle value={originalOnly} target={shownTarget} />
-                <BookmarkButton article={article} onBookmark={onBookmark} />
-              </div>
-              <p className="article-meta">
-                {article.feed_title}
-                {article.author && `${t('common.separator')}${article.author}`}
-                {t('common.separator')}
-                {new Date(article.published_at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
-              </p>
-              <SummarySection state={{ ...summaryState, open: summaryOpen, text: article.summary }} />
-              {body ? (
-                <div className="content" dangerouslySetInnerHTML={{ __html: body }} />
-              ) : (
-                <p className="hint">
-                  {fullLoading
-                    ? t('articles.fetching_text')
-                    : t('articles.text_error')}
-                </p>
-              )}
-            </article>
-          </div>
+              </article>
+            </div>
+          )}
 
-          {!article.same_language && !originalOnly && (
+          {translationShown && (
               <TranslationPane
                 key={`translation-${article.id}`}
                 paneRef={translationPane}
                 size={translationSize}
-                title={article.translated_title}
-                html={translation}
+                only={translationOnly}
+                canOnly={canTranslationOnly}
+                head={head}
+                title={article.translated_title || partial?.title}
+                originalTitle={article.title}
+                html={translation || partial?.html}
+                partial={!translation}
                 cut={translationCut}
                 error={translateError}
                 loading={needsTranslation}

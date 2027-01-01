@@ -4,7 +4,10 @@ import { buildPath, parsePath, sameScope } from '../web/src/routes.js';
 
 const cases = [
   ['/', { type: 'home' }, null],
+  ['/articles/12', { type: 'home' }, 12],
   ['/recommended', { type: 'home', id: 'recommended' }, null],
+  ['/recommended/articles/12', { type: 'home', id: 'recommended' }, 12],
+  ['/search/BQML/articles/12', { type: 'search', id: 'BQML' }, 12],
   ['/feeds', { type: 'all' }, null],
   ['/feeds/articles/12', { type: 'all' }, 12],
   ['/feeds/3', { type: 'feed', id: 3 }, null],
@@ -14,6 +17,8 @@ const cases = [
   ['/categories/none/articles/4', { type: 'category', id: null }, 4],
   ['/bookmarks', { type: 'bookmarks' }, null],
   ['/bookmarks/articles/7', { type: 'bookmarks' }, 7],
+  ['/history', { type: 'history' }, null],
+  ['/history/articles/7', { type: 'history' }, 7],
   ['/recommendations', { type: 'recommendations' }, null],
   ['/analytics', { type: 'analytics', id: null }, null],
   ['/analytics/translate', { type: 'analytics', id: 'translate' }, null],
@@ -51,12 +56,19 @@ test('a search term with broken encoding is searched as the raw string', () => {
   assert.deepEqual(parsePath('/search/%E0%A4%A').scope, { type: 'search', id: '%E0%A4%A' });
 });
 
-test('legacy /articles/12 opens as all articles', () => {
-  assert.deepEqual(parsePath('/articles/12'), { scope: { type: 'all' }, articleId: 12 });
+test('an article of a search for only dots goes in ?article=, next to the term', () => {
+  const scope = { type: 'search', id: '..' };
+  const path = buildPath(scope, 12);
+  assert.equal(path, '/search?q=..&article=12');
+  const url = new URL(path, 'https://example.com');
+  assert.deepEqual(parsePath(url.pathname, url.search), { scope, articleId: 12 });
 });
 
-test('on home the URL stays / even with an article ID', () => {
-  assert.equal(buildPath({ type: 'home' }, 5), '/');
+test('an article ID that is not a number is ignored on the tile screens', () => {
+  assert.deepEqual(parsePath('/articles/x'), { scope: { type: 'home' }, articleId: null });
+  assert.deepEqual(parsePath('/search/articles'), { scope: { type: 'search', id: 'articles' }, articleId: null });
+  assert.deepEqual(parsePath('/search/BQML/articles/x'), { scope: { type: 'search', id: 'BQML' }, articleId: null });
+  assert.deepEqual(parsePath('/search', '?q=..&article=x'), { scope: { type: 'search', id: '..' }, articleId: null });
 });
 
 test('unknown tabs of analytics and settings are treated as the first tab', () => {

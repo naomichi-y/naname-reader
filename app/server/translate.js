@@ -17,6 +17,8 @@ const ENGINES = { llm, google, deepl };
 export const MAX_BODY_CHARS = 100_000;
 // Text after a code block that is not sent starts a new request, and the LLM is billed for the instructions sent with each one
 export const MAX_BODY_REQUESTS = 200;
+// Each partial translation is sanitized and sent whole, so a huge body (code that is not translated counts here) waits for the end
+const PARTIAL_MAX_CHARS = 1_000_000;
 
 // A body whose translation finishes after the row moved to another language is dropped, so one row never holds two languages
 export function saveTranslatedBody(articleId, full, { html, cut }, language) {
@@ -81,17 +83,65 @@ const parseBody = (task, args) =>
     throw err instanceof HttpError ? new TranslateError(err.message) : err;
   });
 
-// Sanitize the translated HTML once more before saving
-export function translateHtml(html, baseUrl, meta, target = 'ja') {
+// Passes on the translation from the start up to the first chunk still missing, each time it grows. One is sanitized at a time, and those that pile up meanwhile are skipped
+function partialSender(pieces, baseUrl, maxChars, onPartial) {
+  const done = new Map();
+  const total = pieces.filter((piece) => 'html' in piece).length;
+  let sent = 0;
+  let busy = false;
+  let stopped = false;
+  const ready = () => {
+    let index = 0;
+    let joined = '';
+    for (const piece of pieces) {
+      if (!('html' in piece)) joined += piece.literal;
+      else if (done.has(index)) joined += `${done.get(index++)}\n`;
+      else break;
+    }
+    return { count: index, joined };
+  };
+  const run = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      while (!stopped) {
+        const { count, joined } = ready();
+        if (count === sent || count === total || joined.length > PARTIAL_MAX_CHARS) break;
+        const html = await parseBody('clean', [joined, baseUrl, maxChars]);
+        sent = count;
+        if (!stopped) onPartial(html);
+      }
+    } catch {
+      // The whole translation is sanitized too, and reports the reason
+      stopped = true;
+    }
+    busy = false;
+  };
+  return {
+    add(index, text) {
+      done.set(index, text);
+      run();
+    },
+    stop() {
+      stopped = true;
+    },
+  };
+}
+
+// Sanitize the translated HTML once more before saving. onPartial gets the sanitized beginning of it while the rest is being translated
+export function translateHtml(html, baseUrl, meta, target = 'ja', onPartial = null) {
   return recorded(meta, 'body', async (engine, use) => {
     // Read before the wait for the split, during which the setting can change
     const model = getLlmModel();
-    const { pieces, cut } = await parseBody('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS, MAX_BODY_REQUESTS]);
-    const translated = await engine.html(pieces.filter((piece) => 'html' in piece).map((piece) => piece.html), target, use, model);
+    const { pieces, cut } = await parseBody('split', [html, engine.maxChunkBytes, MAX_BODY_CHARS, MAX_BODY_REQUESTS, engine.chunkBytes]);
+    // The size of the original is added, so that a body saved before the limit existed is not paid for and then refused
+    const maxChars = html.length + HTML_MAX_CHARS;
+    const partial = onPartial && partialSender(pieces, baseUrl, maxChars, onPartial);
+    const chunks = pieces.filter((piece) => 'html' in piece).map((piece) => piece.html);
+    const translated = await engine.html(chunks, target, use, model, (i, text) => partial?.add(i, text)).finally(() => partial?.stop());
     let index = 0;
     const joined = pieces.map((piece) => ('html' in piece ? `${translated[index++]}\n` : piece.literal)).join('');
-    // The size of the original is added, so that a body saved before the limit existed is not paid for and then refused
-    return { html: await parseBody('clean', [joined, baseUrl, html.length + HTML_MAX_CHARS]), cut };
+    return { html: await parseBody('clean', [joined, baseUrl, maxChars]), cut };
   });
 }
 

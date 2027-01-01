@@ -7,7 +7,7 @@ import { t } from './i18n.js';
 const MAX_TOKENS = 16_000;
 const TITLE_MAX_TOKENS = 2_000;
 const TIMEOUT_MS = 180_000;
-const CONCURRENCY = 4;
+const CONCURRENCY = 8;
 
 const titleSystem = (language) => `You are a translator. Translate the article title inside the <title> tag into ${language}.
 
@@ -64,6 +64,8 @@ const restored = (text, title) => {
 
 export const llm = {
   maxChunkBytes: 8 * 1024,
+  // The time one chunk takes grows with its length, so a body is sent as many small ones at the same time
+  chunkBytes: 3 * 1024,
 
   async title(text, target, use) {
     const answer = await ask(getLlmModel(), titleSystem(languageName(target)), `<title>${inert(text)}</title>`, TITLE_MAX_TOKENS, use);
@@ -72,7 +74,7 @@ export const llm = {
     return { text: restored(translation || answer.replace(/<lang>[\s\S]*?<\/lang>/i, '').trim() || answer, text), source };
   },
 
-  async html(chunks, target, use, model) {
+  async html(chunks, target, use, model, onChunk) {
     const system = htmlSystem(languageName(target));
     const out = new Array(chunks.length);
     let next = 0;
@@ -83,6 +85,7 @@ export const llm = {
         const index = next++;
         try {
           out[index] = unwrap(await ask(model, system, `<source>\n${chunks[index]}\n</source>`, MAX_TOKENS, use));
+          onChunk(index, out[index]);
         } catch (err) {
           failure ??= err;
         }
