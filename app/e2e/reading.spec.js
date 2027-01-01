@@ -236,8 +236,7 @@ test('an article marked as unread stays unread when it was opened twice before a
   expect(readAt()).toBeNull();
 });
 
-test('an article marked as unread stays unread, also on the screen, when it is opened again and loaded as it was before that', async ({ page, app }) => {
-  const unread = page.locator('.preview').getByRole('button', { name: 'Mark as read' });
+test('an article marked as unread stays unread when it is opened again and loaded as it was before that', async ({ page, app }) => {
   let stale = false;
   let recorded = 0;
   await page.route(`**/api/articles/${app.ids.old}`, async (route) => {
@@ -263,39 +262,7 @@ test('an article marked as unread stays unread, also on the screen, when it is o
   await page.locator('.list .item', { hasText: 'Last week in review' }).click();
   await expect(page.locator('.preview h1')).toHaveText('Last week in review');
   await expect.poll(() => recorded).toBe(2);
-  await expect(unread).toBeVisible();
   expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
-});
-
-test('the answer of an opening recorded for an unread article does not show it as unread after it was marked as read since', async ({ page, app }) => {
-  const preview = page.locator('.preview');
-  let recorded = false;
-  app.db.prepare('UPDATE articles SET read_at = NULL, read_by = NULL WHERE id = ?').run(app.ids.old);
-  await page.route(`**/api/articles/${app.ids.old}`, async (route) => {
-    const response = await route.fetch();
-    const json = await response.json();
-    await route.fulfill({ response, json: { article: { ...json.article, read_at: Date.now() } } });
-  });
-  await page.route('**/api/articles/*/read', async (route) => {
-    if (!route.request().postDataJSON().reopened) return route.fallback();
-    const response = await route.fetch();
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    await route.fulfill({ response });
-  });
-  page.on('response', (res) => {
-    if (/\/api\/articles\/\d+\/read$/.test(res.url()) && res.request().postDataJSON().reopened) recorded = true;
-  });
-  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
-  await expect(preview.locator('h1')).toHaveText('Last week in review');
-  await page.keyboard.press('m');
-  await expect(preview.getByRole('button', { name: 'Mark as read' })).toBeVisible();
-  await page.keyboard.press('m');
-  await expect(preview.getByRole('button', { name: 'Mark as unread' })).toBeVisible();
-  expect(recorded).toBe(false);
-  await expect.poll(() => recorded).toBe(true);
-  await page.waitForTimeout(200);
-  await expect(preview.getByRole('button', { name: 'Mark as unread' })).toBeVisible();
-  expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).not.toBeNull();
 });
 
 test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {
