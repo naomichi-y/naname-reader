@@ -236,7 +236,7 @@ test('an article marked as unread stays unread when it was opened twice before a
   expect(readAt()).toBeNull();
 });
 
-test('an article marked as unread stays unread when it is opened again and loaded as it was before that', async ({ page, app }) => {
+test('an article marked as unread stays unread when it is opened again and loaded as it was before that: the preview shows it as read and the list as unread', async ({ page, app }) => {
   let stale = false;
   let recorded = 0;
   await page.route(`**/api/articles/${app.ids.old}`, async (route) => {
@@ -262,6 +262,8 @@ test('an article marked as unread stays unread when it is opened again and loade
   await page.locator('.list .item', { hasText: 'Last week in review' }).click();
   await expect(page.locator('.preview h1')).toHaveText('Last week in review');
   await expect.poll(() => recorded).toBe(2);
+  await expect(page.locator('.preview').getByRole('button', { name: 'Mark as unread' })).toBeVisible();
+  await expect(page.locator('.list .item', { hasText: 'Last week in review' })).not.toHaveClass(/\bread\b/);
   expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
 });
 
