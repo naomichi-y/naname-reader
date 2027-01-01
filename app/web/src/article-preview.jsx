@@ -9,6 +9,7 @@ import { ChatButton, ChatPanel } from './chat.jsx';
 
 export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onPrevious, onNext, onRead, onBookmark, onOpenReader }) {
   const [translateError, setTranslateError] = useState(null);
+  const [partial, setPartial] = useState(null);
   const body = article && (article.full_html || article.content_html);
   const translation = article && (article.full_html ? article.translated_full_html : article.translated_html);
   const translationCut = article && (article.full_html ? article.translated_full_cut : article.translated_cut);
@@ -25,11 +26,12 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
 
   useEffect(() => {
     setTranslateError(null);
+    setPartial(null);
     if (!needsTranslation) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const data = await api.translate(articleId, translatingFull);
+        const data = await api.translate(articleId, translatingFull, (soFar) => !cancelled && setPartial(soFar));
         if (cancelled) return;
         // same_language: an article that turned out to be in the translation language already. Do not show the translation pane
         const { translated_title, translated_html, translated_full_html, translated_cut, translated_full_cut, same_language } = data.article;
@@ -155,8 +157,9 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
                 key={`translation-${article.id}`}
                 paneRef={translationPane}
                 size={translationSize}
-                title={article.translated_title}
-                html={translation}
+                title={article.translated_title || partial?.title}
+                html={translation || partial?.html}
+                partial={!translation}
                 cut={translationCut}
                 error={translateError}
                 loading={needsTranslation}

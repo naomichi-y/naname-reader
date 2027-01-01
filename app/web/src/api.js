@@ -36,15 +36,14 @@ async function request(path, { method = 'GET', json, body, headers } = {}) {
   }
 }
 
-// The answer arrives as one JSON object per line: pieces of text, then the saved conversation or an error
-async function askChat(id, question, onText) {
-  const res = await checked(await fetch(`/api/articles/${id}/chat`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) }));
+// The response arrives as one JSON object per line: what has been made so far, then the saved result or an error
+async function readEvents(path, json, interrupted, onEvent) {
+  const res = await checked(await fetch(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(json) }));
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
-  let messages = null;
   for (;;) {
     const { value, done } = await reader.read().catch(() => {
-      throw new Error(t('chat.interrupted'));
+      throw new Error(interrupted);
     });
     buffer += value ?? '';
     const lines = buffer.split('\n');
@@ -55,16 +54,37 @@ async function askChat(id, question, onText) {
       try {
         event = JSON.parse(line);
       } catch {
-        throw new Error(t('chat.interrupted'));
+        throw new Error(interrupted);
       }
       if (event.error) throw new Error(event.error);
-      if (event.text) onText(event.text);
-      if (event.messages) messages = event.messages;
+      onEvent(event);
     }
     if (done) break;
   }
-  if (!messages) throw new Error(t('chat.interrupted'));
+}
+
+async function askChat(id, question, onText) {
+  const interrupted = t('chat.interrupted');
+  let messages = null;
+  await readEvents(`/articles/${id}/chat`, { question }, interrupted, (event) => {
+    if (event.text) onText(event.text);
+    if (event.messages) messages = event.messages;
+  });
+  if (!messages) throw new Error(interrupted);
   return messages;
+}
+
+// onPartial gets the title and the beginning of the body (each time the whole of it so far) until the saved article arrives
+async function translate(id, full, onPartial) {
+  const interrupted = t('translation.interrupted');
+  const partial = {};
+  let article = null;
+  await readEvents(`/articles/${id}/translate`, { full }, interrupted, (event) => {
+    if (event.article) article = event.article;
+    else onPartial({ ...Object.assign(partial, event) });
+  });
+  if (!article) throw new Error(interrupted);
+  return { article };
 }
 
 const query = (params) => {
@@ -99,7 +119,7 @@ export const api = {
   setRead: (id, read) => request(`/articles/${id}/read`, { method: 'POST', json: { read } }),
   setBookmark: (id, bookmarked) => request(`/articles/${id}/bookmark`, { method: 'POST', json: { bookmarked } }),
   fullText: (id) => request(`/articles/${id}/fulltext`, { method: 'POST' }),
-  translate: (id, full) => request(`/articles/${id}/translate`, { method: 'POST', json: { full } }),
+  translate,
   reorder: (fields) => request('/order', { method: 'PUT', json: fields }),
   home: () => request('/home'),
   recommendedArticles: () => request('/home/recommended'),

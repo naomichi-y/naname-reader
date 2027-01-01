@@ -116,6 +116,21 @@ export function useSyncedScroll(refA, refB, key) {
       while (el.children.length === 1 && el.firstElementChild.children.length) el = el.firstElementChild;
       return [...el.children];
     };
+    const hasOwnText = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+    // A translation still being made ends partway, maybe inside containers: the last element of each level is opened, so that it is not matched with the whole of its original
+    const partialPairs = (original, translated) => {
+      const pairs = [...translated.children].slice(0, original.children.length).map((el, i) => [original.children[i], el]);
+      const [src, dst] = pairs.at(-1) ?? [];
+      if (!src?.children.length || hasOwnText(src)) return pairs;
+      return [...pairs.slice(0, -1), ...partialPairs(src, dst)];
+    };
+    const matched = () => {
+      const original = a.querySelector('.content');
+      const translated = b.querySelector('.content[data-partial]');
+      if (!original || !translated) return { partial: false, original: blocks(a), translated: blocks(b) };
+      const pairs = partialPairs(original, translated);
+      return { partial: true, original: pairs.map(([el]) => el), translated: pairs.map(([, el]) => el) };
+    };
     const topOf = (pane, el) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
 
     const sync = (from, to) => {
@@ -123,8 +138,8 @@ export function useSyncedScroll(refA, refB, key) {
         const max = from.scrollHeight - from.clientHeight;
         to.scrollTop = max > 0 ? (from.scrollTop / max) * (to.scrollHeight - to.clientHeight) : 0;
       };
-      const src = blocks(from);
-      const dst = blocks(to);
+      const { partial, original, translated } = matched();
+      const [src, dst] = from === a ? [original, translated] : [translated, original];
       if (!src.length || src.length !== dst.length) return byRatio();
 
       const y = from.scrollTop;
@@ -133,8 +148,9 @@ export function useSyncedScroll(refA, refB, key) {
         to.scrollTop = firstTop > 0 ? (y / firstTop) * topOf(to, dst[0]) : 0;
         return;
       }
-      const i = src.findIndex((el) => topOf(from, el) + el.offsetHeight > y);
-      if (i < 0) return byRatio();
+      let i = src.findIndex((el) => topOf(from, el) + el.offsetHeight > y);
+      if (i < 0 && !partial) return byRatio();
+      if (i < 0) i = src.length - 1;
       const progress = Math.min(Math.max((y - topOf(from, src[i])) / (src[i].offsetHeight || 1), 0), 1);
       to.scrollTop = topOf(to, dst[i]) + progress * dst[i].offsetHeight;
     };
@@ -167,7 +183,7 @@ export function useSyncedScroll(refA, refB, key) {
   }, [refA, refB, key]);
 }
 
-export function TranslationPane({ paneRef, size, title, html, cut, error, loading }) {
+export function TranslationPane({ paneRef, size, title, html, partial, cut, error, loading }) {
   const language = useLanguage();
   return (
     <>
@@ -179,7 +195,7 @@ export function TranslationPane({ paneRef, size, title, html, cut, error, loadin
           {title && <h1>{title}</h1>}
           {html && (
             <CutNotice show={Boolean(cut)}>
-              <div className="content" dangerouslySetInnerHTML={{ __html: html }} />
+              <div className="content" data-partial={partial || undefined} dangerouslySetInnerHTML={{ __html: html }} />
             </CutNotice>
           )}
           {error && <p className="dialog-error">{error}</p>}

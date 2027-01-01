@@ -86,7 +86,7 @@ The list is a dialog that also opens from "Keyboard shortcuts" in the account me
 | `POST /api/articles/:id/bookmark` | Set the bookmark (`bookmarked`) |
 | `POST /api/bookmarks/clear` | Removes every bookmark. Returns the number removed (`changed`) |
 | `POST /api/articles/:id/fulltext` | Fetch the full text from the original page and save it |
-| `POST /api/articles/:id/translate` | Translate (the full text if `full` is true) |
+| `POST /api/articles/:id/translate` | Translate (the full text if `full` is true). The response is `application/x-ndjson`, one JSON object per line: `{ "title": … }` and `{ "html": … }` (the whole translation so far, each time it grows), then `{ "article": … }` with the saved article, or `{ "error": … }`. Failures found before the engine is called (no engine, no full text) are ordinary JSON errors (400) |
 | `POST /api/articles/:id/summarize` | Summarize ([summary.md](summary.md)) |
 | `GET /api/articles/:id/chat`, `POST /api/articles/:id/chat` | The saved chat of the article, and asking a question ([chat.md](chat.md)) |
 | `POST /api/mark-read` | Mark all unread articles in the given scope as read at once. Records that they were read with "Mark all read" |

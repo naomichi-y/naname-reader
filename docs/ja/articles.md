@@ -86,7 +86,7 @@
 | `POST /api/articles/:id/bookmark` | ブックマークを設定（`bookmarked`） |
 | `POST /api/bookmarks/clear` | すべてのブックマークを外す。外した件数（`changed`）を返す |
 | `POST /api/articles/:id/fulltext` | 元ページから全文を取得して保存 |
-| `POST /api/articles/:id/translate` | 翻訳（`full` が true なら全文） |
+| `POST /api/articles/:id/translate` | 翻訳（`full` が true なら全文）。応答は `application/x-ndjson` で、1 行に 1 つの JSON。`{ "title": … }` と `{ "html": … }`（増えるたびに、そこまでの訳の全体）、そのあとに保存済みの記事の `{ "article": … }`、または `{ "error": … }`。エンジンを呼ぶ前に分かる失敗（エンジンが未選択、全文がない）は、通常の JSON のエラー（400） |
 | `POST /api/articles/:id/summarize` | 要約（[summary.md](summary.md)） |
 | `GET /api/articles/:id/chat`、`POST /api/articles/:id/chat` | 記事の保存済みのチャットと、質問（[chat.md](chat.md)） |
 | `POST /api/mark-read` | 指定した範囲の未読をまとめて既読にする。「すべて既読にする」で既読にしたと記録する |
