@@ -355,7 +355,7 @@ export default function App() {
           const current = () => selectedIdRef.current === item.id;
           try {
             const full = await api.fullText(item.id);
-            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article } : a));
+            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article, read_at: a.read_at } : a));
           } catch {
           } finally {
             if (current()) setFullLoading(false);
