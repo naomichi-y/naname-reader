@@ -200,6 +200,43 @@ test('an article that is already read can be marked as unread while the time of 
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+test('an article marked as unread stays unread when it was opened twice before and the first opening is recorded late, and when it is opened again while the toggle is on its way', async ({ page, app }) => {
+  const readAt = () => app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at;
+  const row = page.locator('.list .item', { hasText: 'Last week in review' });
+  const unread = page.locator('.preview').getByRole('button', { name: 'Mark as read' });
+  let slow = (body, n) => body.read && n === 1;
+  let asked = 0;
+  let answered = 0;
+  await page.route('**/api/articles/*/read', async (route) => {
+    if (slow(route.request().postDataJSON(), ++asked)) await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fallback();
+  });
+  page.on('response', (res) => {
+    if (/\/api\/articles\/\d+\/read$/.test(res.url())) answered++;
+  });
+  await page.addInitScript(() => localStorage.setItem('unreadOnly', '0'));
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await row.click();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await page.keyboard.press('m');
+  await expect(unread).toBeVisible();
+  await expect.poll(() => answered).toBe(3);
+  expect(readAt()).toBeNull();
+
+  app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE id = ?").run(Date.now(), app.ids.old);
+  slow = (body) => !body.read;
+  await page.reload();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await expect.poll(() => answered).toBe(4);
+  await page.keyboard.press('m');
+  await row.click();
+  await expect(unread).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(answered).toBe(5);
+  expect(readAt()).toBeNull();
+});
+
 test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {
   await page.goto('/bookmarks');
   await expect(page.getByRole('button', { name: 'Remove all' })).toBeDisabled();
