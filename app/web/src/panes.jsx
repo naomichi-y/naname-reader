@@ -117,9 +117,10 @@ function TranslationOnlyToggle({ paneRef, only }) {
     const before = top();
     const scrolled = pane.scrollTop > 0;
     flushSync(() => translationOnlyStore.set(!only));
-    localStorage.setItem('translationOnly', only ? '0' : '1');
     // The icons and the summary move between the panes, so keep the line being read in its place
     if (scrolled && Number.isFinite(before)) pane.scrollTop += top() - before;
+    // Last: where the browser refuses to save, the view has still switched in place
+    localStorage.setItem('translationOnly', only ? '0' : '1');
   };
   return (
     <button className="pane-close" title={label} aria-label={label} onClick={toggle}>
