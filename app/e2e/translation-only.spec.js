@@ -201,3 +201,18 @@ test('a translation that opens alone starts at the paragraph of the original tha
   await expect(preview.locator('.pane.translation')).toHaveCount(0);
   await expect.poll(() => firstVisible(preview.locator('.pane'))).toBe(11);
 });
+
+test('an article that was closed and is opened again starts from the top, not where it was read before', async ({ page, app }) => {
+  translated(app, app.ids.lambda);
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  const pane = page.locator('.preview .pane');
+  await expect(pane.getByText('Original 0.')).toBeVisible();
+  await pane.evaluate((el) => (el.scrollTop = el.querySelectorAll('.content p')[12].getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 20));
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: '← Back to list' }).click();
+  await page.locator('.list .item', { hasText: 'AWS Lambda update' }).click();
+  await expect(pane.getByText('Original 0.')).toBeVisible();
+  await page.waitForTimeout(200);
+  expect(await pane.evaluate((el) => el.scrollTop)).toBe(0);
+});

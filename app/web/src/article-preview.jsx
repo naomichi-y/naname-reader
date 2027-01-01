@@ -80,7 +80,7 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
   const translationOnly = useTranslationOnly() && translationShown && canTranslationOnly;
   const originalPane = useRef(null);
   const translationPane = useRef(null);
-  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}-${translationOnly}-${Boolean(translation)}`, articleId);
+  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}-${translationOnly}-${Boolean(translation)}-${Boolean(article?.full_html)}`, articleId);
 
   // The button that opens the dialog moves between the panes with "translation only", so the one that was pressed may be gone when the dialog closes: the focus goes to the one that is there
   const openButton = useRef(null);

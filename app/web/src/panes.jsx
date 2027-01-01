@@ -178,16 +178,18 @@ export function useSyncedScroll(refA, refB, key, scope) {
   useEffect(() => {
     const a = refA.current;
     const b = refB.current;
+    // An article that was closed starts from the top when it is opened again
+    if ((!a && !b) || held.current?.scope !== scope) held.current = null;
     if (!a && !b) return;
     if (!a || !b) {
       const pane = a || b;
-      if (held.current?.scope !== scope) held.current = null;
       // Not in a frame callback: the pane may be gone by the next frame
       const record = () => {
-        if (blocks(pane).length) held.current = { scope, at: positionOf(pane) };
+        if (blocks(pane).length) held.current = { scope, pane, at: positionOf(pane) };
       };
-      // A translation that is still being made keeps the position until its text is there (the key changes then)
-      if (held.current && blocks(pane).length) scrollTo(pane, held.current.at);
+      // Only a position of the other pane is taken over: this one is where it is (its text may have changed, and the key with it).
+      // A translation that is still being made keeps the position until its text is there
+      if (held.current && held.current.pane !== pane && blocks(pane).length) scrollTo(pane, held.current.at);
       record();
       pane.addEventListener('scroll', record, { passive: true });
       return () => pane.removeEventListener('scroll', record);
