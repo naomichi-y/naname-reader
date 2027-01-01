@@ -541,7 +541,7 @@ a { color: var(--accent); }
 
 .reader {
   width: min(1100px, 96vw);
-  height: 92vh;
+  height: 92dvh;
   max-height: none;
   padding: 0;
   border: 1px solid var(--border);
@@ -653,7 +653,7 @@ a { color: var(--accent); }
   .preview article { padding: 0 16px 40px; }
   .preview-bar { padding: 10px 16px; }
   .preview h1, .reader h1 { font-size: 20px; }
-  .reader { width: 100vw; height: 100vh; max-width: none; border: 0; border-radius: 0; }
+  .reader { width: 100vw; height: 100dvh; max-width: none; border: 0; border-radius: 0; }
   .reader article { padding: 0 16px 40px; }
   .chat-head { cursor: default; touch-action: auto; }
   :root:has(.chat) .notice { top: 12px; bottom: auto; }
