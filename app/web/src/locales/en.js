@@ -325,6 +325,8 @@ export default {
   'translation.interrupted': 'The translation was interrupted. Show it again to see the rest.',
   'translation.loading': 'Translating…',
   'translation.pane_label': '{language} translation',
+  'translation.show_both': 'Show original too',
+  'translation.show_only': 'Show translation only',
   'translation.show_original_only': 'Show original only',
   'translation.show_translation': 'Show {language} translation',
   'translation.split.aria': 'Split between original and translation',

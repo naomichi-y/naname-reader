@@ -128,3 +128,77 @@ test('the full-text dialog also shows the paragraphs translated so far', async (
   await expect(pane.locator('.content p')).toHaveCount(2);
   await expect(pane.getByText('Translating…')).toBeVisible();
 });
+
+test('completing the translation does not pull back an original that was read further', async ({ page, app }) => {
+  await open(page, app);
+  await show(page, page.locator('.preview'));
+  const original = page.locator('.preview .pane').first();
+  const pane = page.locator('.preview .pane.translation');
+  await write(page, { title: 'Translated title', html: `<div>${paragraphs(0, 6, 'Translated')}</div>` });
+  await expect(pane.locator('.content p')).toHaveCount(6);
+  await original.hover();
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => firstVisible(original)).toBeGreaterThan(8);
+  await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const before = await original.evaluate((el) => el.scrollTop);
+  await write(page, finished(app, `<div>${paragraphs(0, 20, 'Translated')}</div>`));
+  await page.evaluate(() => window.translation.close());
+  await expect(pane.locator('.content p')).toHaveCount(20);
+  await page.waitForTimeout(200);
+  expect(await original.evaluate((el) => el.scrollTop)).toBe(before);
+});
+
+const scrollToParagraph = (pane, index) =>
+  pane.evaluate((el, i) => (el.scrollTop = el.querySelectorAll('.content p')[i].getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + 10), index);
+
+test('a translation shown alone moves to the paragraph that was being read once it is translated that far, and not if it was scrolled before that', async ({ page, app }) => {
+  await page.addInitScript(() => localStorage.setItem('translationOnly', '1'));
+  await open(page, app);
+  const preview = page.locator('.preview');
+  const pane = preview.locator('.pane.translation');
+  const part = async (count) => {
+    await write(page, { title: 'Translated title', html: `<div>${paragraphs(0, count, 'Translated')}</div>` });
+    await expect(pane.locator('.content p')).toHaveCount(count);
+    await page.waitForTimeout(100);
+  };
+  await scrollToParagraph(preview.locator('.pane'), 8);
+  await page.waitForTimeout(200);
+  await show(page, preview);
+  await part(3);
+  expect(await pane.evaluate((el) => el.scrollTop)).toBe(0);
+  await part(19);
+  expect(await firstVisible(pane)).toBe(8);
+
+  await pane.getByRole('button', { name: 'Close Japanese translation' }).click();
+  await expect(pane).toHaveCount(0);
+  await expect.poll(() => firstVisible(preview.locator('.pane'))).toBe(8);
+
+  await page.reload();
+  await streamByHand(page);
+  await expect(preview.getByText('Original 0.')).toBeVisible();
+  await scrollToParagraph(preview.locator('.pane'), 12);
+  await page.waitForTimeout(200);
+  await show(page, preview);
+  await part(11);
+  await scrollToParagraph(pane, 1);
+  await page.waitForTimeout(200);
+  await part(20);
+  expect(await firstVisible(pane)).toBe(1);
+});
+
+test('closing a translation that was read alone while it ends inside a section brings the original back at the same paragraph', async ({ page, app }) => {
+  await page.addInitScript(() => localStorage.setItem('translationOnly', '1'));
+  const section = (from, to, text) => `<section>${paragraphs(from, to, text)}</section>`;
+  await open(page, app, false, `<div>${section(0, 15, 'Original')}${section(15, 30, 'Original')}</div>`);
+  const preview = page.locator('.preview');
+  const pane = preview.locator('.pane.translation');
+  await show(page, preview);
+  await write(page, { title: 'Translated title', html: `<div>${section(0, 14, 'Translated')}</div>` });
+  await expect(pane.locator('.content p')).toHaveCount(14);
+  await scrollToParagraph(pane, 4);
+  await page.waitForTimeout(200);
+  expect(await firstVisible(pane)).toBe(4);
+  await pane.getByRole('button', { name: 'Close Japanese translation' }).click();
+  await expect(pane).toHaveCount(0);
+  await expect.poll(() => firstVisible(preview.locator('.pane'))).toBe(4);
+});

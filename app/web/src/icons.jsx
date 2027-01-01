@@ -52,6 +52,14 @@ export function TranslateIcon() {
   );
 }
 
+export function SplitIcon({ split }) {
+  return (
+    <Icon>
+      <path d={`M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z${split ? 'M2.5 8h11' : 'M5 6h6M5 10h6'}`} />
+    </Icon>
+  );
+}
+
 export function SummaryIcon() {
   return (
     <Icon>

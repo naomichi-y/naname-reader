@@ -325,6 +325,8 @@ export default {
   'translation.interrupted': '翻訳が途中で途切れました。もう一度訳を表示すると、続きを確認できます。',
   'translation.loading': '翻訳中…',
   'translation.pane_label': '{language}訳',
+  'translation.show_both': '原文も表示',
+  'translation.show_only': '訳だけを表示',
   'translation.show_original_only': '原文だけを表示',
   'translation.show_translation': '{language}訳も表示',
   'translation.split.aria': '原文と訳の分け方',
