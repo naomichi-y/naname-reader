@@ -230,7 +230,7 @@ export default function App() {
       if (Boolean(target.read_at) === read) {
         // Opening an article that is already read records when it was last opened. A toggle is not dropped while it is sent, and its failure is not reported
         // Not while a toggle is on its way: the article was loaded as read before that toggle, and may be unread by now
-        if (auto && !readPending.current.has(target.id)) sendRead(target.id, true).catch(() => {});
+        if (auto && !readPending.current.has(target.id)) sendRead(target.id, true).then(() => settle('read'), () => {});
         return;
       }
       if (readPending.current.has(target.id)) return;
