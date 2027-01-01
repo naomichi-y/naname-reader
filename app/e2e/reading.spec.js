@@ -172,6 +172,29 @@ test('"Recently read" lists the opened articles, the last one opened first, and 
   await expect(items(page)).toHaveText(['Budget plan for next year', 'AWS Lambda update']);
 });
 
+test('an article that is already read can be marked as unread while the time of opening it is still being recorded, and a failure to record it is not reported', async ({ page, app }) => {
+  let failing = false;
+  await page.route('**/api/articles/*/read', async (route) => {
+    if (failing) return route.fulfill({ status: 500, json: { error: 'Could not save' } });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.fallback();
+  });
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await page.keyboard.press('m');
+  await expect(page.locator('.preview').getByRole('button', { name: 'Mark as read' })).toBeVisible();
+  await expect.poll(() => app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
+
+  app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE id = ?").run(Date.now(), app.ids.old);
+  failing = true;
+  const refused = page.waitForResponse((res) => /\/api\/articles\/\d+\/read$/.test(res.url()) && res.status() === 500);
+  await page.reload();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await refused;
+  await page.waitForTimeout(200);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {
   await page.goto('/bookmarks');
   await expect(page.getByRole('button', { name: 'Remove all' })).toBeDisabled();

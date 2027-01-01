@@ -204,10 +204,9 @@ export default function App() {
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
 
-  const applyRead = useCallback((id, feedId, readAt, changed) => {
+  const applyRead = useCallback((id, feedId, readAt) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
     setArticle((a) => (a && a.id === id ? { ...a, read_at: readAt } : a));
-    if (!changed) return;
     setFeeds((list) =>
       list.map((f) => (f.id === feedId ? { ...f, unread: Math.max(0, f.unread + (readAt ? -1 : 1)) } : f)),
     );
@@ -219,14 +218,17 @@ export default function App() {
   scopeRef.current = scope;
   const setRead = useCallback(
     async (target, read, { auto = false } = {}) => {
-      const changed = Boolean(target.read_at) !== read;
-      // Opening an article that is already read is still sent: it records when the article was last opened
-      if ((!changed && !auto) || readPending.current.has(target.id)) return;
+      if (Boolean(target.read_at) === read) {
+        // Opening an article that is already read records when it was last opened. Nothing on the screen waits for it: it does not hold back a toggle, and its failure is not reported
+        if (auto) api.setRead(target.id, true).catch(() => {});
+        return;
+      }
+      if (readPending.current.has(target.id)) return;
       readPending.current.add(target.id);
       const screen = scopeRef.current;
       try {
         const { read_at } = await api.setRead(target.id, read);
-        applyRead(target.id, target.feed_id, read_at, changed);
+        applyRead(target.id, target.feed_id, read_at);
         settle('read');
       } catch (err) {
         // Marking as read on opening was not asked for: once another screen is open, its failure says nothing to the user there
