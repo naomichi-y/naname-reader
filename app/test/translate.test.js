@@ -3,7 +3,9 @@ import './helpers/env-bedrock.js';
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
+import { Hono } from 'hono';
 import { stubFetch } from './helpers/fetch.js';
+import { installAiApi } from '../server/api-ai.js';
 import { translateTitle, translateHtml, saveTranslatedBody, MAX_BODY_CHARS, usageReport, TranslateError } from '../server/translate.js';
 import { HTML_MAX_CHARS } from '../server/limits.js';
 import { splitHtml } from '../server/split-html.js';
@@ -163,7 +165,7 @@ test('LLM: a title reply not in the expected format is used whole as the transla
   assert.deepEqual(await translateTitle('Hello', meta, 'ja'), { text: 'Konnichiwa', source: null });
 });
 
-test('LLM: the body is split into chunks of 8KB or less and code blocks (pre) are returned as is without being sent; unrequested wrappers are stripped and the returned HTML is sanitized', async () => {
+test('LLM: the body is split into chunks of about 3KB and code blocks (pre) are returned as is without being sent; unrequested wrappers are stripped and the returned HTML is sanitized', async () => {
   const paragraph = `<p>${'x'.repeat(3 * 1024)}</p>`;
   net = stubFetch((url, init) => {
     const source = JSON.parse(init.body).messages[0].content.replace(/^<source>\n|\n<\/source>$/g, '');
@@ -171,7 +173,7 @@ test('LLM: the body is split into chunks of 8KB or less and code blocks (pre) ar
   });
   const { html: result } = await translateHtml(`${paragraph.repeat(5)}<pre><code>npm install</code></pre>`, 'https://example.com/', meta, 'en');
 
-  assert.equal(net.calls.length, 3, 'five 3KB paragraphs split into 2, 2 and the rest');
+  assert.equal(net.calls.length, 5, 'one for each 3KB paragraph');
   assert.match(bodyOf(net.calls[0]).system, /into English/);
   assert.ok(net.calls.every((call) => !bodyOf(call).messages[0].content.includes('<pre')), 'pre is not translated, so it is not sent (sending it would be billed)');
   assert.equal((result.match(/<p>/g) || []).length, 5);
@@ -179,7 +181,7 @@ test('LLM: the body is split into chunks of 8KB or less and code blocks (pre) ar
   assert.doesNotMatch(result, /```|<script|<source>|translate=/);
 
   const [call] = calls();
-  assert.deepEqual([call.engine, call.part, call.requests, call.input_tokens, call.output_tokens], ['llm', 'body', 3, 3000, 1200]);
+  assert.deepEqual([call.engine, call.part, call.requests, call.input_tokens, call.output_tokens], ['llm', 'body', 5, 5000, 2000]);
 });
 
 test('LLM: a refusal or a truncated translation is not used; it becomes an error and is recorded', async () => {
@@ -327,14 +329,14 @@ test('LLM: when one body chunk fails the remaining chunks are not sent, and the 
   let n = 0;
   net = stubFetch(async () => {
     const mine = ++n;
-    // Only the second is truncated. The other 3 respond after it
+    // Only the second is truncated. The other 7 respond after it
     if (mine !== 2) await new Promise((resolve) => setTimeout(resolve, 30));
     return json(mine === 2 ? message('<p>cut off here', { stop_reason: 'max_tokens' }) : message('<p>translated</p>'));
   });
   await assert.rejects(translateHtml(html, 'https://example.com/', meta), (err) => err instanceof TranslateError && /got cut off/.test(err.message));
-  assert.equal(net.calls.length, 4, 'the remaining 8 are not sent once the failure is known');
+  assert.equal(net.calls.length, 8, 'the remaining 4 are not sent once the failure is known');
   const [call] = calls();
-  assert.deepEqual([call.requests, call.input_tokens, call.output_tokens, Boolean(call.error)], [4, 4000, 1600, true], 'all 4 that were sent are recorded');
+  assert.deepEqual([call.requests, call.input_tokens, call.output_tokens, Boolean(call.error)], [8, 8000, 3200, true], 'all 8 that were sent are recorded');
 });
 
 test('usage is aggregated by month, source and engine, and the estimated cost uses the unit price of the engine used (tokens for LLM, characters for Google and DeepL)', () => {
@@ -475,4 +477,130 @@ test('a translation whose links make it too long is refused with a reason, and a
   net = stubFetch(() => json(message('<p>translated</p>')));
   const long = `<pre>${'x'.repeat(HTML_MAX_CHARS)}</pre>`;
   assert.ok((await translateHtml(`${long}<p>Hello</p>`, base, meta)).html.length > HTML_MAX_CHARS);
+});
+
+test('a chunk is filled up to its own size, while one longer paragraph and the text beside inline elements are kept whole up to the limit', () => {
+  const p = `<p>${'x'.repeat(93)}</p>`;
+  const long = `<p>${'y'.repeat(493)}</p>`;
+  const sent = (html) => splitHtml(html, 1000, Infinity, Infinity, 200).pieces.filter((piece) => 'html' in piece).map((piece) => piece.html);
+  assert.deepEqual(sent(p.repeat(3) + long), [p + p, p, long]);
+  assert.deepEqual(sent(`<div>${p.repeat(4)}</div>`), [p + p, p + p], 'a container is opened');
+  const inline = `<div>${`${'z'.repeat(100)}<b>b</b>`.repeat(4)}</div>`;
+  assert.deepEqual(sent(inline), [inline]);
+});
+
+test('a long body of wide characters is sent in larger chunks rather than being cut by the limit on requests', () => {
+  const p = `<p>${'あ'.repeat(600)}</p>`;
+  const count = Math.floor(MAX_BODY_CHARS / p.length);
+  const { pieces, cut } = splitHtml(p.repeat(count), 8192, MAX_BODY_CHARS, 200, 3072);
+  assert.equal(cut, false);
+  assert.ok(pieces.length <= 100, `${pieces.length} requests`);
+});
+
+const until = async (check) => {
+  for (let i = 0; i < 500 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(check(), 'timed out');
+};
+// Each request waits until the test answers it. Chunks are told apart by the first letter of their text
+const answerByHand = () => {
+  const waiting = new Map();
+  net = stubFetch((url, init) => {
+    const { content } = JSON.parse(init.body).messages[0];
+    const name = content.startsWith('<title>') ? 'title' : content.match(/<p>(\w)/)[1];
+    return new Promise((resolve) => waiting.set(name, (text, over) => resolve(json(message(text, over)))));
+  });
+  return waiting;
+};
+const long = (letter) => `<p>${letter.repeat(3 * 1024)}</p>`;
+
+test('the translation is passed on from the start as its chunks arrive, without skipping one that is missing, sanitized and with its tags closed', async () => {
+  const waiting = answerByHand();
+  const partials = [];
+  const translating = translateHtml(`<div>${long('a')}<pre>code</pre>${long('b')}${long('c')}${long('d')}</div>`, 'https://example.com/', meta, 'ja', (html) => partials.push(html));
+  await until(() => waiting.size === 4);
+  waiting.get('b')('<p>B</p>');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(partials, [], 'the first one is still missing');
+  waiting.get('a')('<p>A<script>alert(1)</script></p>');
+  await until(() => partials.length === 1);
+  assert.equal(partials[0].replace(/\n/g, ''), '<div><p>A</p><pre>code</pre><p>B</p></div>');
+  waiting.get('c')('<p>C</p>');
+  await until(() => partials.length === 2);
+  waiting.get('d')('<p>D</p>');
+  const { html } = await translating;
+  assert.equal(html.replace(/\n/g, ''), '<div><p>A</p><pre>code</pre><p>B</p><p>C</p><p>D</p></div>');
+  assert.equal(partials.length, 2, 'the whole translation is returned, not passed on as a part');
+});
+
+const api = new Hono();
+installAiApi(api);
+api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
+let guid = 0;
+const newArticle = (content) => {
+  db.prepare("INSERT OR IGNORE INTO feeds (url, created_at) VALUES ('http://203.0.113.20/progress.xml', 0)").run();
+  const { id } = db.prepare("SELECT id FROM feeds WHERE url = 'http://203.0.113.20/progress.xml'").get();
+  return Number(db.prepare("INSERT INTO articles (feed_id, guid, title, content_html, published_at, created_at) VALUES (?, ?, 'Hello', ?, 0, 0)").run(id, `p${++guid}`, content).lastInsertRowid);
+};
+const ask = async (id) => {
+  const res = await api.request(`/articles/${id}/translate`, { method: 'POST', body: '{}' });
+  const events = [];
+  const read = (async () => {
+    let text = '';
+    const decoder = new TextDecoder();
+    for await (const chunk of res.body) {
+      text += decoder.decode(chunk, { stream: true });
+      const lines = text.split('\n');
+      text = lines.pop();
+      events.push(...lines.map((line) => JSON.parse(line)));
+    }
+  })();
+  return { status: res.status, events, read };
+};
+
+test('the API sends the title, the translation so far and then the saved article; a request that joins partway gets what there is and calls nothing', async () => {
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('language', 'ja')").run();
+  const waiting = answerByHand();
+  const id = newArticle(long('a') + long('b'));
+  const first = await ask(id);
+  await until(() => waiting.has('title'));
+  waiting.get('title')('<lang>en</lang><translation>T</translation>');
+  await until(() => waiting.has('b'));
+  waiting.get('a')('<p>A</p>');
+  await until(() => first.events.length === 2);
+  assert.deepEqual([first.events[0], first.events[1].html.trim()], [{ title: 'T' }, '<p>A</p>']);
+
+  const second = await ask(id);
+  await until(() => second.events.length === 1);
+  assert.deepEqual([second.events[0].title, second.events[0].html.trim()], ['T', '<p>A</p>']);
+  waiting.get('b')('<p>B</p>');
+  await Promise.all([first.read, second.read]);
+  for (const { events } of [first, second]) {
+    const { article } = events.at(-1);
+    assert.deepEqual([article.translated_title, article.translated_html.replace(/\n/g, '')], ['T', '<p>A</p><p>B</p>']);
+  }
+  assert.equal(net.calls.length, 3);
+});
+
+test('a failure partway ends with the reason, and the part that was shown is not saved', async () => {
+  const waiting = answerByHand();
+  const id = newArticle(long('a') + long('b'));
+  const { events, read } = await ask(id);
+  await until(() => waiting.has('title'));
+  waiting.get('title')('<lang>en</lang><translation>T</translation>');
+  await until(() => waiting.has('b'));
+  waiting.get('a')('<p>A</p>');
+  await until(() => events.length === 2);
+  waiting.get('b')('<p>cut', { stop_reason: 'max_tokens' });
+  await read;
+  assert.match(events.at(-1).error, /got cut off/);
+  assert.equal(db.prepare('SELECT translated_html FROM articles WHERE id = ?').get(id).translated_html, null);
+});
+
+test('an article that turns out to be in the translation language sends no title and no body, only the article', async () => {
+  const waiting = answerByHand();
+  const { events, read } = await ask(newArticle(long('a')));
+  await until(() => waiting.has('title'));
+  waiting.get('title')('<lang>ja</lang><translation>Hello</translation>');
+  await read;
+  assert.deepEqual([events.length, events[0].article.same_language, net.calls.length], [1, true, 1]);
 });

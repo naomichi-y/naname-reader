@@ -30,9 +30,12 @@ export const google = {
     return { text: translation.translatedText, source: translation.detectedSourceLanguage?.toLowerCase() || null };
   },
 
-  async html(chunks, target, use) {
+  async html(chunks, target, use, model, onChunk) {
     const out = [];
-    for (const chunk of chunks) out.push((await send(chunk, 'html', target, use)).translatedText);
+    for (const chunk of chunks) {
+      out.push((await send(chunk, 'html', target, use)).translatedText);
+      onChunk(out.length - 1, out.at(-1));
+    }
     return out;
   },
 };

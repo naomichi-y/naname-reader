@@ -33,9 +33,12 @@ export const deepl = {
     return { text: translation.text, source: translation.detected_source_language?.toLowerCase() || null };
   },
 
-  async html(chunks, target, use) {
+  async html(chunks, target, use, model, onChunk) {
     const out = [];
-    for (const chunk of chunks) out.push((await send(chunk, true, target, use)).text);
+    for (const chunk of chunks) {
+      out.push((await send(chunk, true, target, use)).text);
+      onChunk(out.length - 1, out.at(-1));
+    }
     return out;
   },
 };

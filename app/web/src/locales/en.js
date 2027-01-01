@@ -322,6 +322,7 @@ export default {
   'summary.summarize_in': 'Summarize in {language}',
   'translation.close_pane': 'Close {language} translation',
   'translation.cut_notice': 'This article is long, so only its first part was translated. Read the rest in the original.',
+  'translation.interrupted': 'The translation was interrupted. Show it again to see the rest.',
   'translation.loading': 'Translating…',
   'translation.pane_label': '{language} translation',
   'translation.show_original_only': 'Show original only',

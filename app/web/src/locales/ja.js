@@ -322,6 +322,7 @@ export default {
   'summary.summarize_in': '{language}で要約する',
   'translation.close_pane': '{language}訳を閉じる',
   'translation.cut_notice': '記事が長いため、翻訳は途中までです。続きは原文でお読みください。',
+  'translation.interrupted': '翻訳が途中で途切れました。もう一度訳を表示すると、続きを確認できます。',
   'translation.loading': '翻訳中…',
   'translation.pane_label': '{language}訳',
   'translation.show_original_only': '原文だけを表示',
