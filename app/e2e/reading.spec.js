@@ -276,13 +276,15 @@ test('the read state and the bookmark shown are kept when the full text arrives 
   const preview = page.locator('.preview');
   app.db.prepare("UPDATE articles SET url = 'http://127.0.0.1/a', full_html = NULL WHERE id = ?").run(app.ids.old);
   let loaded;
+  let release;
+  const toggled = new Promise((resolve) => (release = resolve));
   await page.route(`**/api/articles/${app.ids.old}`, async (route) => {
     const response = await route.fetch();
     loaded = (await response.json()).article;
     await route.fulfill({ response });
   });
   await page.route('**/api/articles/*/fulltext', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await toggled;
     await route.fulfill({ json: { article: { ...loaded, full_html: '<p>The full text of the week</p>' } } });
   });
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
@@ -291,6 +293,7 @@ test('the read state and the bookmark shown are kept when the full text arrives 
   await expect(preview.getByRole('button', { name: 'Mark as read' })).toBeVisible();
   await page.keyboard.press('b');
   await expect(preview.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
+  release();
   await expect(preview).toContainText('The full text of the week');
   await expect(preview.getByRole('button', { name: 'Mark as read' })).toBeVisible();
   await expect(preview.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
