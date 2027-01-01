@@ -118,3 +118,62 @@ test('on a narrow screen the buttons of the translation pane do not cover its ti
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shot(page, 'narrow');
 });
+
+test('closing a translation that was read alone brings the original back at the same paragraph, with × and with "show original only"', async ({ page, app }) => {
+  translated(app, app.ids.lambda);
+  await page.addInitScript(() => localStorage.setItem('translationOnly', '1'));
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  const preview = page.locator('.preview');
+  const close = [() => preview.getByRole('button', { name: 'Close Japanese translation' }), () => preview.getByRole('button', { name: 'Show original only' })];
+  for (const button of close) {
+    await show(preview);
+    const pane = preview.locator('.pane.translation');
+    await expect(preview.locator('.pane')).toHaveCount(1);
+    await pane.evaluate((el) => (el.scrollTop = el.querySelectorAll('.content p')[12].getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 20));
+    await page.waitForTimeout(200);
+    expect(await firstVisible(pane)).toBe(11);
+    await button().click();
+    await expect(preview.locator('.pane.translation')).toHaveCount(0);
+    await expect.poll(() => firstVisible(preview.locator('.pane'))).toBe(11);
+    await preview.locator('.pane').evaluate((el) => (el.scrollTop = 0));
+  }
+});
+
+test('the button is not shown where the original is shown anyway, so that the saved choice does not change unseen', async ({ page, app }) => {
+  app.db
+    .prepare("UPDATE articles SET source_lang = 'en', translation_lang = 'ja', url = NULL, content_html = '', full_html = NULL, translated_title = 'Translated title' WHERE id = ?")
+    .run(app.ids.lambda);
+  await page.addInitScript(() => localStorage.setItem('translationOnly', '1'));
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  const preview = page.locator('.preview');
+  await expect(preview.getByText('Could not get the text.')).toBeVisible();
+  await show(preview);
+  await expect(preview.locator('.pane')).toHaveCount(2);
+  await expect(both(preview)).toHaveCount(0);
+  await expect(only(preview)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('translationOnly'))).toBe('1');
+});
+
+test('with the keyboard, the focus stays on the translation icon when it moves to the other pane, and returns to the button that opened the dialog', async ({ page, app }) => {
+  translated(app, app.ids.lambda);
+  await page.addInitScript(() => localStorage.setItem('translationOnly', '1'));
+  await page.goto(`/feeds/articles/${app.ids.lambda}`);
+  const preview = page.locator('.preview');
+  await preview.getByRole('button', { name: 'Show Japanese translation' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(preview.locator('.pane.translation')).toHaveCount(1);
+  await expect(preview.getByRole('button', { name: 'Show original only' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(preview.locator('.pane.translation')).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Show Japanese translation' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await preview.getByRole('button', { name: 'Open the full article in a dialog' }).focus();
+  await page.keyboard.press('Enter');
+  const reader = page.locator('dialog.reader');
+  await both(reader).click();
+  await expect(reader.locator('.pane')).toHaveCount(2);
+  await reader.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(reader).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Open the full article in a dialog' })).toBeFocused();
+});

@@ -78,7 +78,18 @@ export function OriginalOnlyToggle({ value, target }) {
   const label = value ? t('translation.show_translation', { language: language.name }) : t('translation.show_original_only');
   if (!language.canTranslate) return null;
   return (
-    <IconButton label={label} pressed={value} onClick={() => shownStore.set(value ? target : null)}>
+    <IconButton
+      label={label}
+      className="shown-toggle"
+      pressed={value}
+      onClick={(e) => {
+        const button = e.currentTarget;
+        const root = button.closest('.preview, dialog');
+        flushSync(() => shownStore.set(value ? target : null));
+        // With "translation only" the icons move to the other pane, and this button is replaced by a new one: the focus follows it, without scrolling away from the paragraph being read
+        if (!button.isConnected) root?.querySelector('.shown-toggle')?.focus({ preventScroll: true });
+      }}
+    >
       <TranslateIcon />
     </IconButton>
   );
@@ -96,8 +107,8 @@ function CutNotice({ show, children }) {
   );
 }
 
-function TranslationOnlyToggle({ paneRef }) {
-  const only = useTranslationOnly();
+// only: what is on the screen, which is not the saved choice where the original is shown anyway
+function TranslationOnlyToggle({ paneRef, only }) {
   const label = only ? t('translation.show_both') : t('translation.show_only');
   const toggle = () => {
     const pane = paneRef.current;
@@ -116,12 +127,12 @@ function TranslationOnlyToggle({ paneRef }) {
   );
 }
 
-function TranslationPaneButtons({ paneRef }) {
+function TranslationPaneButtons({ paneRef, only, canOnly }) {
   const language = useLanguage();
   const label = t('translation.close_pane', { language: language.name });
   return (
     <div className="pane-close-row">
-      <TranslationOnlyToggle paneRef={paneRef} />
+      {canOnly && <TranslationOnlyToggle paneRef={paneRef} only={only} />}
       <button className="pane-close" title={label} aria-label={label} onClick={() => shownStore.set(null)}>
         ×
       </button>
@@ -130,40 +141,66 @@ function TranslationPaneButtons({ paneRef }) {
 }
 
 // The translation has the same paragraph structure as the original, so map positions per paragraph. When the paragraph counts differ, match by the ratio to the whole
-export function useSyncedScroll(refA, refB, key) {
+const blocks = (pane) => {
+  let el = pane.querySelector('.content');
+  if (!el) return [];
+  while (el.children.length === 1 && el.firstElementChild.children.length) el = el.firstElementChild;
+  return [...el.children];
+};
+const topOf = (pane, el) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+// Where a pane is scrolled to: the paragraph and how far into it, or how far into what is above the first paragraph (lead)
+const positionOf = (pane) => {
+  const max = pane.scrollHeight - pane.clientHeight;
+  const ratio = max > 0 ? pane.scrollTop / max : 0;
+  const els = blocks(pane);
+  if (!els.length) return { ratio, count: 0 };
+  const y = pane.scrollTop;
+  const firstTop = topOf(pane, els[0]);
+  if (y <= firstTop) return { ratio, count: els.length, lead: firstTop > 0 ? y / firstTop : 0 };
+  const index = els.findIndex((el) => topOf(pane, el) + el.offsetHeight > y);
+  if (index < 0) return { ratio, count: 0 };
+  const progress = Math.min(Math.max((y - topOf(pane, els[index])) / (els[index].offsetHeight || 1), 0), 1);
+  return { ratio, count: els.length, index, progress };
+};
+const scrollTo = (pane, at) => {
+  const els = blocks(pane);
+  if (!at.count || els.length !== at.count) pane.scrollTop = at.ratio * (pane.scrollHeight - pane.clientHeight);
+  else if (at.index === undefined) pane.scrollTop = at.lead * topOf(pane, els[0]);
+  else pane.scrollTop = topOf(pane, els[at.index]) + at.progress * els[at.index].offsetHeight;
+};
+
+// scope: the article. A position read in one article is not used in another
+export function useSyncedScroll(refA, refB, key, scope) {
+  // Where the translation was while it was shown alone: the original is not there to follow it, and starts from here when it comes back without the translation
+  const alone = useRef(null);
   useEffect(() => {
     const a = refA.current;
     const b = refB.current;
-    if (!a || !b) return;
-
-    const blocks = (pane) => {
-      let el = pane.querySelector('.content');
-      if (!el) return [];
-      while (el.children.length === 1 && el.firstElementChild.children.length) el = el.firstElementChild;
-      return [...el.children];
-    };
-    const topOf = (pane, el) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
-
-    const sync = (from, to) => {
-      const byRatio = () => {
-        const max = from.scrollHeight - from.clientHeight;
-        to.scrollTop = max > 0 ? (from.scrollTop / max) * (to.scrollHeight - to.clientHeight) : 0;
+    const left = alone.current;
+    alone.current = null;
+    if (!a && !b) return;
+    if (!b) {
+      if (left && left.scope === scope) scrollTo(a, left.at);
+      return;
+    }
+    if (!a) {
+      let frame = 0;
+      const record = () => {
+        alone.current = { scope, at: positionOf(b) };
       };
-      const src = blocks(from);
-      const dst = blocks(to);
-      if (!src.length || src.length !== dst.length) return byRatio();
+      const onScroll = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(record);
+      };
+      record();
+      b.addEventListener('scroll', onScroll, { passive: true });
+      return () => {
+        cancelAnimationFrame(frame);
+        b.removeEventListener('scroll', onScroll);
+      };
+    }
 
-      const y = from.scrollTop;
-      const firstTop = topOf(from, src[0]);
-      if (y <= firstTop) {
-        to.scrollTop = firstTop > 0 ? (y / firstTop) * topOf(to, dst[0]) : 0;
-        return;
-      }
-      const i = src.findIndex((el) => topOf(from, el) + el.offsetHeight > y);
-      if (i < 0) return byRatio();
-      const progress = Math.min(Math.max((y - topOf(from, src[i])) / (src[i].offsetHeight || 1), 0), 1);
-      to.scrollTop = topOf(to, dst[i]) + progress * dst[i].offsetHeight;
-    };
+    const sync = (from, to) => scrollTo(to, positionOf(from));
 
     // Use only the side being operated as the reference (so the synced side's scroll is not sent back)
     let active = null;
@@ -195,17 +232,18 @@ export function useSyncedScroll(refA, refB, key) {
       cancelAnimationFrame(frame);
       cleanups.forEach((fn) => fn());
     };
-  }, [refA, refB, key]);
+  }, [refA, refB, key, scope]);
 }
 
 // head: what the original pane has under its title, given while that pane is not shown
-export function TranslationPane({ paneRef, size, only, head, title, html, cut, error, loading }) {
+// canOnly: false where the original is shown whatever the choice, so that the button does not change a choice that cannot be seen
+export function TranslationPane({ paneRef, size, only, canOnly = true, head, title, html, cut, error, loading }) {
   const language = useLanguage();
   return (
     <>
       {!only && <PaneDivider />}
       <div className="pane translation" lang={language.code} ref={paneRef} style={size}>
-        <TranslationPaneButtons paneRef={paneRef} />
+        <TranslationPaneButtons paneRef={paneRef} only={only} canOnly={canOnly} />
         <article>
           <p className="pane-label">{t('translation.pane_label', { language: language.name })}</p>
           {title && <h1>{title}</h1>}

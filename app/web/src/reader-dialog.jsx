@@ -19,7 +19,7 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
   const [originalSize, translationSize] = splitStyles(useSplitRatio());
   const translationShown = !doc.same_language && !error && !originalOnly;
   const translationOnly = useTranslationOnly() && translationShown;
-  useSyncedScroll(originalPane, translationPane, `${doc.same_language}-${Boolean(error)}-${originalOnly}-${translationOnly}`);
+  useSyncedScroll(originalPane, translationPane, `${doc.same_language}-${Boolean(error)}-${originalOnly}-${translationOnly}`, article.id);
   const [summary, toggleSummary] = useSummary(article.summary, async () => {
     const data = await api.summarize(article.id);
     onLoaded({ id: article.id, summary: data.article.summary });

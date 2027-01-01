@@ -76,17 +76,34 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
 
   const translationShown = Boolean(article && !article.same_language && !originalOnly);
   // Without a body there is nothing to translate, and the original pane says why
-  const translationOnly = useTranslationOnly() && translationShown && Boolean(body || fullLoading);
+  const canTranslationOnly = Boolean(body || fullLoading);
+  const translationOnly = useTranslationOnly() && translationShown && canTranslationOnly;
   const originalPane = useRef(null);
   const translationPane = useRef(null);
-  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}-${translationOnly}`);
+  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}-${translationOnly}`, articleId);
+
+  // The button that opens the dialog moves between the panes with "translation only", so the one that was pressed may be gone when the dialog closes: the focus goes to the one that is there
+  const openButton = useRef(null);
+  const openedFromButton = useRef(false);
+  useEffect(() => {
+    if (readerOpen) return;
+    if (openedFromButton.current && document.activeElement === document.body) openButton.current?.focus({ preventScroll: true });
+    openedFromButton.current = false;
+  }, [readerOpen]);
 
   const head = article && (
     <>
       <div className="title-actions">
         {article.url && (
           <>
-            <IconButton label={t('reader.open')} onClick={onOpenReader}>
+            <IconButton
+              label={t('reader.open')}
+              ref={openButton}
+              onClick={() => {
+                openedFromButton.current = true;
+                onOpenReader();
+              }}
+            >
               <ExpandIcon />
             </IconButton>
             <OpenOriginalLink url={article.url} className="open-original" />
@@ -167,6 +184,7 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
                 paneRef={translationPane}
                 size={translationSize}
                 only={translationOnly}
+                canOnly={canTranslationOnly}
                 head={head}
                 title={article.translated_title || (translationOnly && article.title)}
                 html={translation}

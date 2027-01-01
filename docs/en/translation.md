@@ -98,8 +98,8 @@ The translation pane has a button for this at its top right, next to ×. It hide
 | Storage | Shared by the preview and the full-text dialog and saved in the browser (`translationOnly` in `localStorage`). Unlike "Show translation", it applies to the next article too: choosing "Show translation" there shows the translation only |
 | What moves to the translation pane | What is under the title of the original: the icons (in the preview), the feed name and the time, and the summary |
 | Until the title is translated | The title of the original is shown in its place |
-| Reading position | The paragraph being read stays in place when switching, and the original comes back at the same paragraph |
-| When the original is shown anyway | An article already in the translation language, and one whose text could not be fetched |
+| Reading position | The paragraph being read stays in place when switching, and the original comes back at the same paragraph, also when the translation is closed |
+| When the original is shown anyway | An article already in the translation language, and one whose text could not be fetched. The button is not shown for the latter |
 
 ### Changing the split
 
