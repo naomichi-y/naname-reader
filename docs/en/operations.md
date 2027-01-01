@@ -72,7 +72,8 @@ When only you can reach the app (your own computer, a private network such as a 
 | Why a list of hosts | With a plain on/off switch, any site could point its own domain at the address of the app (DNS rebinding) and read it through your browser |
 | What it does not protect | The host name is not proof of who is asking: anyone who can reach the app on a listed host can read and change everything in it, and use the billed translation, summary, and chat. Do not list a host that is open to the internet |
 | The account | Not needed, and an existing one is kept. "Log out" and the "Account" tab of the settings are hidden, and `/settings/account` shows "General". `/api/account/` still requires login, except for showing the icon. Without an account, the sidebar shows "Naname Reader" in place of the ID |
-| Requests from another site | Refused with a 403, as with login |
+| Behind a reverse proxy | Do not list `localhost` when a proxy serves the app to others: depending on its settings, the proxy passes every request on with `localhost` as the host name, and everyone would get in without login. As a safeguard, login is required on `localhost`, `*.localhost`, `127.*`, and `[::1]` when the request has a header that proxies add (`Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`, `Via`), but a proxy that adds none of them cannot be noticed. List the name that the proxy is opened on, and have the proxy pass the host name on |
+| Requests from another site | Requests other than `GET`, `HEAD`, and `OPTIONS` are refused with a 403, as with login. Here they are also refused when they have neither `Sec-Fetch-Site` nor `Origin` (a command such as `curl` has to add one), because no login cookie stands behind this check. `GET`, `HEAD`, and `OPTIONS` are not checked: a request of another site is answered, and it is the browser that keeps that site from reading the answer |
 
 ### Passkeys
 

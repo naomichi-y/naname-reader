@@ -155,7 +155,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `pricing.test.js` | 料金表から単価を取る決まり、取れないときの既定値 | [analytics.md](analytics.md) |
 | `i18n.test.js` | 言語の表にない ID、使われていない ID、表どうしの食い違い、表示言語の設定 | [display-language.md](display-language.md) |
 | `auth-password.test.js` | ログイン（未ログインの扱い、セットアップのコード、登録、Cookie の検証、戻り先、総当たりへの対策、ID とパスワードの変更、プロフィールアイコン、アカウントの消去、設定不足） | [operations.md](operations.md) |
-| `no-login.test.js` | ログインなしで開く設定（`NO_LOGIN_HOSTS`）。対象のホスト、ほかのサイトからのリクエスト、アカウントにはログインが必要なままであること | [operations.md](operations.md) |
+| `no-login.test.js` | ログインなしで開く設定（`NO_LOGIN_HOSTS`）。対象のホスト、プロキシ経由のリクエスト、ほかのサイトからのリクエスト、アカウントにはログインが必要なままであること | [operations.md](operations.md) |
 | `passkey.test.js` | パスキー（登録と検証、ログイン、応答の使い回しの拒否、本人確認の必須、上限、名前の変更、削除）。端末の代わりに、テストの中で鍵を作って署名する | [operations.md](operations.md) |
 | `parse.test.js` | 時間がかかりすぎる文書を、サーバーを止めずにあきらめること、そのあとの文書を読めること、記事が長くなりすぎるフィードを断ること | [operations.md](operations.md) |
 | `net.test.js` | 外部 URL の取得（内部ネットワークの拒否、リダイレクト、上限） | [operations.md](operations.md) |

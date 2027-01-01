@@ -33,7 +33,14 @@ const hostnameOf = (host) => {
 };
 const noLoginHosts = new Set(env('NO_LOGIN_HOSTS').split(',').map((host) => hostnameOf(host.trim())).filter(Boolean));
 // A list of hosts, not an on/off switch: otherwise any site could point its own domain at this app (DNS rebinding) and read it from the browser
-const loginRequired = (c) => !noLoginHosts.has(new URL(c.req.url).hostname);
+const LOOPBACK_HOST = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/;
+const FORWARDING_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'via'];
+const loginRequired = (c) => {
+  const { hostname } = new URL(c.req.url);
+  if (!noLoginHosts.has(hostname)) return true;
+  // A proxy on this machine can pass everyone on as localhost. Other names are kept open behind a proxy: that is how a private network reaches the app
+  return LOOPBACK_HOST.test(hostname) && FORWARDING_HEADERS.some((name) => c.req.header(name) !== undefined);
+};
 // The account itself stays behind the login, so that a visitor cannot change it
 const opensWithoutLogin = (c) =>
   !loginRequired(c) && (!c.req.path.startsWith('/api/account/') || (c.req.method === 'GET' && c.req.path === '/api/account/icon'));
@@ -588,7 +595,12 @@ export function installAuth(app) {
     if (c.req.path.startsWith('/auth/')) return next();
     // SameSite=Lax still sends the cookie from a sibling subdomain or another port of localhost, so every request that changes something is checked
     if (!SAFE_METHODS.includes(c.req.method) && !sameOrigin(c)) return c.json({ error: t('auth.cross_site') }, 403);
-    if (opensWithoutLogin(c)) return next();
+    if (opensWithoutLogin(c)) {
+      // No SameSite cookie stands behind the check above here, so a request that does not say where it comes from is refused too
+      const unnamed = !c.req.header('sec-fetch-site') && !c.req.header('origin');
+      if (!SAFE_METHODS.includes(c.req.method) && unnamed) return c.json({ error: t('auth.cross_site') }, 403);
+      return next();
+    }
     const session = currentSession(c);
     if (session) {
       if (!SAFE_METHODS.includes(c.req.method)) {
