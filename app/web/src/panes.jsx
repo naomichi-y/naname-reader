@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { createStore, useStore } from './store.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
-import { TranslateIcon } from './icons.jsx';
+import { SplitIcon, TranslateIcon } from './icons.jsx';
 import { IconButton, Working } from './ui.jsx';
 
 // Merely opening an article does not translate it (a translation is made only when requested with the icon). Not saved in the browser
@@ -10,6 +11,10 @@ localStorage.removeItem('showTranslation'); // Remove the value previously saved
 export const shownStore = createStore(null);
 export const useOriginalOnly = (target) => useStore(shownStore) !== target || !target;
 export const useResetShown = (target) => useEffect(() => () => shownStore.set(null), [target]);
+
+// How a translation is shown is a habit of the reader, so unlike whether to show one it is kept for every article
+const translationOnlyStore = createStore(localStorage.getItem('translationOnly') === '1');
+export const useTranslationOnly = () => useStore(translationOnlyStore);
 
 const SPLIT_DEFAULT = 0.5;
 const SPLIT_MIN = 0.2;
@@ -91,11 +96,32 @@ function CutNotice({ show, children }) {
   );
 }
 
-function TranslationPaneClose() {
+function TranslationOnlyToggle({ paneRef }) {
+  const only = useTranslationOnly();
+  const label = only ? t('translation.show_both') : t('translation.show_only');
+  const toggle = () => {
+    const pane = paneRef.current;
+    const top = () => pane.querySelector('.content')?.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    const before = top();
+    const scrolled = pane.scrollTop > 0;
+    flushSync(() => translationOnlyStore.set(!only));
+    localStorage.setItem('translationOnly', only ? '0' : '1');
+    // The icons and the summary move between the panes, so keep the line being read in its place
+    if (scrolled && Number.isFinite(before)) pane.scrollTop += top() - before;
+  };
+  return (
+    <button className="pane-close" title={label} aria-label={label} onClick={toggle}>
+      <SplitIcon split={only} />
+    </button>
+  );
+}
+
+function TranslationPaneButtons({ paneRef }) {
   const language = useLanguage();
   const label = t('translation.close_pane', { language: language.name });
   return (
     <div className="pane-close-row">
+      <TranslationOnlyToggle paneRef={paneRef} />
       <button className="pane-close" title={label} aria-label={label} onClick={() => shownStore.set(null)}>
         ×
       </button>
@@ -160,6 +186,11 @@ export function useSyncedScroll(refA, refB, key) {
       pane.addEventListener('scroll', onScroll, { passive: true });
       cleanups.push(() => pane.removeEventListener('scroll', onScroll));
     }
+    // The original comes back beside a translation that was read on its own
+    if (b.scrollTop > 0) {
+      active = b;
+      sync(b, a);
+    }
     return () => {
       cancelAnimationFrame(frame);
       cleanups.forEach((fn) => fn());
@@ -167,16 +198,18 @@ export function useSyncedScroll(refA, refB, key) {
   }, [refA, refB, key]);
 }
 
-export function TranslationPane({ paneRef, size, title, html, cut, error, loading }) {
+// head: what the original pane has under its title, given while that pane is not shown
+export function TranslationPane({ paneRef, size, only, head, title, html, cut, error, loading }) {
   const language = useLanguage();
   return (
     <>
-      <PaneDivider />
+      {!only && <PaneDivider />}
       <div className="pane translation" lang={language.code} ref={paneRef} style={size}>
-        <TranslationPaneClose />
+        <TranslationPaneButtons paneRef={paneRef} />
         <article>
           <p className="pane-label">{t('translation.pane_label', { language: language.name })}</p>
           {title && <h1>{title}</h1>}
+          {only && head}
           {html && (
             <CutNotice show={Boolean(cut)}>
               <div className="content" dangerouslySetInnerHTML={{ __html: html }} />

@@ -324,6 +324,8 @@ export default {
   'translation.cut_notice': '記事が長いため、翻訳は途中までです。続きは原文でお読みください。',
   'translation.loading': '翻訳中…',
   'translation.pane_label': '{language}訳',
+  'translation.show_both': '原文も表示',
+  'translation.show_only': '訳だけを表示',
   'translation.show_original_only': '原文だけを表示',
   'translation.show_translation': '{language}訳も表示',
   'translation.split.aria': '原文と訳の分け方',

@@ -324,6 +324,8 @@ export default {
   'translation.cut_notice': 'This article is long, so only its first part was translated. Read the rest in the original.',
   'translation.loading': 'Translating…',
   'translation.pane_label': '{language} translation',
+  'translation.show_both': 'Show original too',
+  'translation.show_only': 'Show translation only',
   'translation.show_original_only': 'Show original only',
   'translation.show_translation': 'Show {language} translation',
   'translation.split.aria': 'Split between original and translation',

@@ -88,6 +88,19 @@ Each of the two screens has a toggle icon, which is always shown. The icon is no
 - The preview and the full-text dialog of the same article share the state. If you choose "Show translation" in the preview and then open the full-text dialog, the dialog opens with two panes too.
 - Nothing is translated while only the original is shown. The translation is made at the moment you switch back to the Japanese translation.
 
+### "Show translation only" and "Show original too"
+
+The translation pane has a button for this at its top right, next to ×. It hides the original, so that the translation takes up the whole height.
+
+| Item | Specification |
+|---|---|
+| Initial value | Both are shown |
+| Storage | Shared by the preview and the full-text dialog and saved in the browser (`translationOnly` in `localStorage`). Unlike "Show translation", it applies to the next article too: choosing "Show translation" there shows the translation only |
+| What moves to the translation pane | What is under the title of the original: the icons (in the preview), the feed name and the time, and the summary |
+| Until the title is translated | The title of the original is shown in its place |
+| Reading position | The paragraph being read stays in place when switching, and the original comes back at the same paragraph |
+| When the original is shown anyway | An article already in the translation language, and one whose text could not be fetched |
+
 ### Changing the split
 
 Grabbing the bar at the boundary of the two panes and moving it up or down changes the split.
@@ -99,7 +112,7 @@ Grabbing the bar at the boundary of the two panes and moving it up or down chang
 | Reset | Double-clicking the boundary returns it to half and half |
 | Keyboard | With focus on the boundary, the up and down arrow keys move it by 5% (`SPLIT_STEP`) at a time |
 | Touch | It can also be moved by grabbing it with a finger |
-| Storage | Shared by the 3 screens and saved in the browser (`splitRatio` in `localStorage`). It opens with the same split after moving to another article and after a reload |
+| Storage | Shared by the two screens and saved in the browser (`splitRatio` in `localStorage`). It opens with the same split after moving to another article and after a reload |
 
 ## When to translate
 

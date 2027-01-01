@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { useModal } from './ui.jsx';
-import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useSplitRatio, useSyncedScroll } from './panes.jsx';
+import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useSplitRatio, useSyncedScroll, useTranslationOnly } from './panes.jsx';
 import { ArticleMeta, BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection, useSummary } from './article-actions.jsx';
 import { ChatButton, ChatPanel } from './chat.jsx';
 
@@ -17,7 +17,9 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
   const shownTarget = `article-${article.id}`;
   const originalOnly = useOriginalOnly(shownTarget);
   const [originalSize, translationSize] = splitStyles(useSplitRatio());
-  useSyncedScroll(originalPane, translationPane, `${doc.same_language}-${Boolean(error)}-${originalOnly}`);
+  const translationShown = !doc.same_language && !error && !originalOnly;
+  const translationOnly = useTranslationOnly() && translationShown;
+  useSyncedScroll(originalPane, translationPane, `${doc.same_language}-${Boolean(error)}-${originalOnly}-${translationOnly}`);
   const [summary, toggleSummary] = useSummary(article.summary, async () => {
     const data = await api.summarize(article.id);
     onLoaded({ id: article.id, summary: data.article.summary });
@@ -64,6 +66,13 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [article.id, needsTranslation]);
 
+  const head = (
+    <>
+      <ArticleMeta article={doc} />
+      <SummarySection state={summary} />
+    </>
+  );
+
   return (
     <dialog className="reader" onClose={onClose} {...modal}>
       <header className="reader-head">
@@ -80,28 +89,31 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
         </span>
       </header>
 
-      <div className="pane" ref={originalPane} style={originalSize}>
-        <article>
-          <h1>{doc.title}</h1>
-          <ArticleMeta article={doc} />
-          <SummarySection state={summary} />
-          {doc.full_html && <div className="content" dangerouslySetInnerHTML={{ __html: doc.full_html }} />}
-          {!doc.full_html && !error && <p className="hint">{t('reader.fetching')}</p>}
-          {error && doc.content_html && <p className="hint">{t('reader.fallback_notice', { reason: error })}</p>}
-          {error && doc.content_html && <div className="content" dangerouslySetInnerHTML={{ __html: doc.content_html }} />}
-          {error && !doc.content_html && (
-            <p className="dialog-error">
-              {error} {article.url && t('reader.open_original_hint')}
-            </p>
-          )}
-        </article>
-      </div>
+      {!translationOnly && (
+        <div className="pane" ref={originalPane} style={originalSize}>
+          <article>
+            <h1>{doc.title}</h1>
+            {head}
+            {doc.full_html && <div className="content" dangerouslySetInnerHTML={{ __html: doc.full_html }} />}
+            {!doc.full_html && !error && <p className="hint">{t('reader.fetching')}</p>}
+            {error && doc.content_html && <p className="hint">{t('reader.fallback_notice', { reason: error })}</p>}
+            {error && doc.content_html && <div className="content" dangerouslySetInnerHTML={{ __html: doc.content_html }} />}
+            {error && !doc.content_html && (
+              <p className="dialog-error">
+                {error} {article.url && t('reader.open_original_hint')}
+              </p>
+            )}
+          </article>
+        </div>
+      )}
 
-      {!doc.same_language && !error && !originalOnly && (
+      {translationShown && (
         <TranslationPane
           paneRef={translationPane}
           size={translationSize}
-          title={doc.translated_title}
+          only={translationOnly}
+          head={head}
+          title={doc.translated_title || (translationOnly && doc.title)}
           html={doc.translated_full_html}
           cut={doc.translated_full_cut}
           error={translateError}
