@@ -214,6 +214,7 @@ export default function App() {
 
   // Do not send again if asked before the same article's toggle completes (so the unread count is not adjusted twice)
   const readPending = useRef(new Set());
+  const readToggles = useRef(0);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const setRead = useCallback(
@@ -221,11 +222,13 @@ export default function App() {
       if (Boolean(target.read_at) === read) {
         // Opening an article that is already read records when it was last opened. The server leaves an unread article as it is, so a recording that arrives late, or was decided on an article loaded before it was marked as unread, does not undo that
         if (auto) {
+          const toggles = readToggles.current;
           api.recordOpening(target.id).then(
             ({ read_at }) => {
               settle('read');
               // The article shown as read was unread on the server: it was loaded before a toggle that has finished since
-              if (read_at || readPending.current.has(target.id)) return;
+              // Not after a toggle: what it set is newer than this answer
+              if (read_at || readPending.current.has(target.id) || toggles !== readToggles.current) return;
               setArticles((list) => list.map((a) => (a.id === target.id ? { ...a, read_at } : a)));
               setArticle((a) => (a && a.id === target.id ? { ...a, read_at } : a));
             },
@@ -239,6 +242,7 @@ export default function App() {
       const screen = scopeRef.current;
       try {
         const { read_at } = await api.setRead(target.id, read);
+        readToggles.current++;
         applyRead(target.id, target.feed_id, read_at);
         settle('read');
       } catch (err) {
