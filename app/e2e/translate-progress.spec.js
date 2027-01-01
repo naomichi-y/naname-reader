@@ -22,13 +22,14 @@ const streamByHand = (page) =>
 const write = (page, event) => page.evaluate((e) => window.translation.write(e), event);
 const paragraphs = (from, to, text) => Array.from({ length: to - from }, (_, i) => `<p>${text} ${from + i}. ${'word '.repeat(60)}</p>`).join('');
 
-const open = async (page, app, full) => {
+const open = async (page, app, full, body = `<div>${paragraphs(0, 20, 'Original')}</div>`) => {
   const column = full ? 'full_html' : 'content_html';
-  app.db.prepare(`UPDATE articles SET source_lang = 'en', url = 'http://127.0.0.1/a', ${column} = ? WHERE id = ?`).run(`<div>${paragraphs(0, 20, 'Original')}</div>`, app.ids.lambda);
+  app.db.prepare(`UPDATE articles SET source_lang = 'en', url = 'http://127.0.0.1/a', ${column} = ? WHERE id = ?`).run(body, app.ids.lambda);
   await page.goto(`/feeds/articles/${app.ids.lambda}`);
   await expect(page.locator('.preview h1')).toHaveText('AWS Lambda update');
   await streamByHand(page);
 };
+const firstVisible = (root) => root.evaluate((el) => [...el.querySelectorAll('.content p')].findIndex((p) => p.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 1));
 const show = async (page, root) => {
   await root.getByRole('button', { name: 'Show Japanese translation' }).click();
   await page.waitForFunction(() => window.translation);
@@ -72,7 +73,6 @@ test('while only the first paragraphs are translated, scrolling to their end mov
   await pane.hover();
   await page.mouse.wheel(0, 20_000);
   await expect.poll(() => original.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-  const firstVisible = (root) => root.evaluate((el) => [...el.querySelectorAll('.content p')].findIndex((p) => p.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 1));
   await expect.poll(async () => (await firstVisible(original)) - (await firstVisible(pane))).toBe(0);
   expect(await firstVisible(original)).toBeLessThan(8);
 
@@ -81,6 +81,23 @@ test('while only the first paragraphs are translated, scrolling to their end mov
   await expect(pane.locator('.content p')).toHaveCount(12);
   expect(await pane.evaluate((el) => el.scrollTop)).toBe(before);
 });
+
+for (const [name, next] of [['', ''], [' and the next one has only been opened', '<section></section>']]) {
+  test(`when the translation ends inside a section${name}, the original stops at the same paragraph of that section`, async ({ page, app }) => {
+    const section = (from, to, text) => `<section>${paragraphs(from, to, text)}</section>`;
+    await open(page, app, false, `<div>${section(0, 15, 'Original')}${section(15, 30, 'Original')}</div>`);
+    await show(page, page.locator('.preview'));
+    const original = page.locator('.preview .pane').first();
+    const pane = page.locator('.preview .pane.translation');
+    const count = next ? 15 : 6;
+    await write(page, { title: 'Translated title', html: `<div>${section(0, count, 'Translated')}${next}</div>` });
+    await expect(pane.locator('.content p')).toHaveCount(count);
+    await pane.hover();
+    await page.mouse.wheel(0, 20_000);
+    await expect.poll(() => firstVisible(pane)).toBeGreaterThan(count - 5);
+    await expect.poll(async () => Math.abs((await firstVisible(original)) - (await firstVisible(pane)))).toBeLessThanOrEqual(1);
+  });
+}
 
 test('a failure partway keeps the paragraphs already shown and adds the reason; a broken connection says that the translation was interrupted', async ({ page, app }) => {
   await open(page, app);

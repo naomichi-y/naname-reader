@@ -21,6 +21,7 @@ export function splitHtml(html, maxBytes, maxChars = Infinity, maxRequests = Inf
   let sent = 0;
   let requests = 0;
   let cut = false;
+  let outOfRequests = false;
   const add = (part, hasText, limit) => {
     const bytes = Buffer.byteLength(part);
     const last = pieces.at(-1);
@@ -33,6 +34,7 @@ export function splitHtml(html, maxBytes, maxChars = Infinity, maxRequests = Inf
     }
     if (!fits || (!joins && requests >= maxRequests)) {
       cut = true;
+      outOfRequests = fits;
       return;
     }
     sent += part.length;
@@ -77,5 +79,7 @@ export function splitHtml(html, maxBytes, maxChars = Infinity, maxRequests = Inf
     }
   };
   walk(root);
+  // Code blocks that are not sent also start new requests, so small pieces can still run out where large ones do not
+  if (outOfRequests && aim < maxBytes) return splitHtml(html, maxBytes, maxChars, maxRequests);
   return { pieces, cut };
 }

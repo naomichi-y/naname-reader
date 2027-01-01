@@ -14,7 +14,7 @@ import { MODEL, chooseLlm } from './helpers/llm.js';
 
 let net;
 beforeEach(() => {
-  db.exec('DELETE FROM translate_calls');
+  db.exec("DELETE FROM translate_calls; INSERT OR REPLACE INTO settings (key, value) VALUES ('language', 'ja')");
   chooseLlm();
 });
 afterEach(() => {
@@ -497,6 +497,14 @@ test('a long body of wide characters is sent in larger chunks rather than being 
   assert.ok(pieces.length <= 100, `${pieces.length} requests`);
 });
 
+test('a body whose code blocks use up the requests with small chunks is split into large ones before anything is left out', () => {
+  const html = '<p>a</p><pre>b</pre>'.repeat(198) + `<p>${'x'.repeat(1024)}</p>`.repeat(6);
+  const { pieces, cut } = splitHtml(html, 8192, MAX_BODY_CHARS, 200, 3072);
+  assert.equal(cut, false);
+  assert.equal(pieces.filter((piece) => 'html' in piece).length, 199);
+  assert.equal(splitHtml(html + html, 8192, MAX_BODY_CHARS, 200, 3072).cut, true);
+});
+
 const until = async (check) => {
   for (let i = 0; i < 500 && !check(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.ok(check(), 'timed out');
@@ -558,7 +566,6 @@ const ask = async (id) => {
 };
 
 test('the API sends the title, the translation so far and then the saved article; a request that joins partway gets what there is and calls nothing', async () => {
-  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('language', 'ja')").run();
   const waiting = answerByHand();
   const id = newArticle(long('a') + long('b'));
   const first = await ask(id);

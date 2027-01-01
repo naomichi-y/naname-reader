@@ -110,22 +110,26 @@ export function useSyncedScroll(refA, refB, key) {
     const b = refB.current;
     if (!a || !b) return;
 
-    const blocks = (pane, maxDepth = Infinity) => {
+    const blocks = (pane) => {
       let el = pane.querySelector('.content');
-      let depth = 0;
-      if (!el) return { list: [], depth };
-      while (depth < maxDepth && el.children.length === 1 && el.firstElementChild.children.length) {
-        el = el.firstElementChild;
-        depth++;
-      }
-      return { list: [...el.children], depth };
+      if (!el) return [];
+      while (el.children.length === 1 && el.firstElementChild.children.length) el = el.firstElementChild;
+      return [...el.children];
     };
-    // A translation still being made has only the first paragraphs, so the original is matched up to the same number of them
-    const pairs = () => {
-      const original = blocks(a);
-      const partial = Boolean(b.querySelector('.content[data-partial]'));
-      const translated = blocks(b, partial ? original.depth : Infinity).list;
-      return { partial, original: partial ? original.list.slice(0, translated.length) : original.list, translated };
+    const hasOwnText = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+    // A translation still being made ends partway, maybe inside containers: the last element of each level is opened, so that it is not matched with the whole of its original
+    const partialPairs = (original, translated) => {
+      const pairs = [...translated.children].slice(0, original.children.length).map((el, i) => [original.children[i], el]);
+      const [src, dst] = pairs.at(-1) ?? [];
+      if (!src?.children.length || hasOwnText(src)) return pairs;
+      return [...pairs.slice(0, -1), ...partialPairs(src, dst)];
+    };
+    const matched = () => {
+      const original = a.querySelector('.content');
+      const translated = b.querySelector('.content[data-partial]');
+      if (!original || !translated) return { partial: false, original: blocks(a), translated: blocks(b) };
+      const pairs = partialPairs(original, translated);
+      return { partial: true, original: pairs.map(([el]) => el), translated: pairs.map(([, el]) => el) };
     };
     const topOf = (pane, el) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
 
@@ -134,7 +138,7 @@ export function useSyncedScroll(refA, refB, key) {
         const max = from.scrollHeight - from.clientHeight;
         to.scrollTop = max > 0 ? (from.scrollTop / max) * (to.scrollHeight - to.clientHeight) : 0;
       };
-      const { partial, original, translated } = pairs();
+      const { partial, original, translated } = matched();
       const [src, dst] = from === a ? [original, translated] : [translated, original];
       if (!src.length || src.length !== dst.length) return byRatio();
 
