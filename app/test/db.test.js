@@ -52,6 +52,7 @@ test('articles read before the way of reading was recorded are sorted once at st
   startWith(file);
   const before = new DatabaseSync(file);
   before.exec(`
+    DROP INDEX articles_read;
     ALTER TABLE articles DROP COLUMN read_by;
     INSERT INTO feeds (id, url, created_at) VALUES (1, 'http://127.0.0.1/a.xml', 0);
     INSERT INTO articles (feed_id, guid, published_at, created_at, read_at) VALUES (1, 'opened', 0, 0, 1000), (1, 'bulk-1', 0, 0, 2000), (1, 'bulk-2', 0, 0, 2000), (1, 'unread', 0, 0, NULL);

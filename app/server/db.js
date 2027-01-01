@@ -151,6 +151,7 @@ if (!columns.includes('read_by')) {
     WHERE read_at IS NOT NULL;
   `);
 }
+db.exec("CREATE INDEX IF NOT EXISTS articles_read ON articles (read_at DESC, id DESC) WHERE read_by = 'article'");
 
 const feedColumns = db.prepare('PRAGMA table_info(feeds)').all().map((c) => c.name);
 if (!feedColumns.includes('icon_url')) db.exec('ALTER TABLE feeds ADD COLUMN icon_url TEXT');

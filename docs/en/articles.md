@@ -1,6 +1,6 @@
 # Article list and reading
 
-This is the specification of the "All articles", category, feed, and bookmark screens. The list is on the left, and a preview of the selected article is on the right.
+This is the specification of the "All articles", category, feed, bookmark, and "Recently read" screens. The list is on the left, and a preview of the selected article is on the right.
 
 ## List
 
@@ -9,8 +9,8 @@ This is the specification of the "All articles", category, feed, and bookmark sc
 | Order | Newest publication time first |
 | Count | 50 at a time. The next page is fetched as "older than this article", so the position does not shift even if articles are marked as read along the way |
 | Content shown | Title, excerpt from the beginning, feed name, time elapsed since publication, thumbnail, bookmarked mark (★) |
-| "Unread only" | A toggle in the header. The choice is saved in the browser. Not on the bookmark screen |
-| "Mark all read" | Marks all unread articles in the displayed scope (all / category / feed) as read at once, after a confirmation |
+| "Unread only" | A toggle in the header. The choice is saved in the browser. Not on the bookmark screen or on "Recently read" |
+| "Mark all read" | Marks all unread articles in the displayed scope (all / category / feed) as read at once, after a confirmation. Not on "Recently read" |
 
 When a feed fetch finishes, newly added articles are added to the list. The list is not replaced, so the articles added with "Load more" and the reading position remain.
 
@@ -49,7 +49,7 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens (720px or les
 
 ## Read and unread
 
-- Opening an article marks it as read. It can be marked as unread again from the preview toolbar or with the `m` key.
+- Opening an article marks it as read. It can be marked as unread again from the preview toolbar or with the `m` key. Opening an article that is already read records the time again, as read one at a time (`article`), so the time of reading is the time the article was last opened. A failure to record it is not reported: the article keeps its earlier time. This recording never makes an unread article read: the screen decides it from what it loaded, which can be older than a "Mark as unread", so the server leaves an unread article as it is. The preview shows such an article as read until it is loaded again, while the list and the unread counts show it as unread. Marking it as unread there makes the preview show it as unread. The counts are not raised a second time: when a toggle finds the article already in that state (also after it was changed in another tab), the screen loads the counts again instead.
 - How an article became read is recorded on the article (`read_by`): `article` when it was marked one at a time (by opening it, or with "Mark as read"), `list` when it was marked with "Mark all read". Marking it as unread clears it. Recommended feeds ([recommendations.md](recommendations.md)) and the AI picks on Home ([home-search.md](home-search.md)) use only the `article` ones.
 - For articles that were read before this was recorded, it is decided once at startup (`db.js`): articles sharing exactly the same read time are `list` ("Mark all read" gives every article the same time), and the others are `article`.
 - The sidebar shows the unread count for each feed, each category, and all articles. The unread counts are updated every 60 seconds (every 3 seconds while fetching).
@@ -61,6 +61,22 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens (720px or les
 - Removing a bookmark on the bookmark screen does not remove the article from the list on the spot. This is so that it can be added back after a mis-press.
 - "Remove all" in the heading of the bookmark screen removes every bookmark at once, after a confirmation that shows the count. The articles themselves are kept. The list becomes empty and the open article is closed. It cannot be pressed when there are no bookmarks.
 - An article whose bookmark was removed is again subject to the automatic deletion of old articles ([operations.md](operations.md), "Cleaning up old data").
+
+## Recently read
+
+`/history` lists the articles that were opened, the last one opened first. It is opened from "Recently read" in the sidebar, which shows no count.
+
+| Item | Specification |
+|---|---|
+| Articles | The ones read one at a time (`read_by` is `article`; "Read and unread" above). Articles read with "Mark all read" are not listed, because they were not necessarily read. An article opened after that is listed |
+| Order | Newest time of reading first (`read_at`) |
+| Count | 50 at a time, as in the other lists; the next page is fetched as "read before this article". There is no limit on the total: an article stays until it is deleted |
+| Content shown | The same as the other lists, with the time elapsed since it was read ("Read 5 minutes ago"; "Read just now" in the first minute) in place of the time since publication. The articles are not dimmed, since all of them are read |
+
+- An article opened from this list moves to the top, and shows its new time of reading, the next time the list is loaded, not on the spot, so that the list does not move while it is read. `j` / `k` and "Load more" work as in the other lists.
+- Marking an article as unread takes it out of the list the next time the list is loaded. It stays until then, showing the time since publication, so that a mis-press can be undone.
+- Nothing new is saved: the list is read from the read state of the articles. It therefore follows the automatic deletion of old articles ([operations.md](operations.md), "Cleaning up old data"), and starts with the articles opened before this screen existed.
+- When a feed fetch finishes, nothing is added to this list.
 
 ## Keyboard shortcuts
 
@@ -80,9 +96,9 @@ The list is a dialog that also opens from "Keyboard shortcuts" in the account me
 
 | Method and path | Description |
 |---|---|
-| `GET /api/articles` | List. `feed_id`, `category_id` (`none` for uncategorized), `unread=1`, `bookmarked=1`, `before`, `limit` (max 200) |
+| `GET /api/articles` | List. `feed_id`, `category_id` (`none` for uncategorized), `unread=1`, `bookmarked=1`, `history=1` (the articles read one at a time, newest time of reading first; `unread` is ignored), `before`, `limit` (max 200) |
 | `GET /api/articles/:id` | The article's body, translation, summary (`summary`), and whether it is already in the translation language (`same_language`; false until the original language is known) |
-| `POST /api/articles/:id/read` | Set read / unread (`read`). Records that it was read one at a time |
+| `POST /api/articles/:id/read` | Set read / unread (`read`). Records that it was read one at a time. Sent again for an article that is already read, it records the new time. With `reopened` true (the screen recording an opening), an unread article is left unread. Returns the time of reading (`read_at`; null when the article is unread afterwards) and whether the article went from unread to read or back (`changed`); the screen changes its unread counts only then, and loads them again otherwise |
 | `POST /api/articles/:id/bookmark` | Set the bookmark (`bookmarked`) |
 | `POST /api/bookmarks/clear` | Removes every bookmark. Returns the number removed (`changed`) |
 | `POST /api/articles/:id/fulltext` | Fetch the full text from the original page and save it |

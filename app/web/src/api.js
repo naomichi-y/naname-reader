@@ -111,12 +111,13 @@ export const api = {
     request(
       `/articles${query({
         ...scopeParams(scope),
-        ...(scope.type === 'bookmarks' ? { bookmarked: 1 } : { unread: unread ? 1 : undefined }),
+        ...(scope.type === 'bookmarks' ? { bookmarked: 1 } : scope.type === 'history' ? { history: 1 } : { unread: unread ? 1 : undefined }),
         before,
       })}`,
     ),
   article: (id) => request(`/articles/${id}`),
   setRead: (id, read) => request(`/articles/${id}/read`, { method: 'POST', json: { read } }),
+  recordOpening: (id) => request(`/articles/${id}/read`, { method: 'POST', json: { read: true, reopened: true } }),
   setBookmark: (id, bookmarked) => request(`/articles/${id}/bookmark`, { method: 'POST', json: { bookmarked } }),
   fullText: (id) => request(`/articles/${id}/fulltext`, { method: 'POST' }),
   translate,

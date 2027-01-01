@@ -421,6 +421,63 @@ test('articles can be toggled between read and unread', async () => {
   assert.equal(unread.data.read_at, null);
 });
 
+test('setting the read state of an article says whether it changed', async () => {
+  const set = async (json) => (await call(`/articles/${ids.k8s}/read`, { method: 'POST', json })).data.changed;
+  assert.equal(await set({ read: false }), false, 'already unread');
+  assert.equal(await set({ read: true, reopened: true }), false, 'an opening recorded for an unread article');
+  assert.equal(await set({ read: true }), true);
+  assert.equal(await set({ read: true }), false, 'already read');
+  assert.equal(await set({ read: true, reopened: true }), false, 'an opening recorded for a read article');
+  assert.equal(await set({ read: false }), true);
+});
+
+test('recording the opening of an article updates the time of one that is read, as read one at a time, and leaves an unread one unread', async () => {
+  const saved = row('articles', ids.gammaNews);
+  const state = () => [row('articles', ids.gammaNews).read_at, row('articles', ids.gammaNews).read_by];
+  try {
+    db.prepare("UPDATE articles SET read_at = 1000, read_by = 'list' WHERE id = ?").run(ids.gammaNews);
+    const opened = await call(`/articles/${ids.gammaNews}/read`, { method: 'POST', json: { read: true, reopened: true } });
+    assert.ok(opened.data.read_at >= now);
+    assert.deepEqual(state(), [opened.data.read_at, 'article']);
+
+    await call(`/articles/${ids.gammaNews}/read`, { method: 'POST', json: { read: false } });
+    const late = await call(`/articles/${ids.gammaNews}/read`, { method: 'POST', json: { read: true, reopened: true } });
+    assert.equal(late.data.read_at, null);
+    assert.deepEqual(state(), [null, null]);
+  } finally {
+    db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?').run(saved.read_at, saved.read_by, ids.gammaNews);
+  }
+});
+
+test('the history lists the articles read one at a time, the last one read first, and pages by the time of reading', async () => {
+  const saved = db.prepare('SELECT id, read_at, read_by FROM articles').all();
+  try {
+    db.prepare('UPDATE articles SET read_at = NULL, read_by = NULL').run();
+    db.prepare("UPDATE articles SET read_at = ?, read_by = 'list' WHERE id = ?").run(now, ids.gammaNews);
+    for (const id of [ids.old, ids.lambda, ids.k8s]) {
+      await call(`/articles/${id}/read`, { method: 'POST', json: { read: true } });
+      await sleep(5);
+    }
+
+    const history = async (query = '') => (await call(`/articles?history=1${query}`)).data;
+    assert.deepEqual((await history()).articles.map((a) => a.id), [ids.k8s, ids.lambda, ids.old], 'an article marked with "Mark all read" is left out');
+    assert.deepEqual((await history('&unread=1')).articles.map((a) => a.id), [ids.k8s, ids.lambda, ids.old], '"Unread only" does not apply');
+
+    const first = await history('&limit=2');
+    assert.deepEqual(first.articles.map((a) => a.id), [ids.k8s, ids.lambda]);
+    const second = await history(`&limit=2&before=${first.next}`);
+    assert.deepEqual([second.articles.map((a) => a.id), second.next], [[ids.old], null]);
+
+    await call(`/articles/${ids.old}/read`, { method: 'POST', json: { read: true } });
+    assert.equal((await history()).articles[0].id, ids.old, 'an article opened again moves to the top');
+    await call(`/articles/${ids.old}/read`, { method: 'POST', json: { read: false } });
+    assert.deepEqual((await history()).articles.map((a) => a.id), [ids.k8s, ids.lambda], 'an article marked as unread leaves the history');
+  } finally {
+    const restore = db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?');
+    for (const r of saved) restore.run(r.read_at, r.read_by, r.id);
+  }
+});
+
 test('bookmarks can be added and removed, and the bookmarked time does not change when added again', async () => {
   const first = (await call(`/articles/${ids.old}/bookmark`, { method: 'POST', json: { bookmarked: true } })).data.bookmarked_at;
   await sleep(5);

@@ -144,7 +144,8 @@ export default function App() {
 
   // Refetching and replacing the list would drop what "load more" added and lose the reading position, so add only the new articles
   const mergeNewArticles = useCallback(async () => {
-    if (SCREENS_WITHOUT_LIST.includes(scope.type)) return;
+    // A fetch of the feeds adds nothing to the articles that were read, and they are not in the order of publication
+    if (SCREENS_WITHOUT_LIST.includes(scope.type) || scope.type === 'history') return;
     const seq = requestSeq.current;
     try {
       const data = await api.articles(scope, { unread: unreadOnly });
@@ -203,13 +204,15 @@ export default function App() {
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
 
-  const applyRead = useCallback((id, feedId, readAt) => {
+  const applyRead = useCallback((id, feedId, readAt, changed) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
     setArticle((a) => (a && a.id === id ? { ...a, read_at: readAt } : a));
+    // The article was already in this state on the server: the counts shown may be older than that
+    if (changed === false) return void loadFeeds().catch(() => {});
     setFeeds((list) =>
       list.map((f) => (f.id === feedId ? { ...f, unread: Math.max(0, f.unread + (readAt ? -1 : 1)) } : f)),
     );
-  }, []);
+  }, [loadFeeds]);
 
   // Do not send again if asked before the same article's toggle completes (so the unread count is not adjusted twice)
   const readPending = useRef(new Set());
@@ -217,12 +220,17 @@ export default function App() {
   scopeRef.current = scope;
   const setRead = useCallback(
     async (target, read, { auto = false } = {}) => {
-      if (Boolean(target.read_at) === read || readPending.current.has(target.id)) return;
+      if (Boolean(target.read_at) === read) {
+        // Opening an article that is already read records when it was last opened. The server leaves an unread article as it is, so a recording that arrives late, or was decided on an article loaded before it was marked as unread, does not undo that
+        if (auto) api.recordOpening(target.id).catch(() => {});
+        return;
+      }
+      if (readPending.current.has(target.id)) return;
       readPending.current.add(target.id);
       const screen = scopeRef.current;
       try {
-        const { read_at } = await api.setRead(target.id, read);
-        applyRead(target.id, target.feed_id, read_at);
+        const { read_at, changed } = await api.setRead(target.id, read);
+        applyRead(target.id, target.feed_id, read_at, changed);
         settle('read');
       } catch (err) {
         // Marking as read on opening was not asked for: once another screen is open, its failure says nothing to the user there
@@ -334,7 +342,7 @@ export default function App() {
           const current = () => selectedIdRef.current === item.id;
           try {
             const full = await api.fullText(item.id);
-            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article } : a));
+            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article, read_at: a.read_at, bookmarked_at: a.bookmarked_at } : a));
           } catch {
           } finally {
             if (current()) setFullLoading(false);
@@ -494,6 +502,8 @@ export default function App() {
   const scopeTitle =
     scope.type === 'bookmarks'
       ? t('nav.bookmarks')
+      : scope.type === 'history'
+      ? t('nav.history')
       : scope.type === 'feed'
       ? feeds.find((f) => f.id === scope.id)?.title || t('feeds.title')
       : scope.type === 'category'
@@ -717,7 +727,7 @@ export default function App() {
           me={me}
           onClose={() => setReaderOpen(false)}
           onBookmark={setBookmark}
-          onLoaded={(loaded) => setArticle((a) => (a && a.id === loaded.id ? { ...a, ...loaded, read_at: a.read_at } : a))}
+          onLoaded={(loaded) => setArticle((a) => (a && a.id === loaded.id ? { ...a, ...loaded, read_at: a.read_at, bookmarked_at: a.bookmarked_at } : a))}
         />
       )}
 

@@ -2,11 +2,15 @@ import { t } from './i18n.js';
 import { timeAgo } from './format.js';
 import { PageHeader } from './ui.jsx';
 
+const JUST_NOW_MS = 60 * 1000;
+
 export function ArticleList({ scope, title, articles, selectedId, loading, refreshing, hasFeeds, hasMore, unreadOnly, bookmarkCount, onMenu, onUnreadOnly, onMarkAllRead, onClearBookmarks, onOpen, onMore }) {
+  const history = scope.type === 'history';
+  const readTime = (at) => (Date.now() - at < JUST_NOW_MS ? t('history.read_now') : t('history.read_at', { time: timeAgo(at) }));
   return (
     <section className="list">
       <PageHeader title={title} onMenu={onMenu}>
-        {scope.type !== 'bookmarks' && (
+        {scope.type !== 'bookmarks' && !history && (
           <>
             <label className="toggle">
               <input
@@ -32,7 +36,7 @@ export function ArticleList({ scope, title, articles, selectedId, loading, refre
         {articles.map((a) => (
           <button
             key={a.id}
-            className={`item ${a.read_at ? 'read' : ''} ${a.id === selectedId ? 'selected' : ''}`}
+            className={`item ${a.read_at && !history ? 'read' : ''} ${a.id === selectedId ? 'selected' : ''}`}
             onClick={() => onOpen(a)}
           >
             <span className="item-text">
@@ -45,7 +49,7 @@ export function ArticleList({ scope, title, articles, selectedId, loading, refre
                   </span>
                 )}
                 {scope.type !== 'feed' && <span className="item-feed">{a.feed_title}</span>}
-                <span>{timeAgo(a.published_at)}</span>
+                <span>{history && a.read_at ? readTime(a.read_at) : timeAgo(a.published_at)}</span>
               </span>
             </span>
             {a.image_url && (
@@ -63,6 +67,8 @@ export function ArticleList({ scope, title, articles, selectedId, loading, refre
           <p className="empty">
             {scope.type === 'bookmarks'
               ? t('bookmarks.empty')
+              : history
+              ? t('history.empty')
               : refreshing
               ? t('articles.fetching')
               : unreadOnly && hasFeeds
