@@ -421,6 +421,33 @@ test('articles can be toggled between read and unread', async () => {
   assert.equal(unread.data.read_at, null);
 });
 
+test('the history lists the articles read one at a time, the last one read first, and pages by the time of reading', async () => {
+  const saved = db.prepare('SELECT id, read_at, read_by FROM articles').all();
+  db.prepare('UPDATE articles SET read_at = NULL, read_by = NULL').run();
+  db.prepare("UPDATE articles SET read_at = ?, read_by = 'list' WHERE id = ?").run(now, ids.gammaNews);
+  for (const id of [ids.old, ids.lambda, ids.k8s]) {
+    await call(`/articles/${id}/read`, { method: 'POST', json: { read: true } });
+    await sleep(5);
+  }
+
+  const history = async (query = '') => (await call(`/articles?history=1${query}`)).data;
+  assert.deepEqual((await history()).articles.map((a) => a.id), [ids.k8s, ids.lambda, ids.old], 'an article marked with "Mark all read" is left out');
+  assert.deepEqual((await history('&unread=1')).articles.map((a) => a.id), [ids.k8s, ids.lambda, ids.old], '"Unread only" does not apply');
+
+  const first = await history('&limit=2');
+  assert.deepEqual(first.articles.map((a) => a.id), [ids.k8s, ids.lambda]);
+  const second = await history(`&limit=2&before=${first.next}`);
+  assert.deepEqual([second.articles.map((a) => a.id), second.next], [[ids.old], null]);
+
+  await call(`/articles/${ids.old}/read`, { method: 'POST', json: { read: true } });
+  assert.equal((await history()).articles[0].id, ids.old, 'an article opened again moves to the top');
+  await call(`/articles/${ids.old}/read`, { method: 'POST', json: { read: false } });
+  assert.deepEqual((await history()).articles.map((a) => a.id), [ids.k8s, ids.lambda], 'an article marked as unread leaves the history');
+
+  const restore = db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?');
+  for (const r of saved) restore.run(r.read_at, r.read_by, r.id);
+});
+
 test('bookmarks can be added and removed, and the bookmarked time does not change when added again', async () => {
   const first = (await call(`/articles/${ids.old}/bookmark`, { method: 'POST', json: { bookmarked: true } })).data.bookmarked_at;
   await sleep(5);

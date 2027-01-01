@@ -39,7 +39,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 |---|---|
 | `app/server/index.js` | Startup, serving the screen, starting the scheduled jobs |
 | `app/server/api-feeds.js` | API: feeds, categories, OPML |
-| `app/server/api-articles.js` | API: articles, Home, search, bookmarks |
+| `app/server/api-articles.js` | API: articles, Home, search, bookmarks, the articles read recently |
 | `app/server/api-ai.js` | API: summaries, chat, translation, recommendations, usage, deleting saved translations, summaries, and chats |
 | `app/server/api-settings.js` | API: settings, model lists, connection tests |
 | `app/server/db.js` | Definition of the tables, and the migration that adds columns |
@@ -101,6 +101,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 | `/feeds/<feed ID>` | The articles of a feed |
 | `/categories/<category ID>`, `/categories/none` | The articles of a category (`none` is Uncategorized) |
 | `/bookmarks` | Bookmarks |
+| `/history` | Recently read |
 | `/recommendations` | Recommended feeds |
 | `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, summary) |
 | `/settings`, `/settings/feeds`, `/settings/account` | Settings (General, Feeds, Account. The tabs are in this order, and the one opened first is General) |
@@ -112,7 +113,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 
 ## Sidebar
 
-From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recommended feeds (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
+From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recently read, Recommended feeds (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
 The footer has "Refresh all", "+ Add feed" (it opens the dialog for adding a feed from any screen, with the category that is open already chosen, and the feed that was added is then opened; [feeds.md](feeds.md)), and the account menu (Analytics, Settings, Keyboard shortcuts, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
 
 - Feeds and categories can be reordered by dragging. Dropping a feed onto another category moves it to that category.
@@ -140,7 +141,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | File | What it checks | Corresponding document |
 |---|---|---|
 | `routes.test.js` | The mapping between screens and URLs | "Screens and URLs" in this document |
-| `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations, summaries and chats, the chat of an article (the saved conversation, the questions that are refused), how an article became read, recommended feeds, and so on) | "API" in each document |
+| `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations, summaries and chats, the chat of an article (the saved conversation, the questions that are refused), how an article became read, the articles read recently, recommended feeds, and so on) | "API" in each document |
 | `feeds.test.js` | Discovering feeds, taking in articles, titles, unchanged feeds (`304`), the behavior and the wait on failure | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
 | `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read" | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md) |
@@ -175,7 +176,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | File | What it checks | Corresponding document |
 |---|---|---|
 | `sidebar-sort.spec.js` | Reordering in the sidebar (categories, feeds, moving to a category, automatic scrolling while dragging, reordering with the keyboard), collapsing a category | "Sidebar" in this document |
-| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, the line of the feed name, the author and the time of publication in the full-text modal, read state, bookmarks, search, URLs, the URL of the full-text modal of a tile (opening it, a reload, an article that no longer exists) and the browser's Back while it is open, `j` at the end of the listed articles, notices, the full names in the sidebar, the list of keyboard shortcuts, "+ Add feed" in the sidebar (the added feed is opened; a dismissed dialog and Back while adding) | [articles.md](articles.md), [home-search.md](home-search.md), [feeds.md](feeds.md) |
+| `reading.spec.js` | Home, the lists of categories and feeds, opening an article, the line of the feed name, the author and the time of publication in the full-text modal, read state, bookmarks, "Recently read", search, URLs, the URL of the full-text modal of a tile (opening it, a reload, an article that no longer exists) and the browser's Back while it is open, `j` at the end of the listed articles, notices, the full names in the sidebar, the list of keyboard shortcuts, "+ Add feed" in the sidebar (the added feed is opened; a dismissed dialog and Back while adding) | [articles.md](articles.md), [home-search.md](home-search.md), [feeds.md](feeds.md) |
 | `settings.spec.js` | Adding, changing, and deleting categories and feeds on the settings page, and downloading the OPML export. Choosing and removing the profile icon, and deleting the saved translations and summaries | [feeds.md](feeds.md), [operations.md](operations.md), [translation.md](translation.md) |
 | `split.spec.js` | Changing the split of the top and bottom panes, that "Show translation" is not carried over to another article, the close button of the translation pane, and the note on a translation that was cut partway | [translation.md](translation.md) |
 | `translation-only.spec.js` | "Show translation only": hiding the original, keeping the choice for the next article and after a reload, the reading position, the full-text dialog, while translating and on failure, an article without text, the keyboard focus, which parts are marked with the translation language, a narrow screen | [translation.md](translation.md) |

@@ -143,6 +143,35 @@ test('a bookmarked article appears under "Bookmarks" and disappears when the boo
   await expect(page.locator('.list .empty')).toContainText('No bookmarked articles.');
 });
 
+test('"Recently read" lists the opened articles, the last one opened first, and an article opened again moves to the top', async ({ page, app }) => {
+  await page.goto('/history');
+  await expect(page.locator('.list .empty')).toContainText('No articles read yet.');
+
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  for (const title of ['Budget plan for next year', 'AWS Lambda update']) {
+    const marked = page.waitForResponse((res) => /\/api\/articles\/\d+\/read$/.test(res.url()));
+    await page.locator('.list .item', { hasText: title }).click();
+    await marked;
+  }
+
+  await sidebar(page).getByRole('button', { name: 'Recently read' }).click();
+  await expect(page).toHaveURL('/history');
+  await expect(page.getByRole('heading', { level: 1, name: 'Recently read' })).toBeVisible();
+  await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year']);
+  await expect(page.locator('.list .item .item-meta').first()).toContainText('Read ');
+  await expect(page.getByRole('button', { name: 'Mark all read' })).toHaveCount(0);
+  await expect(page.getByText('Unread only')).toHaveCount(0);
+
+  const opened = page.waitForResponse((res) => /\/api\/articles\/\d+\/read$/.test(res.url()));
+  await page.locator('.list .item', { hasText: 'Budget plan for next year' }).click();
+  await expect(page).toHaveURL(`/history/articles/${app.ids.budget}`);
+  await opened;
+  await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year']);
+  await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveCount(0);
+  await page.reload();
+  await expect(items(page)).toHaveText(['Budget plan for next year', 'AWS Lambda update']);
+});
+
 test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {
   await page.goto('/bookmarks');
   await expect(page.getByRole('button', { name: 'Remove all' })).toBeDisabled();

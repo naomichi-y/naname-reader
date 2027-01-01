@@ -144,7 +144,8 @@ export default function App() {
 
   // Refetching and replacing the list would drop what "load more" added and lose the reading position, so add only the new articles
   const mergeNewArticles = useCallback(async () => {
-    if (SCREENS_WITHOUT_LIST.includes(scope.type)) return;
+    // A fetch of the feeds adds nothing to the articles that were read, and they are not in the order of publication
+    if (SCREENS_WITHOUT_LIST.includes(scope.type) || scope.type === 'history') return;
     const seq = requestSeq.current;
     try {
       const data = await api.articles(scope, { unread: unreadOnly });
@@ -203,9 +204,10 @@ export default function App() {
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
 
-  const applyRead = useCallback((id, feedId, readAt) => {
+  const applyRead = useCallback((id, feedId, readAt, changed) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
     setArticle((a) => (a && a.id === id ? { ...a, read_at: readAt } : a));
+    if (!changed) return;
     setFeeds((list) =>
       list.map((f) => (f.id === feedId ? { ...f, unread: Math.max(0, f.unread + (readAt ? -1 : 1)) } : f)),
     );
@@ -217,12 +219,14 @@ export default function App() {
   scopeRef.current = scope;
   const setRead = useCallback(
     async (target, read, { auto = false } = {}) => {
-      if (Boolean(target.read_at) === read || readPending.current.has(target.id)) return;
+      const changed = Boolean(target.read_at) !== read;
+      // Opening an article that is already read is still sent: it records when the article was last opened
+      if ((!changed && !auto) || readPending.current.has(target.id)) return;
       readPending.current.add(target.id);
       const screen = scopeRef.current;
       try {
         const { read_at } = await api.setRead(target.id, read);
-        applyRead(target.id, target.feed_id, read_at);
+        applyRead(target.id, target.feed_id, read_at, changed);
         settle('read');
       } catch (err) {
         // Marking as read on opening was not asked for: once another screen is open, its failure says nothing to the user there
@@ -494,6 +498,8 @@ export default function App() {
   const scopeTitle =
     scope.type === 'bookmarks'
       ? t('nav.bookmarks')
+      : scope.type === 'history'
+      ? t('nav.history')
       : scope.type === 'feed'
       ? feeds.find((f) => f.id === scope.id)?.title || t('feeds.title')
       : scope.type === 'category'

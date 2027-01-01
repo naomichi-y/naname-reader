@@ -111,7 +111,7 @@ export const api = {
     request(
       `/articles${query({
         ...scopeParams(scope),
-        ...(scope.type === 'bookmarks' ? { bookmarked: 1 } : { unread: unread ? 1 : undefined }),
+        ...(scope.type === 'bookmarks' ? { bookmarked: 1 } : scope.type === 'history' ? { history: 1 } : { unread: unread ? 1 : undefined }),
         before,
       })}`,
     ),

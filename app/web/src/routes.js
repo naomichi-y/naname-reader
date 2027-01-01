@@ -17,6 +17,7 @@ export function buildPath(scope, articleId) {
   }
   if (scope.type === 'all') base = '/feeds';
   else if (scope.type === 'bookmarks') base = '/bookmarks';
+  else if (scope.type === 'history') base = '/history';
   else if (scope.type === 'feed') base = `/feeds/${scope.id}`;
   else if (scope.type === 'category') base = `/categories/${scope.id ?? 'none'}`;
   return articleId ? `${base}/articles/${articleId}` : base;
@@ -47,8 +48,8 @@ export function parsePath(pathname, search = '') {
   }
   if (parts[0] === 'recommended') return { scope: { type: 'home', id: 'recommended' }, articleId: parts[1] === 'articles' ? number(parts[2]) : null };
   if (parts[0] === 'recommendations') return { scope: { type: 'recommendations' }, articleId: null };
-  if (parts[0] === 'bookmarks') {
-    scope = { type: 'bookmarks' };
+  if (parts[0] === 'bookmarks' || parts[0] === 'history') {
+    scope = { type: parts[0] };
     parts.splice(0, 1);
   } else if (parts[0] === 'feeds' && number(parts[1]) != null) {
     scope = { type: 'feed', id: number(parts[1]) };

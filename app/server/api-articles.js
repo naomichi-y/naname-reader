@@ -89,6 +89,8 @@ export function installArticleApi(api) {
     const s = scope({ feedId: q.feed_id, categoryId: q.category_id });
     // The next page is fetched as "older than this article" (positions do not shift when articles are marked read while showing unread only)
     const [beforeTs, beforeId] = (q.before || '').split('_').map(Number);
+    const history = q.history === '1';
+    const order = history ? 'a.read_at' : 'a.published_at';
     const rows = db
       .prepare(`
         SELECT a.id, a.feed_id, a.title, a.url, a.author, a.snippet, a.image_url, a.published_at, a.read_at, a.bookmarked_at,
@@ -97,13 +99,14 @@ export function installArticleApi(api) {
         WHERE ${s.sql}
           AND (:unread = 0 OR a.read_at IS NULL)
           AND (:bookmarked = 0 OR a.bookmarked_at IS NOT NULL)
-          AND (:before_ts IS NULL OR (a.published_at, a.id) < (:before_ts, :before_id))
-        ORDER BY a.published_at DESC, a.id DESC
+          ${history ? "AND a.read_by = 'article'" : ''}
+          AND (:before_ts IS NULL OR (${order}, a.id) < (:before_ts, :before_id))
+        ORDER BY ${order} DESC, a.id DESC
         LIMIT :limit
       `)
       .all({
         ...s.params,
-        unread: q.unread === '1' ? 1 : 0,
+        unread: q.unread === '1' && !history ? 1 : 0,
         bookmarked: q.bookmarked === '1' ? 1 : 0,
         before_ts: beforeTs || null,
         before_id: beforeId || null,
@@ -113,7 +116,7 @@ export function installArticleApi(api) {
     const last = articles.at(-1);
     return c.json({
       articles,
-      next: rows.length > limit ? `${last.published_at}_${last.id}` : null,
+      next: rows.length > limit ? `${history ? last.read_at : last.published_at}_${last.id}` : null,
     });
   });
 
