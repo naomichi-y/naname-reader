@@ -91,9 +91,11 @@ function AccountMenu({ me, scope, onSelect, onShortcuts, onError }) {
             >
               {t('shortcuts.title')}
             </button>
-            <button role="menuitem" onClick={logout}>
-              {t('nav.log_out')}
-            </button>
+            {me.login_required && (
+              <button role="menuitem" onClick={logout}>
+                {t('nav.log_out')}
+              </button>
+            )}
           </div>
         </>
       )}

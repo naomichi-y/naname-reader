@@ -155,6 +155,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `pricing.test.js` | The rules for taking unit prices from the price list, the defaults when they cannot be taken | [analytics.md](analytics.md) |
 | `i18n.test.js` | Message IDs missing from or unused in the language tables, and tables that do not match each other, the display language setting | [display-language.md](display-language.md) |
 | `auth-password.test.js` | Login (the handling when not logged in, the setup code, registration, verification of the cookie, the return destination, protection against brute force, changing the ID and the password, the profile icon, deleting the account, missing configuration) | [operations.md](operations.md) |
+| `no-login.test.js` | Opening without login (`NO_LOGIN_HOSTS`): which hosts, requests through a proxy, requests from another site, the account staying behind the login | [operations.md](operations.md) |
 | `passkey.test.js` | Passkeys (registration and verification, login, rejecting a reused response, required user verification, the limit, renaming, deletion). Instead of a device, the test creates a key and signs with it | [operations.md](operations.md) |
 | `parse.test.js` | That a document that takes too long is given up on without stopping the server, that the next one is read, and that a feed whose articles become too long is refused | [operations.md](operations.md) |
 | `net.test.js` | Fetching external URLs (rejecting internal networks, redirects, limits) | [operations.md](operations.md) |
@@ -185,6 +186,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview, the buttons for the previous and the next article, the tables of Analytics, that no screen scrolls sideways at 390px (every screen is opened; add a new screen to its list) | "Sidebar" in this document, [articles.md](articles.md), [analytics.md](analytics.md) |
 | `auth-password.spec.js` | Setup, login, logout, changing the ID and the password (starts the server with no account, and registers with the code shown in the log). Registering, logging in with, renaming, and deleting a passkey (attaches a virtual authenticator to the browser, and opens the app at `localhost`) | [operations.md](operations.md) |
+| `no-login.spec.js` | Opening without login: no setup or login screen, no "Log out" and no "Account" tab, and login on a host that is not listed | [operations.md](operations.md) |
 | `server.spec.js` | That the test server starts on another port when the chosen one was taken in the meantime | — |
 | `fixtures.js` | Shared preparation (the data, a logged-in page) | — |
 | `server.js` | Starts the test server on a free port | — |

@@ -155,6 +155,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `pricing.test.js` | 料金表から単価を取る決まり、取れないときの既定値 | [analytics.md](analytics.md) |
 | `i18n.test.js` | 言語の表にない ID、使われていない ID、表どうしの食い違い、表示言語の設定 | [display-language.md](display-language.md) |
 | `auth-password.test.js` | ログイン（未ログインの扱い、セットアップのコード、登録、Cookie の検証、戻り先、総当たりへの対策、ID とパスワードの変更、プロフィールアイコン、アカウントの消去、設定不足） | [operations.md](operations.md) |
+| `no-login.test.js` | ログインなしで開く設定（`NO_LOGIN_HOSTS`）。対象のホスト、プロキシ経由のリクエスト、ほかのサイトからのリクエスト、アカウントにはログインが必要なままであること | [operations.md](operations.md) |
 | `passkey.test.js` | パスキー（登録と検証、ログイン、応答の使い回しの拒否、本人確認の必須、上限、名前の変更、削除）。端末の代わりに、テストの中で鍵を作って署名する | [operations.md](operations.md) |
 | `parse.test.js` | 時間がかかりすぎる文書を、サーバーを止めずにあきらめること、そのあとの文書を読めること、記事が長くなりすぎるフィードを断ること | [operations.md](operations.md) |
 | `net.test.js` | 外部 URL の取得（内部ネットワークの拒否、リダイレクト、上限） | [operations.md](operations.md) |
@@ -185,6 +186,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `theme.spec.js` | 色見本からテーマを選ぶとその場で配色が切り替わり、読み込み直しても残ること | [theme.md](theme.md) |
 | `narrow.spec.js` | 狭い画面での引き出し式のサイドバー、一覧とプレビューの切り替え、前後の記事を開くボタン、アナリティクスの表、390px でどの画面も横にスクロールしないこと（すべての画面を開きます。画面を足したら、その一覧に加えます） | この文書の「サイドバー」、[articles.md](articles.md)、[analytics.md](analytics.md) |
 | `auth-password.spec.js` | セットアップ、ログイン、ログアウト、ID とパスワードの変更（アカウントのない状態でサーバーを起動し、ログに出たコードで登録する）。パスキーの登録、ログイン、名前の変更、削除（ブラウザに仮想の認証器を付け、`localhost` で開く） | [operations.md](operations.md) |
+| `no-login.spec.js` | ログインなしで開くこと。セットアップとログインの画面、「ログアウト」、「アカウント」タブを出さないこと、一覧にないホストではログインを求めること | [operations.md](operations.md) |
 | `server.spec.js` | 選んだポートが起動までのあいだに使われたとき、テスト用のサーバーが別のポートで起動すること | — |
 | `fixtures.js` | 共通の準備（データ、ログイン済みのページ） | — |
 | `server.js` | 空いているポートでテスト用のサーバーを起動する | — |

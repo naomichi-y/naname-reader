@@ -55,7 +55,7 @@ docker compose up -d --build
 
 The setup code is then in `docker compose logs app | grep setup`.
 
-The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader from another machine, serve it over HTTPS.
+The login cookie is only sent over HTTPS or on `localhost`. To use Naname Reader from another machine, serve it over HTTPS. Where only you can reach it, `NO_LOGIN_HOSTS` opens it without login ([docs/en/operations.md](docs/en/operations.md)).
 
 ## Translation and summary engines
 
