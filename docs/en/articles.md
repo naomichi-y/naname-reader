@@ -73,7 +73,7 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens (720px or les
 | Count | 50 at a time, as in the other lists; the next page is fetched as "read before this article". There is no limit on the total: an article stays until it is deleted |
 | Content shown | The same as the other lists, with the time elapsed since it was read ("Read 5 minutes ago"; "Read just now" in the first minute) in place of the time since publication. The articles are not dimmed, since all of them are read |
 
-- An article opened from this list moves to the top the next time the list is loaded, not on the spot, so that the list does not move while it is read. `j` / `k` and "Load more" work as in the other lists.
+- An article opened from this list moves to the top, and shows its new time of reading, the next time the list is loaded, not on the spot, so that the list does not move while it is read. `j` / `k` and "Load more" work as in the other lists.
 - Marking an article as unread takes it out of the list the next time the list is loaded. It stays until then, showing the time since publication, so that a mis-press can be undone.
 - Nothing new is saved: the list is read from the read state of the articles. It therefore follows the automatic deletion of old articles ([operations.md](operations.md), "Cleaning up old data"), and starts with the articles opened before this screen existed.
 - When a feed fetch finishes, nothing is added to this list.
