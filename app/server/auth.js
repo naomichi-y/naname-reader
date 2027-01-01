@@ -24,6 +24,20 @@ const secret = (() => {
 
 const missing = [secret.length < 32 && t('auth.env.session_secret')].filter(Boolean);
 
+const hostnameOf = (host) => {
+  try {
+    return new URL(`http://${host}`).hostname;
+  } catch {
+    return null;
+  }
+};
+const noLoginHosts = new Set(env('NO_LOGIN_HOSTS').split(',').map((host) => hostnameOf(host.trim())).filter(Boolean));
+// A list of hosts, not an on/off switch: otherwise any site could point its own domain at this app (DNS rebinding) and read it from the browser
+const loginRequired = (c) => !noLoginHosts.has(new URL(c.req.url).hostname);
+// The account itself stays behind the login, so that a visitor cannot change it
+const opensWithoutLogin = (c) =>
+  !loginRequired(c) && (!c.req.path.startsWith('/api/account/') || (c.req.method === 'GET' && c.req.path === '/api/account/icon'));
+
 const SESSION_COOKIE = 'naname_session';
 const SESSION_DAYS = 30;
 const cookieOptions = { path: '/', httpOnly: true, secure: true, sameSite: 'Lax' };
@@ -63,6 +77,7 @@ const safeNext = (value) => {
 
 const SESSION_MS = () => SESSION_DAYS * 86400000;
 const LOGIN_MAX_CHARS = 64;
+const NO_ACCOUNT_NAME = 'Naname Reader';
 export const PASSWORD_MIN_CHARS = 10;
 // Keep overly long passwords from making the hash computation expensive
 const PASSWORD_MAX_CHARS = 200;
@@ -573,6 +588,7 @@ export function installAuth(app) {
     if (c.req.path.startsWith('/auth/')) return next();
     // SameSite=Lax still sends the cookie from a sibling subdomain or another port of localhost, so every request that changes something is checked
     if (!SAFE_METHODS.includes(c.req.method) && !sameOrigin(c)) return c.json({ error: t('auth.cross_site') }, 403);
+    if (opensWithoutLogin(c)) return next();
     const session = currentSession(c);
     if (session) {
       if (!SAFE_METHODS.includes(c.req.method)) {
@@ -580,7 +596,6 @@ export function installAuth(app) {
         await c.req.arrayBuffer();
         if (!currentSession(c)) return sessionEnded(c);
       }
-      c.set('session', session);
       return next();
     }
     if (c.req.path.startsWith('/api/')) return c.json({ error: t('auth.login.required') }, 401);
@@ -601,7 +616,7 @@ export function installAuth(app) {
     page(c, 200, t('auth.logout.done'), '', { href: '/auth/login', text: t('auth.login.submit') }),
   );
 
-  app.get('/api/me', (c) => c.json({ login: c.get('session').login, icon: iconVersion() }));
+  app.get('/api/me', (c) => c.json({ login: getUser()?.login ?? NO_ACCOUNT_NAME, icon: iconVersion(), login_required: loginRequired(c) }));
 
   installPassword(app);
 

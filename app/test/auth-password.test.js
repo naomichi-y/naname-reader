@@ -119,7 +119,7 @@ test('registering with the correct code logs in, stores the password as a hash a
 
   assert.equal((await app.request('/api/ping', { headers: { cookie: session } })).status, 200);
   const me = await (await app.request('/api/me', { headers: { cookie: session } })).json();
-  assert.deepEqual(me, { login: 'reader', icon: null });
+  assert.deepEqual(me, { login: 'reader', icon: null, login_required: true });
 });
 
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);

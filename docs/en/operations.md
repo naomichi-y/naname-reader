@@ -11,6 +11,7 @@ Login uses an ID and a password. There is only one account. If you register a pa
 - Only paths within this site are accepted as the return destination. They are interpreted and checked by the same rules as the browser, and anything pointing to an external site is returned to Home.
 - The session is held in a signed cookie (`naname_session`, 30 days) and is not stored on the server side. The value used for signing is `SESSION_SECRET`; if it is not set, it is created at the first start and kept in the database (`session_secret` in `settings`).
 - The login cookie has `Secure`, so logging in works only when the app is opened over HTTPS (or on `localhost`).
+- On the hosts listed in `NO_LOGIN_HOSTS`, the app opens without login (the "Opening without login" section). It is not set at first, so login is required everywhere.
 - Undefined paths under `/auth/` return 404.
 - Logging out is done from the account menu in the sidebar (`POST /auth/logout`). It changes `token_version`, so every cookie issued so far becomes invalid, and all other devices are logged out too (a copy of the cookie cannot be used afterwards). A request without a valid session changes nothing, and a request from another site gets a 403. The sidebar shows the ID and its initial.
 
@@ -56,10 +57,22 @@ An image can be set as the icon of the account. It is shown in place of the firs
 
 | API | Content |
 |---|---|
-| `GET /api/me` | The ID (`login`) and the version of the icon (`icon`; the time it was saved, or null when there is none). The UI adds the version to the URL of the image, so that a replaced icon is not shown from the browser's cache |
+| `GET /api/me` | The ID (`login`) and the version of the icon (`icon`; the time it was saved, or null when there is none). The UI adds the version to the URL of the image, so that a replaced icon is not shown from the browser's cache. `login_required` is false on a host that opens without login |
 | `GET /api/account/icon` | The image. 404 when there is none |
 | `PUT /api/account/icon` | Saves the image sent as the body, and returns the new version (`icon`) |
 | `DELETE /api/account/icon` | Removes the icon |
+
+### Opening without login
+
+When only you can reach the app (your own computer, a private network such as a tailnet), the login can be left out by listing the host names of the app in `NO_LOGIN_HOSTS`, such as `localhost,reader.example.ts.net`.
+
+| Item | Specification |
+|---|---|
+| Which requests | Those whose host name is in the list. The whole name has to match (a subdomain is another host); the case and the port make no difference. Any other host asks for login as before |
+| Why a list of hosts | With a plain on/off switch, any site could point its own domain at the address of the app (DNS rebinding) and read it through your browser |
+| What it does not protect | The host name is not proof of who is asking: anyone who can reach the app on a listed host can read and change everything in it, and use the billed translation, summary, and chat. Do not list a host that is open to the internet |
+| The account | Not needed, and an existing one is kept. "Log out" and the "Account" tab of the settings are hidden, and `/settings/account` shows "General". `/api/account/` still requires login, except for showing the icon. Without an account, the sidebar shows "Naname Reader" in place of the ID |
+| Requests from another site | Refused with a 403, as with login |
 
 ### Passkeys
 
@@ -105,6 +118,7 @@ They are written in `.env`, next to `compose.yaml` (the template is `.env.exampl
 | `APP_ENV` | | `production` | How the app runs. `production` (production mode) or `development` (development mode). See "Deployment" below |
 | `APP_PORT` | | `3100` | The port the app listens on (`127.0.0.1` only, HTTP) |
 | `SESSION_SECRET` | | Created automatically | The value used to sign cookies (32 characters or more). If not set, it is created at the first start and kept in the database. Changing it ends everyone's login |
+| `NO_LOGIN_HOSTS` | | None | The host names on which the app opens without login, separated by commas (a port is ignored). If not set, login is always required. See "Opening without login" above |
 | `BEDROCK_REGION` | | Same as `AWS_REGION` | The region in which Bedrock is called |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | | None | The access key of an IAM user, for calling Amazon Bedrock where there is no EC2 instance role. Set both. If not set, the instance role is used |
 | `ANTHROPIC_API_KEY` | | None | The API key of Anthropic. When set, Anthropic models can be chosen as the LLM model (the list is fetched from the Anthropic API) |

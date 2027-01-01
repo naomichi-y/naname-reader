@@ -9,6 +9,7 @@ services:
     environment:
       AWS_REGION: ap-northeast-1
       SESSION_SECRET: ${SESSION_SECRET:-}
+      NO_LOGIN_HOSTS: ${NO_LOGIN_HOSTS:-}
       BEDROCK_REGION: ${BEDROCK_REGION:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}

@@ -13,7 +13,7 @@ function isStale(feed) {
 }
 
 export function SettingsView({
-  tab,
+  tab: requestedTab,
   onTab,
   me,
   groups,
@@ -25,6 +25,8 @@ export function SettingsView({
   onRemoveFeed,
   onRemoveCategory,
 }) {
+  const hasAccount = me?.login_required !== false;
+  const tab = requestedTab === 'account' && !hasAccount ? 'general' : requestedTab;
   const [selectedId, setSelectedId] = useState(undefined);
   const selected = groups.find((g) => g.id === selectedId) || groups[0] || null;
 
@@ -36,8 +38,8 @@ export function SettingsView({
         tabs={[
           ['general', t('settings.general')],
           ['feeds', t('feeds.title')],
-          ['account', t('account.title')],
-        ]}
+          hasAccount && ['account', t('account.title')],
+        ].filter(Boolean)}
         tab={tab}
         onTab={onTab}
       />
