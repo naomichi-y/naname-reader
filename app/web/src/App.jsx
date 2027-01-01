@@ -214,30 +214,31 @@ export default function App() {
 
   // Do not send again if asked before the same article's toggle completes (so the unread count is not adjusted twice)
   const readPending = useRef(new Set());
-  // The requests that change the read state of one article are sent one after another: one that overtakes another would undo it on the server
-  const readQueue = useRef(new Map());
-  const sendRead = useCallback((id, read) => {
-    const sent = (readQueue.current.get(id) ?? Promise.resolve()).then(() => api.setRead(id, read));
-    const last = sent.catch(() => {});
-    readQueue.current.set(id, last);
-    last.then(() => readQueue.current.get(id) === last && readQueue.current.delete(id));
-    return sent;
-  }, []);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const setRead = useCallback(
     async (target, read, { auto = false } = {}) => {
       if (Boolean(target.read_at) === read) {
-        // Opening an article that is already read records when it was last opened. A toggle is not dropped while it is sent, and its failure is not reported
-        // Not while a toggle is on its way: the article was loaded as read before that toggle, and may be unread by now
-        if (auto && !readPending.current.has(target.id)) sendRead(target.id, true).then(() => settle('read'), () => {});
+        // Opening an article that is already read records when it was last opened. The server leaves an unread article as it is, so a recording that arrives late, or was decided on an article loaded before it was marked as unread, does not undo that
+        if (auto) {
+          api.recordOpening(target.id).then(
+            ({ read_at }) => {
+              settle('read');
+              // The article shown as read was unread on the server: it was loaded before a toggle that has finished since
+              if (read_at || readPending.current.has(target.id)) return;
+              setArticles((list) => list.map((a) => (a.id === target.id ? { ...a, read_at } : a)));
+              setArticle((a) => (a && a.id === target.id ? { ...a, read_at } : a));
+            },
+            () => {},
+          );
+        }
         return;
       }
       if (readPending.current.has(target.id)) return;
       readPending.current.add(target.id);
       const screen = scopeRef.current;
       try {
-        const { read_at } = await sendRead(target.id, read);
+        const { read_at } = await api.setRead(target.id, read);
         applyRead(target.id, target.feed_id, read_at);
         settle('read');
       } catch (err) {
@@ -247,7 +248,7 @@ export default function App() {
         readPending.current.delete(target.id);
       }
     },
-    [applyRead, sendRead, failAs, settle],
+    [applyRead, failAs, settle],
   );
 
   const [tileArticle, setTileArticle] = useState(null);

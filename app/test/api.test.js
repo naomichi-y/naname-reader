@@ -421,6 +421,24 @@ test('articles can be toggled between read and unread', async () => {
   assert.equal(unread.data.read_at, null);
 });
 
+test('recording the opening of an article updates the time of one that is read, as read one at a time, and leaves an unread one unread', async () => {
+  const saved = row('articles', ids.gammaNews);
+  const state = () => [row('articles', ids.gammaNews).read_at, row('articles', ids.gammaNews).read_by];
+  try {
+    db.prepare("UPDATE articles SET read_at = 1000, read_by = 'list' WHERE id = ?").run(ids.gammaNews);
+    const opened = await call(`/articles/${ids.gammaNews}/read`, { method: 'POST', json: { read: true, reopened: true } });
+    assert.ok(opened.data.read_at >= now);
+    assert.deepEqual(state(), [opened.data.read_at, 'article']);
+
+    await call(`/articles/${ids.gammaNews}/read`, { method: 'POST', json: { read: false } });
+    const late = await call(`/articles/${ids.gammaNews}/read`, { method: 'POST', json: { read: true, reopened: true } });
+    assert.equal(late.data.read_at, null);
+    assert.deepEqual(state(), [null, null]);
+  } finally {
+    db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?').run(saved.read_at, saved.read_by, ids.gammaNews);
+  }
+});
+
 test('the history lists the articles read one at a time, the last one read first, and pages by the time of reading', async () => {
   const saved = db.prepare('SELECT id, read_at, read_by FROM articles').all();
   try {

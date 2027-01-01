@@ -232,9 +232,39 @@ test('an article marked as unread stays unread when it was opened twice before a
   await page.keyboard.press('m');
   await row.click();
   await expect(unread).toBeVisible();
-  await page.waitForTimeout(300);
-  expect(answered).toBe(5);
+  await expect.poll(() => answered).toBe(6);
   expect(readAt()).toBeNull();
+});
+
+test('an article marked as unread stays unread, also on the screen, when it is opened again and loaded as it was before that', async ({ page, app }) => {
+  const unread = page.locator('.preview').getByRole('button', { name: 'Mark as read' });
+  let stale = false;
+  let recorded = 0;
+  await page.route(`**/api/articles/${app.ids.old}`, async (route) => {
+    if (!stale) return route.fallback();
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fulfill({ response });
+  });
+  await page.route('**/api/articles/*/read', async (route) => {
+    if (!route.request().postDataJSON().read) await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fallback();
+  });
+  page.on('response', (res) => {
+    if (/\/api\/articles\/\d+\/read$/.test(res.url()) && res.request().postDataJSON().read) recorded++;
+  });
+  await page.addInitScript(() => localStorage.setItem('unreadOnly', '0'));
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await expect.poll(() => recorded).toBe(1);
+
+  stale = true;
+  await page.keyboard.press('m');
+  await page.locator('.list .item', { hasText: 'Last week in review' }).click();
+  await expect(page.locator('.preview h1')).toHaveText('Last week in review');
+  await expect.poll(() => recorded).toBe(2);
+  await expect(unread).toBeVisible();
+  expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
 });
 
 test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {

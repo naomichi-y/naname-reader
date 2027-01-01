@@ -126,8 +126,10 @@ export function installArticleApi(api) {
     const article = getArticle(c.req.param('id'));
     const body = await c.req.json().catch(() => ({}));
     const readAt = body.read === false ? null : Date.now();
-    db.prepare('UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?').run(readAt, readAt ? 'article' : null, article.id);
-    return c.json({ read_at: readAt });
+    // The screen records an opening from what it loaded earlier: an article marked as unread since then must stay unread
+    const unless = readAt && body.reopened === true ? ' AND read_at IS NOT NULL' : '';
+    const { changes } = db.prepare(`UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?${unless}`).run(readAt, readAt ? 'article' : null, article.id);
+    return c.json({ read_at: changes ? readAt : null });
   });
 
   api.post('/articles/:id/bookmark', async (c) => {

@@ -117,6 +117,7 @@ export const api = {
     ),
   article: (id) => request(`/articles/${id}`),
   setRead: (id, read) => request(`/articles/${id}/read`, { method: 'POST', json: { read } }),
+  recordOpening: (id) => request(`/articles/${id}/read`, { method: 'POST', json: { read: true, reopened: true } }),
   setBookmark: (id, bookmarked) => request(`/articles/${id}/bookmark`, { method: 'POST', json: { bookmarked } }),
   fullText: (id) => request(`/articles/${id}/fulltext`, { method: 'POST' }),
   translate,
