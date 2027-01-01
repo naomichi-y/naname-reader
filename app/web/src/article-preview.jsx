@@ -9,6 +9,7 @@ import { ChatButton, ChatPanel } from './chat.jsx';
 
 export function ArticlePreview({ article, setArticle, selectedId, fullLoading, readerOpen, me, onBack, onPrevious, onNext, onRead, onBookmark, onOpenReader }) {
   const [translateError, setTranslateError] = useState(null);
+  const [partial, setPartial] = useState(null);
   const body = article && (article.full_html || article.content_html);
   const translation = article && (article.full_html ? article.translated_full_html : article.translated_html);
   const translationCut = article && (article.full_html ? article.translated_full_cut : article.translated_cut);
@@ -25,11 +26,12 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
 
   useEffect(() => {
     setTranslateError(null);
+    setPartial(null);
     if (!needsTranslation) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const data = await api.translate(articleId, translatingFull);
+        const data = await api.translate(articleId, translatingFull, (soFar) => !cancelled && setPartial(soFar));
         if (cancelled) return;
         // same_language: an article that turned out to be in the translation language already. Do not show the translation pane
         const { translated_title, translated_html, translated_full_html, translated_cut, translated_full_cut, same_language } = data.article;
@@ -80,7 +82,7 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
   const translationOnly = useTranslationOnly() && translationShown && canTranslationOnly;
   const originalPane = useRef(null);
   const translationPane = useRef(null);
-  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}-${translationOnly}-${Boolean(translation)}-${Boolean(article?.full_html)}`, articleId);
+  useSyncedScroll(originalPane, translationPane, `${articleId}-${Boolean(article?.same_language)}-${originalOnly}-${translationOnly}-${Boolean(translation)}-${Boolean(article?.full_html)}-${translationOnly && partial?.html?.length}`, articleId);
 
   // The button that opens the dialog moves between the panes with "translation only", so the one that was pressed may be gone when the dialog closes: the focus goes to the one that is there
   const openButton = useRef(null);
@@ -186,9 +188,10 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
                 only={translationOnly}
                 canOnly={canTranslationOnly}
                 head={head}
-                title={article.translated_title}
+                title={article.translated_title || partial?.title}
                 originalTitle={article.title}
-                html={translation}
+                html={translation || partial?.html}
+                partial={!translation}
                 cut={translationCut}
                 error={translateError}
                 loading={needsTranslation}

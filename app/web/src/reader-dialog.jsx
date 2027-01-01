@@ -11,6 +11,7 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
   const [doc, setDoc] = useState(article);
   const [error, setError] = useState(null);
   const [translateError, setTranslateError] = useState(null);
+  const [partial, setPartial] = useState(null);
   const originalPane = useRef(null);
   const translationPane = useRef(null);
   // The state is shared with the preview (the preview side also reverts it)
@@ -19,7 +20,7 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
   const [originalSize, translationSize] = splitStyles(useSplitRatio());
   const translationShown = !doc.same_language && !error && !originalOnly;
   const translationOnly = useTranslationOnly() && translationShown;
-  useSyncedScroll(originalPane, translationPane, `${doc.same_language}-${Boolean(error)}-${originalOnly}-${translationOnly}-${Boolean(doc.translated_full_html)}-${Boolean(doc.full_html)}`, article.id);
+  useSyncedScroll(originalPane, translationPane, `${doc.same_language}-${Boolean(error)}-${originalOnly}-${translationOnly}-${Boolean(doc.translated_full_html)}-${Boolean(doc.full_html)}-${translationOnly && partial?.html?.length}`, article.id);
   const [summary, toggleSummary] = useSummary(article.summary, async () => {
     const data = await api.summarize(article.id);
     onLoaded({ id: article.id, summary: data.article.summary });
@@ -47,11 +48,12 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
 
   const needsTranslation = Boolean(doc.full_html && !doc.same_language && !doc.translated_full_html && !originalOnly);
   useEffect(() => {
+    setPartial(null);
     if (!needsTranslation) return;
     let cancelled = false;
     setTranslateError(null);
     api
-      .translate(article.id, true)
+      .translate(article.id, true, (soFar) => !cancelled && setPartial(soFar))
       .then((data) => {
         if (cancelled) return;
         setDoc(data.article);
@@ -113,9 +115,10 @@ export function ReaderDialog({ article, me, onClose, onLoaded, onBookmark }) {
           size={translationSize}
           only={translationOnly}
           head={head}
-          title={doc.translated_title}
+          title={doc.translated_title || partial?.title}
           originalTitle={doc.title}
-          html={doc.translated_full_html}
+          html={doc.translated_full_html || partial?.html}
+          partial={!doc.translated_full_html}
           cut={doc.translated_full_cut}
           error={translateError}
           loading={!doc.translated_full_html}

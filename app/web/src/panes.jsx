@@ -150,6 +150,34 @@ const blocks = (pane) => {
   return [...el.children];
 };
 const topOf = (pane, el) => el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop;
+const hasOwnText = (el) => [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+// A translation still being made ends partway, maybe inside containers, so its paragraphs cannot be counted against those of the original: they are found by the way down to them (way), which is the same in both
+const isPartial = (pane) => Boolean(pane.querySelector('.content[data-partial]'));
+const progressIn = (pane, el) => Math.min(Math.max((pane.scrollTop - topOf(pane, el)) / (el.offsetHeight || 1), 0), 1);
+const wayOf = (pane) => {
+  const way = [];
+  let el = pane.querySelector('.content');
+  do {
+    const children = [...el.children];
+    const index = children.findIndex((child) => topOf(pane, child) + child.offsetHeight > pane.scrollTop);
+    way.push(index < 0 ? children.length - 1 : index);
+    el = children[way.at(-1)];
+  } while (el.children.length && !hasOwnText(el));
+  return { way, wayProgress: progressIn(pane, el) };
+};
+// reached is false when the text does not go that far yet: el is then the last there is
+const follow = (pane, way) => {
+  let el = pane.querySelector('.content');
+  for (const index of way) {
+    const next = el.children[index];
+    if (!next) {
+      while (el.lastElementChild && !hasOwnText(el)) el = el.lastElementChild;
+      return { el, reached: false };
+    }
+    el = next;
+  }
+  return { el, reached: true };
+};
 // Where a pane is scrolled to: the paragraph and how far into it, or how far into what is above the first paragraph (lead)
 const positionOf = (pane) => {
   const max = pane.scrollHeight - pane.clientHeight;
@@ -158,17 +186,30 @@ const positionOf = (pane) => {
   if (!els.length) return { ratio, count: 0 };
   const y = pane.scrollTop;
   const firstTop = topOf(pane, els[0]);
-  if (y <= firstTop) return { ratio, count: els.length, lead: firstTop > 0 ? y / firstTop : 0 };
+  const partial = isPartial(pane);
+  if (y <= firstTop) return { ratio, partial, count: els.length, lead: firstTop > 0 ? y / firstTop : 0 };
+  const at = { ratio, partial, ...wayOf(pane) };
   const index = els.findIndex((el) => topOf(pane, el) + el.offsetHeight > y);
-  if (index < 0) return { ratio, count: 0 };
-  const progress = Math.min(Math.max((y - topOf(pane, els[index])) / (els[index].offsetHeight || 1), 0), 1);
-  return { ratio, count: els.length, index, progress };
+  return index < 0 ? { ...at, count: 0 } : { ...at, count: els.length, index, progress: progressIn(pane, els[index]) };
+};
+const placeOf = (pane, at) => {
+  const els = blocks(pane);
+  const byWay = els.length > 0 && (at.partial || isPartial(pane));
+  if (byWay && at.way) {
+    const { el, reached } = follow(pane, at.way);
+    return { top: topOf(pane, el) + (reached ? at.wayProgress : 1) * el.offsetHeight, reached };
+  }
+  if (at.lead !== undefined && (byWay || els.length === at.count)) return { top: at.lead * topOf(pane, els[0]), reached: true };
+  if (!at.count || els.length !== at.count) return { top: at.ratio * (pane.scrollHeight - pane.clientHeight), reached: !byWay };
+  return { top: topOf(pane, els[at.index]) + at.progress * els[at.index].offsetHeight, reached: true };
 };
 const scrollTo = (pane, at) => {
-  const els = blocks(pane);
-  if (!at.count || els.length !== at.count) pane.scrollTop = at.ratio * (pane.scrollHeight - pane.clientHeight);
-  else if (at.index === undefined) pane.scrollTop = at.lead * topOf(pane, els[0]);
-  else pane.scrollTop = topOf(pane, els[at.index]) + at.progress * els[at.index].offsetHeight;
+  pane.scrollTop = placeOf(pane, at).top;
+};
+// Whether a translation still being made has the paragraph already, and enough below it to scroll there
+const canScrollTo = (pane, at) => {
+  const { top, reached } = placeOf(pane, at);
+  return !isPartial(pane) || (reached && top <= pane.scrollHeight - pane.clientHeight + 1);
 };
 
 // scope: the article. A position read in one article is not used in another
@@ -188,12 +229,15 @@ export function useSyncedScroll(refA, refB, key, scope) {
         if (blocks(pane).length) held.current = { scope, pane, at: positionOf(pane) };
       };
       // Only a position of the other pane is taken over: this one is where it is (its text may have changed, and the key with it).
-      // A translation that is still being made keeps the position until its text is there
-      if (held.current && held.current.pane !== pane && blocks(pane).length) scrollTo(pane, held.current.at);
-      record();
+      // A translation that is still being made keeps the position until its text is there, unless it is scrolled before that
+      const waiting = held.current && held.current.pane !== pane;
+      const ready = blocks(pane).length > 0 && (!waiting || canScrollTo(pane, held.current.at));
+      if (waiting && ready) scrollTo(pane, held.current.at);
+      if (ready) record();
       pane.addEventListener('scroll', record, { passive: true });
       return () => pane.removeEventListener('scroll', record);
     }
+    const readAlone = held.current?.pane === b;
     held.current = null;
 
     const sync = (from, to) => scrollTo(to, positionOf(from));
@@ -219,8 +263,8 @@ export function useSyncedScroll(refA, refB, key, scope) {
       pane.addEventListener('scroll', onScroll, { passive: true });
       cleanups.push(() => pane.removeEventListener('scroll', onScroll));
     }
-    // The original comes back beside a translation that was read on its own
-    if (b.scrollTop > 0) {
+    // The original comes back beside a translation that was read on its own. Not when the translation is only completed: the original may have been read further
+    if (readAlone && b.scrollTop > 0) {
       active = b;
       sync(b, a);
     }
@@ -234,7 +278,7 @@ export function useSyncedScroll(refA, refB, key, scope) {
 // head: what the original pane has under its title, given while that pane is not shown
 // originalTitle: shown in place of the title until that is translated. Only what is translated is marked with the translation language: the rest is read out in the display language
 // canOnly: false where the original is shown whatever the choice, so that the button does not change a choice that cannot be seen
-export function TranslationPane({ paneRef, size, only, canOnly = true, head, title, originalTitle, html, cut, error, loading }) {
+export function TranslationPane({ paneRef, size, only, canOnly = true, head, title, originalTitle, html, partial, cut, error, loading }) {
   const language = useLanguage();
   return (
     <>
@@ -247,7 +291,7 @@ export function TranslationPane({ paneRef, size, only, canOnly = true, head, tit
           {only && head}
           {html && (
             <CutNotice show={Boolean(cut)}>
-              <div className="content" lang={language.code} dangerouslySetInnerHTML={{ __html: html }} />
+              <div className="content" lang={language.code} data-partial={partial || undefined} dangerouslySetInnerHTML={{ __html: html }} />
             </CutNotice>
           )}
           {error && <p className="dialog-error">{error}</p>}

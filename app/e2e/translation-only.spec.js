@@ -91,7 +91,7 @@ test('while the translation is being made, or when it fails, the title of the or
   const asked = new Promise((resolve) => (answer = resolve));
   await page.route('**/api/articles/*/translate', async (route) => {
     await asked;
-    await route.fulfill({ status: 502, json: { error: 'Could not translate (Anthropic 529)' } });
+    await route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ error: 'Could not translate (Anthropic 529)' })}\n` });
   });
   await page.goto(`/feeds/articles/${app.ids.lambda}`);
   const preview = page.locator('.preview');
@@ -229,7 +229,7 @@ test('only the translated title and text are marked with the translation languag
   for (const selector of ['.title-actions', '.article-meta', '.pane-close-row', '.pane-label']) expect(await language(preview.locator(selector)), selector).toBe('en');
 
   app.db.prepare('UPDATE articles SET translated_title = NULL, translated_full_html = NULL WHERE id = ?').run(app.ids.lambda);
-  await page.route('**/api/articles/*/translate', (route) => route.fulfill({ status: 502, json: { error: 'Could not translate (Anthropic 529)' } }));
+  await page.route('**/api/articles/*/translate', (route) => route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ error: 'Could not translate (Anthropic 529)' })}\n` }));
   await page.reload();
   await show(preview);
   await expect(preview.locator('.dialog-error')).toBeVisible();
