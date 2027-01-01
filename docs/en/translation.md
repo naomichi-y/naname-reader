@@ -69,7 +69,7 @@ The check that guessed the language from the kinds of characters (the former `is
 
 ## Two panes, top and bottom
 
-The "Show translation" icon is shown only while a translation engine is chosen ("Translation engine" above). Choosing "Show translation" (on the screen it includes the language name, as in "Show Japanese translation") puts the original at the top and the translation at the bottom. With nothing chosen, only the original is shown, and merely opening an article does not split the view. It applies to the following two screens.
+The "Show translation" icon is shown only while a translation engine is chosen ("Translation engine" above). Choosing "Show translation" (on the screen it includes the language name, as in "Show Japanese translation") puts the original at the top and the translation at the bottom (the translation alone, when "Show translation only" below is chosen). With nothing chosen, only the original is shown, and merely opening an article does not split the view. It applies to the following two screens.
 
 - Article preview
 - Full-text dialog of an article
@@ -82,10 +82,10 @@ The two panes keep their scroll positions in sync. The translation has the same 
 
 Each of the two screens has a toggle icon, which is always shown. The icon is not colored in either state.
 
-- At first only the original is shown. Pressing the icon makes two panes, and the translation appears. Pressing it again returns to the original only.
+- At first only the original is shown. Pressing the icon makes two panes, and the translation appears (the translation alone, when "Show translation only" is chosen). Pressing it again returns to the original only.
 - The translation pane has a close button (×) at its top right. It does the same as pressing the icon again: the view returns to the original only. The button stays at the top right while the pane is scrolled.
 - "Show translation" is not carried over to the next article. When you move to something else, close it, or reload the screen, the view returns to the original only. Reopening the same article later also starts with the original only. It is not saved in the browser either (the former `showTranslation` in `localStorage` is not used and is deleted).
-- The preview and the full-text dialog of the same article share the state. If you choose "Show translation" in the preview and then open the full-text dialog, the dialog opens with two panes too.
+- The preview and the full-text dialog of the same article share the state. If you choose "Show translation" in the preview and then open the full-text dialog, the dialog opens with the translation too.
 - Nothing is translated while only the original is shown. The translation is made at the moment you switch back to the Japanese translation.
 
 ### "Show translation only" and "Show original too"
