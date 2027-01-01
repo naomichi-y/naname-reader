@@ -174,16 +174,21 @@ test('"Recently read" lists the opened articles, the last one opened first, and 
 
 test('an article that is already read can be marked as unread while the time of opening it is still being recorded, and a failure to record it is not reported', async ({ page, app }) => {
   let failing = false;
+  let answered = 0;
   await page.route('**/api/articles/*/read', async (route) => {
     if (failing) return route.fulfill({ status: 500, json: { error: 'Could not save' } });
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (route.request().postDataJSON().read) await new Promise((resolve) => setTimeout(resolve, 500));
     await route.fallback();
+  });
+  page.on('response', (res) => {
+    if (/\/api\/articles\/\d+\/read$/.test(res.url())) answered++;
   });
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
   await expect(page.locator('.preview h1')).toHaveText('Last week in review');
   await page.keyboard.press('m');
   await expect(page.locator('.preview').getByRole('button', { name: 'Mark as read' })).toBeVisible();
-  await expect.poll(() => app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
+  await expect.poll(() => answered).toBe(2);
+  expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
 
   app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE id = ?").run(Date.now(), app.ids.old);
   failing = true;
