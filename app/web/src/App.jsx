@@ -340,7 +340,7 @@ export default function App() {
           const current = () => selectedIdRef.current === item.id;
           try {
             const full = await api.fullText(item.id);
-            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article, read_at: a.read_at } : a));
+            if (current()) setArticle((a) => (a && a.id === item.id ? { ...a, ...full.article, read_at: a.read_at, bookmarked_at: a.bookmarked_at } : a));
           } catch {
           } finally {
             if (current()) setFullLoading(false);
@@ -725,7 +725,7 @@ export default function App() {
           me={me}
           onClose={() => setReaderOpen(false)}
           onBookmark={setBookmark}
-          onLoaded={(loaded) => setArticle((a) => (a && a.id === loaded.id ? { ...a, ...loaded, read_at: a.read_at } : a))}
+          onLoaded={(loaded) => setArticle((a) => (a && a.id === loaded.id ? { ...a, ...loaded, read_at: a.read_at, bookmarked_at: a.bookmarked_at } : a))}
         />
       )}
 

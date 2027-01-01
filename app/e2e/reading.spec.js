@@ -265,7 +265,7 @@ test('an article marked as unread stays unread when it is opened again and loade
   expect(app.db.prepare('SELECT read_at FROM articles WHERE id = ?').get(app.ids.old).read_at).toBeNull();
 });
 
-test('the read state shown is kept when the full text arrives with the state the article had before it was marked as unread', async ({ page, app }) => {
+test('the read state and the bookmark shown are kept when the full text arrives with the state the article had before they were changed', async ({ page, app }) => {
   const preview = page.locator('.preview');
   app.db.prepare("UPDATE articles SET url = 'http://127.0.0.1/a', full_html = NULL WHERE id = ?").run(app.ids.old);
   let loaded;
@@ -275,15 +275,18 @@ test('the read state shown is kept when the full text arrives with the state the
     await route.fulfill({ response });
   });
   await page.route('**/api/articles/*/fulltext', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
     await route.fulfill({ json: { article: { ...loaded, full_html: '<p>The full text of the week</p>' } } });
   });
   await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.old}`);
   await expect(preview.locator('h1')).toHaveText('Last week in review');
   await page.keyboard.press('m');
   await expect(preview.getByRole('button', { name: 'Mark as read' })).toBeVisible();
+  await page.keyboard.press('b');
+  await expect(preview.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
   await expect(preview).toContainText('The full text of the week');
   await expect(preview.getByRole('button', { name: 'Mark as read' })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Remove bookmark' })).toBeVisible();
 });
 
 test('"Remove all" on the Bookmarks screen asks for confirmation and removes every bookmark; it is disabled when there are none', async ({ page, app }) => {
