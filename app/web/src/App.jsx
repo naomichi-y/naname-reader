@@ -220,7 +220,7 @@ export default function App() {
     async (target, read, { auto = false } = {}) => {
       if (Boolean(target.read_at) === read) {
         // Opening an article that is already read records when it was last opened. The server leaves an unread article as it is, so a recording that arrives late, or was decided on an article loaded before it was marked as unread, does not undo that
-        if (auto) api.recordOpening(target.id).then(() => settle('read'), () => {});
+        if (auto) api.recordOpening(target.id).catch(() => {});
         return;
       }
       if (readPending.current.has(target.id)) return;
