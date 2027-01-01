@@ -272,6 +272,22 @@ test('an article marked as unread stays unread when it is opened again and loade
   await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveText('3');
 });
 
+test('marking as read an article that was read elsewhere since the counts were loaded loads the unread counts again', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}`);
+  const count = feedRow(page, 'Alpha News').locator('.count');
+  const before = Number(await count.textContent());
+  const title = await items(page).first().textContent();
+  await items(page).first().click();
+  await expect(count).toHaveText(String(before - 1));
+  await page.keyboard.press('m');
+  await expect(count).toHaveText(String(before));
+  app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE title = ?").run(Date.now(), title);
+
+  await page.keyboard.press('m');
+  await expect(page.locator('.preview').getByRole('button', { name: 'Mark as unread' })).toBeVisible();
+  await expect(count).toHaveText(String(before - 1));
+});
+
 test('the read state and the bookmark shown are kept when the full text arrives with the state the article had before they were changed', async ({ page, app }) => {
   const preview = page.locator('.preview');
   app.db.prepare("UPDATE articles SET url = 'http://127.0.0.1/a', full_html = NULL WHERE id = ?").run(app.ids.old);

@@ -207,12 +207,12 @@ export default function App() {
   const applyRead = useCallback((id, feedId, readAt, changed) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
     setArticle((a) => (a && a.id === id ? { ...a, read_at: readAt } : a));
-    // An article shown as it was loaded before an earlier toggle is already counted
-    if (changed === false) return;
+    // The article was already in this state on the server: the counts shown may be older than that
+    if (changed === false) return void loadFeeds().catch(() => {});
     setFeeds((list) =>
       list.map((f) => (f.id === feedId ? { ...f, unread: Math.max(0, f.unread + (readAt ? -1 : 1)) } : f)),
     );
-  }, []);
+  }, [loadFeeds]);
 
   // Do not send again if asked before the same article's toggle completes (so the unread count is not adjusted twice)
   const readPending = useRef(new Set());
