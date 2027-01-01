@@ -421,6 +421,16 @@ test('articles can be toggled between read and unread', async () => {
   assert.equal(unread.data.read_at, null);
 });
 
+test('setting the read state of an article says whether it changed', async () => {
+  const set = async (json) => (await call(`/articles/${ids.k8s}/read`, { method: 'POST', json })).data.changed;
+  assert.equal(await set({ read: false }), false, 'already unread');
+  assert.equal(await set({ read: true, reopened: true }), false, 'an opening recorded for an unread article');
+  assert.equal(await set({ read: true }), true);
+  assert.equal(await set({ read: true }), false, 'already read');
+  assert.equal(await set({ read: true, reopened: true }), false, 'an opening recorded for a read article');
+  assert.equal(await set({ read: false }), true);
+});
+
 test('recording the opening of an article updates the time of one that is read, as read one at a time, and leaves an unread one unread', async () => {
   const saved = row('articles', ids.gammaNews);
   const state = () => [row('articles', ids.gammaNews).read_at, row('articles', ids.gammaNews).read_by];

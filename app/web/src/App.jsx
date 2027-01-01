@@ -204,9 +204,11 @@ export default function App() {
   const loadMoreRef = useRef(loadMore);
   loadMoreRef.current = loadMore;
 
-  const applyRead = useCallback((id, feedId, readAt) => {
+  const applyRead = useCallback((id, feedId, readAt, changed) => {
     setArticles((list) => list.map((a) => (a.id === id ? { ...a, read_at: readAt } : a)));
     setArticle((a) => (a && a.id === id ? { ...a, read_at: readAt } : a));
+    // An article shown as it was loaded before an earlier toggle is already counted
+    if (changed === false) return;
     setFeeds((list) =>
       list.map((f) => (f.id === feedId ? { ...f, unread: Math.max(0, f.unread + (readAt ? -1 : 1)) } : f)),
     );
@@ -227,8 +229,8 @@ export default function App() {
       readPending.current.add(target.id);
       const screen = scopeRef.current;
       try {
-        const { read_at } = await api.setRead(target.id, read);
-        applyRead(target.id, target.feed_id, read_at);
+        const { read_at, changed } = await api.setRead(target.id, read);
+        applyRead(target.id, target.feed_id, read_at, changed);
         settle('read');
       } catch (err) {
         // Marking as read on opening was not asked for: once another screen is open, its failure says nothing to the user there

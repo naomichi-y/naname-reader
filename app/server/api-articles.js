@@ -128,8 +128,11 @@ export function installArticleApi(api) {
     const readAt = body.read === false ? null : Date.now();
     // The screen records an opening from what it loaded earlier: an article marked as unread since then must stay unread
     const unless = readAt && body.reopened === true ? ' AND read_at IS NOT NULL' : '';
+    const wasRead = Boolean(db.prepare('SELECT read_at FROM articles WHERE id = ?').get(article.id)?.read_at);
     const { changes } = db.prepare(`UPDATE articles SET read_at = ?, read_by = ? WHERE id = ?${unless}`).run(readAt, readAt ? 'article' : null, article.id);
-    return c.json({ read_at: changes ? readAt : null });
+    const saved = changes ? readAt : null;
+    // The screen may show the article in another state than it has here: it changes its unread counts only when this says so
+    return c.json({ read_at: saved, changed: wasRead !== Boolean(saved) });
   });
 
   api.post('/articles/:id/bookmark', async (c) => {
