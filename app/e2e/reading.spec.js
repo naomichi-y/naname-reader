@@ -158,7 +158,7 @@ test('"Recently read" lists the opened articles, the last one opened first, and 
   await expect(page).toHaveURL('/history');
   await expect(page.getByRole('heading', { level: 1, name: 'Recently read' })).toBeVisible();
   await expect(items(page)).toHaveText(['AWS Lambda update', 'Budget plan for next year']);
-  await expect(page.locator('.list .item .item-meta').first()).toContainText('Read ');
+  await expect(page.locator('.list .item .item-meta').first()).toContainText('Read just now');
   await expect(page.getByRole('button', { name: 'Mark all read' })).toHaveCount(0);
   await expect(page.getByText('Unread only')).toHaveCount(0);
 

@@ -182,6 +182,7 @@ export default {
   'feeds.uncategorized': 'Uncategorized',
   'history.empty': 'No articles read yet. An article you open is listed here, the last one opened first.',
   'history.read_at': 'Read {time}',
+  'history.read_now': 'Read just now',
   'home.empty': 'No recent articles.',
   'home.recommended.candidates': 'From {n} unread articles of the last {days} days',
   'home.recommended.empty': 'None of the unread articles matched. Try again after new articles arrive.',

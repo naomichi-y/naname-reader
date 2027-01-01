@@ -2,8 +2,11 @@ import { t } from './i18n.js';
 import { timeAgo } from './format.js';
 import { PageHeader } from './ui.jsx';
 
+const JUST_NOW_MS = 60 * 1000;
+
 export function ArticleList({ scope, title, articles, selectedId, loading, refreshing, hasFeeds, hasMore, unreadOnly, bookmarkCount, onMenu, onUnreadOnly, onMarkAllRead, onClearBookmarks, onOpen, onMore }) {
   const history = scope.type === 'history';
+  const readTime = (at) => (Date.now() - at < JUST_NOW_MS ? t('history.read_now') : t('history.read_at', { time: timeAgo(at) }));
   return (
     <section className="list">
       <PageHeader title={title} onMenu={onMenu}>
@@ -46,7 +49,7 @@ export function ArticleList({ scope, title, articles, selectedId, loading, refre
                   </span>
                 )}
                 {scope.type !== 'feed' && <span className="item-feed">{a.feed_title}</span>}
-                <span>{history && a.read_at ? t('history.read_at', { time: timeAgo(a.read_at) }) : timeAgo(a.published_at)}</span>
+                <span>{history && a.read_at ? readTime(a.read_at) : timeAgo(a.published_at)}</span>
               </span>
             </span>
             {a.image_url && (

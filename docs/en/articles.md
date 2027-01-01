@@ -71,7 +71,7 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens (720px or les
 | Articles | The ones read one at a time (`read_by` is `article`: opened, or marked with "Mark as read"). Articles read with "Mark all read" are not listed, because they were not necessarily read. An article opened after that is listed |
 | Order | Newest time of reading first (`read_at`) |
 | Count | 50 at a time, as in the other lists; the next page is fetched as "read before this article". There is no limit on the total: an article stays until it is deleted |
-| Content shown | The same as the other lists, with the time elapsed since it was read ("Read 5 minutes ago") in place of the time since publication. The articles are not dimmed, since all of them are read |
+| Content shown | The same as the other lists, with the time elapsed since it was read ("Read 5 minutes ago"; "Read just now" in the first minute) in place of the time since publication. The articles are not dimmed, since all of them are read |
 | Header | Only the heading. "Unread only" does not apply |
 
 - An article opened from this list moves to the top the next time the list is loaded, not on the spot, so that the list does not move while it is read. `j` / `k` and "Load more" work as in the other lists.
