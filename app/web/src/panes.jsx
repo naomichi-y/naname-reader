@@ -73,6 +73,13 @@ function PaneDivider() {
   );
 }
 
+// With "translation only" the icons move to the other pane, and × goes away with its pane: the focus goes to the translation icon that is there, without scrolling away from the paragraph being read
+const setShown = (button, target) => {
+  const root = button.closest('.preview, dialog');
+  flushSync(() => shownStore.set(target));
+  if (!button.isConnected) root?.querySelector('.shown-toggle')?.focus({ preventScroll: true });
+};
+
 export function OriginalOnlyToggle({ value, target }) {
   const language = useLanguage();
   const label = value ? t('translation.show_translation', { language: language.name }) : t('translation.show_original_only');
@@ -82,13 +89,7 @@ export function OriginalOnlyToggle({ value, target }) {
       label={label}
       className="shown-toggle"
       pressed={value}
-      onClick={(e) => {
-        const button = e.currentTarget;
-        const root = button.closest('.preview, dialog');
-        flushSync(() => shownStore.set(value ? target : null));
-        // With "translation only" the icons move to the other pane, and this button is replaced by a new one: the focus follows it, without scrolling away from the paragraph being read
-        if (!button.isConnected) root?.querySelector('.shown-toggle')?.focus({ preventScroll: true });
-      }}
+      onClick={(e) => setShown(e.currentTarget, value ? target : null)}
     >
       <TranslateIcon />
     </IconButton>
@@ -133,7 +134,7 @@ function TranslationPaneButtons({ paneRef, only, canOnly }) {
   return (
     <div className="pane-close-row">
       {canOnly && <TranslationOnlyToggle paneRef={paneRef} only={only} />}
-      <button className="pane-close" title={label} aria-label={label} onClick={() => shownStore.set(null)}>
+      <button className="pane-close" title={label} aria-label={label} onClick={(e) => setShown(e.currentTarget, null)}>
         ×
       </button>
     </div>

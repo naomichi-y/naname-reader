@@ -168,6 +168,12 @@ test('with the keyboard, the focus stays on the translation icon when it moves t
   await expect(preview.getByRole('button', { name: 'Show Japanese translation' })).toBeFocused();
 
   await page.keyboard.press('Enter');
+  await preview.getByRole('button', { name: 'Close Japanese translation' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(preview.locator('.pane.translation')).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Show Japanese translation' })).toBeFocused();
+
+  await page.keyboard.press('Enter');
   await preview.getByRole('button', { name: 'Open the full article in a dialog' }).focus();
   await page.keyboard.press('Enter');
   const reader = page.locator('dialog.reader');
