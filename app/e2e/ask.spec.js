@@ -100,6 +100,21 @@ test('a long group of citations whose parenthesis is never closed does not freez
   await expect(messages(page).last()).toContainText('Many things', { timeout: 5000 });
 });
 
+test('citations without their closing bracket do not freeze an answer while it is written, and one at its end is not shown yet', async ({ page, app }) => {
+  const { lambda } = app.ids;
+  await page.addInitScript((lines) => {
+    const { fetch } = window;
+    window.fetch = (url, options) => {
+      if (options?.method !== 'POST' || !String(url).endsWith('/api/ask')) return fetch(url, options);
+      const body = new ReadableStream({ start: (stream) => stream.enqueue(new TextEncoder().encode(lines)) });
+      return Promise.resolve(new Response(body, { headers: { 'content-type': 'application/x-ndjson' } }));
+    };
+  }, ndjson([{ sources: [sourceOf(app, lambda, 'AWS Lambda update')], found: 1 }, { text: `Broken ${'[1 '.repeat(40)}text. The timeout rose [${lambda}] [${lambda}` }]).body);
+  await page.goto('/ask');
+  await ask(page, 'What changed?');
+  await expect(messages(page).last()).toHaveText(/^Broken .*text\. The timeout rose$/, { timeout: 5000 });
+});
+
 test('a sentence right before a list is not a heading', async ({ page, app }) => {
   save(app, 'What matters?', 'The articles do not say.\n• Latency\n\n（記事にはない情報です。）\n• Price\n\n社長は「値上げします。」\n• Lambda\n\nMain vendors (Apple Inc.)\n• Apple');
   await page.goto('/ask');

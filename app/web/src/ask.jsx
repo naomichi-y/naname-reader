@@ -91,7 +91,8 @@ function endsStatement(before, after) {
   return STATEMENT_END.test(after) && !OPENED.test(before) && (LINE_END.test(after) || !SENTENCE_END.test(before));
 }
 // The end of an answer still being written can be the beginning of a citation, and what a whole one is shows only with the text after it
-const UNFINISHED_CITATION = /(?:[ \t]*\[[\d,\s]*\]?)+$/;
+// Only the last one may lack its bracket: if each could, a row of them would take exponential time
+const UNFINISHED_CITATION = /(?:[ \t]*\[[\d,\s]*\])*(?:[ \t]*\[[\d,\s]*)?$/;
 
 // Paragraphs and the items of a list, each shown with its own sources
 const BLOCK_BREAK = /(\n\s*\n|\n(?=\s*(?:[•*-]|\d+[.)])\s))/;
