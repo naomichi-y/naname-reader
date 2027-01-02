@@ -102,6 +102,7 @@ test('a long group of citations whose parenthesis is never closed does not freez
 
 test('citations without their closing bracket do not freeze an answer while it is written, and one at its end is not shown yet', async ({ page, app }) => {
   const { lambda } = app.ids;
+  const end = `[${lambda}] ([${lambda}`;
   await page.addInitScript((lines) => {
     const { fetch } = window;
     window.fetch = (url, options) => {
@@ -109,7 +110,7 @@ test('citations without their closing bracket do not freeze an answer while it i
       const body = new ReadableStream({ start: (stream) => stream.enqueue(new TextEncoder().encode(lines)) });
       return Promise.resolve(new Response(body, { headers: { 'content-type': 'application/x-ndjson' } }));
     };
-  }, ndjson([{ sources: [sourceOf(app, lambda, 'AWS Lambda update')], found: 1 }, { text: `Broken ${'[1 '.repeat(40)}text. The timeout rose [${lambda}] [${lambda}` }]).body);
+  }, ndjson([{ sources: [sourceOf(app, lambda, 'AWS Lambda update')], found: 1 }, { text: `Broken ${'[1 '.repeat(40)}${' '.repeat(50000)}${`[${lambda}] `.repeat(5000)}text. The timeout rose ${end}` }]).body);
   await page.goto('/ask');
   await ask(page, 'What changed?');
   await expect(messages(page).last()).toHaveText(/^Broken .*text\. The timeout rose$/, { timeout: 5000 });

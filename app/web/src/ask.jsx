@@ -90,9 +90,28 @@ function endsStatement(before, after) {
   if (ALONE.test(before) && /^[ \t]*(?:$|\n)/.test(after)) return true;
   return STATEMENT_END.test(after) && !OPENED.test(before) && (LINE_END.test(after) || !SENTENCE_END.test(before));
 }
-// The end of an answer still being written can be the beginning of a citation, and what a whole one is shows only with the text after it
-// Only the last one may lack its bracket: if each could, a row of them would take exponential time
-const UNFINISHED_CITATION = /(?:[ \t]*\[[\d,\s]*\])*(?:[ \t]*\[[\d,\s]*)?$/;
+// The end of an answer still being written can be the beginning of a citation, and what a whole one is shows only with the text after it.
+// Read from the end, as a regular expression tries a long row of spaces or citations again from each of its places
+function withoutUnfinished(text) {
+  const back = (from, chars) => {
+    let i = from;
+    while (i > 0 && chars.test(text[i - 1])) i--;
+    return i;
+  };
+  let end = text.length;
+  for (;;) {
+    let i = back(end, /[ \t]/);
+    const closed = text[i - 1] === ']';
+    // Only the last one may lack its bracket
+    if (!closed && end < text.length) break;
+    i = back(closed ? i - 1 : i, /[\d,\s]/);
+    if (text[i - 1] !== '[') break;
+    end = i - 1;
+  }
+  if (end === text.length) return text;
+  end = back(end, /[ \t]/);
+  return text.slice(0, /[(（]/.test(text[end - 1]) ? back(end - 1, /[ \t]/) : end);
+}
 
 // Paragraphs and the items of a list, each shown with its own sources
 const BLOCK_BREAK = /(\n\s*\n|\n(?=\s*(?:[•*-]|\d+[.)])\s))/;
@@ -159,7 +178,7 @@ function Citation({ source, onOpenArticle }) {
 }
 
 function Answer({ text, sources, writing = false, onOpenArticle }) {
-  const blocks = readAnswer(writing ? text.replace(UNFINISHED_CITATION, '') : text, sources);
+  const blocks = readAnswer(writing ? withoutUnfinished(text) : text, sources);
   return (
     <ChatMessage role="assistant">
       {blocks.map(({ parts, cited, kind }, i) => (
