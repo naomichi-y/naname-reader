@@ -162,6 +162,21 @@ test('a question whose answer was interrupted but saved leaves the input, and it
   await expect(page.getByLabel('Question')).toHaveValue('');
 });
 
+test('an answer that was saved although the connection was lost is shown at once, and its question leaves the input', async ({ page }) => {
+  const saved = [{ id: 1, role: 'user', content: 'Mine', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
+  const server = { messages: [], running: false };
+  await page.route('**/api/ask', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: server });
+    server.messages = saved;
+    return route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ text: 'Do' })}\n` });
+  });
+  await page.goto('/ask');
+  await ask(page, 'Mine');
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+  await expect(page.getByLabel('Question')).toHaveValue('');
+});
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');

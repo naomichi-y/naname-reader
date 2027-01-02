@@ -16,15 +16,27 @@ const updateAsk = (change) => {
   askStore.set({ ...current, ...(typeof change === 'function' ? change(current) : change) });
 };
 
+// The question whose answer was interrupted was answered after all: left in the input, it would be sent and billed again
+const answersDraft = (messages) => {
+  const now = askStore.get();
+  return Boolean(now.error) && messages.length > (now.messages?.length ?? 0) && messages.at(-2)?.content === now.draft.trim();
+};
+
 async function loadAsk() {
   const { changes } = askStore.get();
   const { messages, running } = await api.askMessages();
-  const now = askStore.get();
   // An answer that arrived, or a deletion, meanwhile is newer than this response
-  if (now.changes !== changes) return;
-  // The question whose answer was interrupted was answered after all: left in the input, it would be sent and billed again
-  const answered = now.error && messages.length > (now.messages?.length ?? 0) && messages.at(-2)?.content === now.draft.trim();
-  updateAsk({ messages, running, ...(answered && { error: null, draft: '' }) });
+  if (askStore.get().changes !== changes) return;
+  updateAsk({ messages, running, ...(answersDraft(messages) && { error: null, draft: '' }) });
+}
+
+// After a lost connection, or a question from another tab, the server may still be writing an answer, or have saved it already
+async function recoverAsk() {
+  const { changes } = askStore.get();
+  const { messages, running } = await api.askMessages();
+  if (askStore.get().changes !== changes || askStore.get().pending) return;
+  if (running) updateAsk({ running });
+  else if (answersDraft(messages)) updateAsk({ messages, error: null, draft: '' });
 }
 
 async function sendAsk() {
@@ -41,8 +53,7 @@ async function sendAsk() {
     updateAsk((ask) => ({ messages: saved, running: false, pending: null, changes: ask.changes + 1 }));
   } catch (err) {
     updateAsk((ask) => ({ error: err.message, running: false, pending: null, draft: ask.draft || question, changes: ask.changes + 1 }));
-    // After a lost connection, or a question from another tab, the server may still be writing an answer
-    api.askMessages().then(({ running }) => running && !askStore.get().pending && updateAsk({ running }), () => {});
+    recoverAsk().catch(() => {});
   }
 }
 
