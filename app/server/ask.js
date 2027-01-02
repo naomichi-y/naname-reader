@@ -191,7 +191,8 @@ export function excerpt(text, keywords) {
   const joined = [];
   for (const [start, end] of pieces.sort((a, b) => a[0] - b[0])) {
     const last = joined.at(-1);
-    if (last && start <= last[1]) last[1] = end;
+    // What overlaps is made up for, so that a keyword near the beginning does not shorten the excerpt
+    if (last && start <= last[1]) last[1] += end - start;
     else joined.push([start, end]);
   }
   return `${joined.map(([start, end]) => text.slice(start, end)).join(' … ')} …`;
