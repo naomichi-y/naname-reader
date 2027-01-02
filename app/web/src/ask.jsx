@@ -10,7 +10,7 @@ import { ChatForm, ChatMessage, useFollowedLog } from './chat.jsx';
 const ASK_POLL_MS = 3000;
 
 // Kept outside the screen, so that an answer goes on being written while another screen is open
-const askStore = createStore({ messages: null, running: false, pending: null, error: null, draft: '', changes: 0 });
+const askStore = createStore({ messages: null, running: false, pending: null, clearing: false, error: null, draft: '', changes: 0 });
 const updateAsk = (change) => {
   const current = askStore.get();
   askStore.set({ ...current, ...(typeof change === 'function' ? change(current) : change) });
@@ -40,9 +40,9 @@ async function recoverAsk() {
 }
 
 async function sendAsk() {
-  const { draft, pending, messages, running } = askStore.get();
+  const { draft, pending, messages, running, clearing } = askStore.get();
   const question = draft.trim();
-  if (!question || pending || running || !messages) return;
+  if (!question || pending || running || clearing || !messages) return;
   updateAsk({ error: null, draft: '', pending: { question, text: '', sources: null, found: 0 } });
   const change = (fields) => updateAsk((ask) => ({ pending: { ...ask.pending, ...fields(ask.pending) } }));
   try {
@@ -124,7 +124,7 @@ function Answer({ text, sources, writing = false, onOpenArticle }) {
 
 export function AskView({ me, onOpenArticle, onMenu }) {
   const language = useLanguage();
-  const { messages, running, pending, error, draft } = useStore(askStore);
+  const { messages, running, pending, clearing, error, draft } = useStore(askStore);
   const [loadError, setLoadError] = useState(null);
   const input = useRef(null);
   const { log, onScroll, followNext } = useFollowedLog([messages, pending, error, loadError, running, language.loaded]);
@@ -151,12 +151,14 @@ export function AskView({ me, onOpenArticle, onMenu }) {
 
   const clear = async () => {
     if (!confirm(t('ask.clear_confirm'))) return;
+    // A question answered before this response arrives would be taken off the screen with the rest
+    updateAsk({ clearing: true });
     try {
       await api.clearAsk();
-      updateAsk((ask) => ({ messages: [], error: null, changes: ask.changes + 1 }));
+      updateAsk((ask) => ({ messages: [], clearing: false, error: null, changes: ask.changes + 1 }));
       input.current?.focus();
     } catch (err) {
-      updateAsk({ error: err.message });
+      updateAsk({ clearing: false, error: err.message });
     }
   };
 
@@ -165,7 +167,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
     <section className="page ask">
       <PageHeader title={t('ask.title')} onMenu={onMenu}>
         {usable && messages?.length > 0 && (
-          <button className="link ask-clear" disabled={Boolean(pending) || running} onClick={clear}>
+          <button className="link ask-clear" disabled={Boolean(pending) || running || clearing} onClick={clear}>
             {t('ask.clear')}
           </button>
         )}
@@ -206,7 +208,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
           <ChatForm
             input={input}
             draft={draft}
-            disabled={Boolean(pending) || running || !messages}
+            disabled={Boolean(pending) || running || clearing || !messages}
             onDraft={(text) => updateAsk({ draft: text })}
             onSend={() => {
               followNext();

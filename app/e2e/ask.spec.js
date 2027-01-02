@@ -189,6 +189,26 @@ test('"Clear conversation" deletes the conversation after a confirmation', async
   await expect.poll(() => app.db.prepare('SELECT COUNT(*) AS n FROM ask_messages').get().n).toBe(0);
 });
 
+test('no question can be sent while the conversation is being cleared', async ({ page, app }) => {
+  save(app, 'What changed?', 'Nothing.');
+  let finish;
+  const ready = new Promise((resolve) => (finish = resolve));
+  await page.route('**/api/ask', async (route) => {
+    if (route.request().method() === 'DELETE') await ready;
+    return route.fallback();
+  });
+  await page.goto('/ask');
+  await page.getByLabel('Question').fill('Next');
+  await expect(send(page)).toBeEnabled();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await expect(send(page)).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Clear conversation' })).toBeDisabled();
+  finish();
+  await expect(messages(page)).toHaveCount(1);
+  await expect(send(page)).toBeEnabled();
+});
+
 test('with no LLM model chosen, the sidebar has no row for it and the screen asks to choose a model', async ({ page, app }) => {
   chooseLlm(app.db, 'none', 'none');
   await page.goto('/ask');
