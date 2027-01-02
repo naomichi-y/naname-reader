@@ -129,7 +129,7 @@ export default {
   'ask.clear': 'Clear conversation',
   'ask.clear_confirm': 'Clear this conversation? The articles are kept.',
   'ask.greeting': 'Ask me anything about the articles saved here. I look for the ones that match your question and answer from them, with links to the articles used.',
-  'ask.interrupted': 'The answer was interrupted. Open this screen again to see whether it was saved.',
+  'ask.interrupted': 'The answer was interrupted. If it was saved, it appears here once the server can be reached.',
   'ask.no_model': 'No LLM model is chosen. Choose one under "LLM model" in the settings to ask questions.',
   'ask.open_source': 'Source {n}: {title}',
   'ask.reading': 'Reading the articles found ({n})…',
