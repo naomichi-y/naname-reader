@@ -176,6 +176,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
         <NavRow type="all" label={t('nav.all_articles')} count={totalUnread} scope={scope} onSelect={onSelect} />
         <NavRow type="bookmarks" label={t('nav.bookmarks')} count={bookmarkCount} scope={scope} onSelect={onSelect} />
         <NavRow type="history" label={t('nav.history')} scope={scope} onSelect={onSelect} />
+        {language.canSummarize && <NavRow type="ask" label={t('nav.ask')} scope={scope} onSelect={onSelect} />}
         {language.canSummarize && <NavRow type="recommendations" label={t('nav.recommendations')} scope={scope} onSelect={onSelect} />}
 
         {groups.map((group) => {

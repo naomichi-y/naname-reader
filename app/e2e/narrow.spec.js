@@ -102,6 +102,7 @@ test.describe('when the viewport is 720px wide or less', () => {
       `/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`,
       '/bookmarks',
       '/history',
+      '/ask',
       '/recommendations',
       '/analytics',
       '/analytics/translate',
@@ -115,7 +116,7 @@ test.describe('when the viewport is 720px wide or less', () => {
       await expect(page.locator('.list-head h1:visible, .preview h1:visible').first()).toBeVisible();
       await page.waitForLoadState('networkidle');
       const wide = await page.evaluate(() =>
-        [document.documentElement, ...document.querySelectorAll('.page-body, .home-body, .items, .pane, .tabs')]
+        [document.documentElement, ...document.querySelectorAll('.page-body, .ask-log, .home-body, .items, .pane, .tabs')]
           .filter((el) => el.scrollWidth > el.clientWidth)
           .map((el) => `${el.className || 'html'} ${el.scrollWidth} > ${el.clientWidth}`),
       );

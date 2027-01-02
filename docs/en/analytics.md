@@ -67,7 +67,7 @@ The usage API returns the rates and the time they were last fetched (`prices_fet
 
 ## Summary
 
-This is the usage of summaries and of searches for recommended feeds ([recommendations.md](recommendations.md)), of AI picks on Home ([home-search.md](home-search.md)), and of questions in the article chat ([chat.md](chat.md)), by the LLM. The amounts are estimates of "number of input tokens × rate + number of output tokens × rate".
+This is the usage of summaries and of searches for recommended feeds ([recommendations.md](recommendations.md)), of AI picks on Home ([home-search.md](home-search.md)), of questions in the article chat ([chat.md](chat.md)), and of questions to all articles ([ask.md](ask.md)), by the LLM. The amounts are estimates of "number of input tokens × rate + number of output tokens × rate".
 
 | Rate | Value |
 |---|---|
@@ -78,9 +78,9 @@ The estimated cost is calculated with the rates of the model used when the artic
 
 | Part | Content |
 |---|---|
-| Numbers at the top | The number of summaries and the estimated cost this month. The cost includes the searches for recommended feeds, the AI picks, and the chat |
-| Usage by month | Number of summaries, number of searches for recommended feeds, number of AI picks, number of chat questions, numbers of input and output tokens, and estimated cost. The tokens and the cost are the total of all of them |
-| Summary history | The latest 100, summaries, searches for recommended feeds, AI picks, and chat questions together. Date and time, type (Summary / Recommended feeds / Recommended articles / Chat), target article (empty except for summaries and chat), numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
+| Numbers at the top | The number of summaries and the estimated cost this month. The cost includes the searches for recommended feeds, the AI picks, the chat, and the questions to all articles |
+| Usage by month | Number of summaries, number of searches for recommended feeds, number of AI picks, number of chat questions, number of questions to all articles, numbers of input and output tokens, and estimated cost. The tokens and the cost are the total of all of them |
+| Summary history | The latest 100, summaries, searches for recommended feeds, AI picks, chat questions, and questions to all articles together. Date and time, type (Summary / Recommended feeds / Recommended articles / Chat / Question to all articles / Search for a question), target article (the question for questions to all articles; empty except for these, summaries, and chat), numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
 
 - Only the period since this app started recording is counted (months are divided in Japan time).
 - The default rates are the prices of each model on the Anthropic API. Bedrock prices are set separately, so the values fetched from the price list are used.
@@ -92,4 +92,4 @@ The estimated cost is calculated with the rates of the model used when the artic
 |---|---|
 | `GET /api/feeds/status` | Fetch status of each feed, the automatic fetch interval (minutes), and whether a fetch is in progress |
 | `GET /api/translate/usage` | Translation usage |
-| `GET /api/summary/usage` | Summary usage. Each month has `summaries`, `recommendations`, `article_recommendations`, and `chats` (the numbers of each), and each record of the history has `kind` (`summary`, `recommend`, `recommend_articles`, or `chat`) |
+| `GET /api/summary/usage` | Summary usage. Each month has `summaries`, `recommendations`, `article_recommendations`, `chats`, and `asks` (the numbers of each), and each record of the history has `kind` (`summary`, `recommend`, `recommend_articles`, `chat`, `ask`, or `ask_search`) |

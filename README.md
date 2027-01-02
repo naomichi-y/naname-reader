@@ -4,7 +4,7 @@ A self-hosted RSS/Atom reader with AI chat, summaries, and translation built in.
 
 ![Asking a question about an article in the chat panel and watching the answer being written](docs/images/screenshot-chat.gif)
 
-**Chat, the feature to try first.** Open the chat on any article and ask what a term means, what the numbers add up to, or what the author left out. The answer appears as it is written, in the language you asked in, with the article still in view. The conversation is saved with the article and is there when you come back.
+**Chat, the feature to try first.** Open the chat on any article and ask what a term means, what the numbers add up to, or what the author left out. The answer appears as it is written, in the language you asked in, with the article still in view. The conversation is saved with the article and is there when you come back. **Ask your articles** in the sidebar answers from everything you have saved, with links to the articles it used.
 
 ![Opening an article from Home and summarizing it](docs/images/screenshot-summary.gif)
 

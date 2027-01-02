@@ -280,7 +280,8 @@ The SQLite tables are as follows. They are defined in `app/server/db.js`.
 | `users` | The account (one row only). ID, password hash, `token_version`, the profile icon (the image, its type, the time it was saved) |
 | `passkeys` | The registered passkeys. The key ID decided by the device, the public key, the signature count, name, time of registration, time last used |
 | `translate_calls` | The record of translations (translation engine, number of characters, number of requests. For the LLM, also the model and the input and output token counts) |
-| `summary_calls` | The record of summaries, searches for recommended feeds, AI picks, and chat questions requested from the LLM (kind, model, input and output token counts) |
+| `summary_calls` | The record of summaries, searches for recommended feeds, AI picks, chat questions, and questions to all articles requested from the LLM (kind, model, input and output token counts) |
 | `chat_messages` | The saved chat of each article (article, `user` or `assistant`, text, time). Deleted with the article |
+| `ask_messages` | The conversation of the questions to all articles (`user` or `assistant`, text, the cited articles, time; [ask.md](ask.md)) |
 
 The tables from when the X feature existed (`x_keywords`, `x_posts`, `x_api_calls`) are deleted at startup.
