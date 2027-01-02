@@ -171,6 +171,9 @@ function Answer({ text, sources, writing = false, onOpenArticle }) {
   );
 }
 
+// Where the reader was, counted from the end, while messages are added above
+let readFromEnd = null;
+
 export function AskView({ me, onOpenArticle, onMenu }) {
   const language = useLanguage();
   const ask = useStore(askStore);
@@ -200,7 +203,6 @@ export function AskView({ me, onOpenArticle, onMenu }) {
   }, [waiting, stale]);
 
   const [earlier, setEarlier] = useState({ loading: false, error: null });
-  const fromEnd = useRef(null);
   const showEarlier = async () => {
     setEarlier({ loading: true, error: null });
     const first = messages[0];
@@ -209,7 +211,9 @@ export function AskView({ me, onOpenArticle, onMenu }) {
       // Cleared in another tab, where the IDs are then used again from 1
       if (!page.messages.length || page.messages.some((m) => m.at > first.at)) await loadAsk();
       else if (sameMessage(askStore.get().messages?.[0], first)) {
-        if (log.current) fromEnd.current = log.current.scrollHeight - log.current.scrollTop;
+        // The screen may have been left and opened again since the button was pressed
+        const shown = document.querySelector('.ask-log');
+        if (shown) readFromEnd = shown.scrollHeight - shown.scrollTop;
         updateAsk((current) => ({ messages: [...page.messages, ...current.messages], more: page.more }));
       }
       setEarlier({ loading: false, error: null });
@@ -219,8 +223,8 @@ export function AskView({ me, onOpenArticle, onMenu }) {
   };
   // What was being read stays in place when messages are added above it
   useLayoutEffect(() => {
-    if (fromEnd.current !== null && log.current) log.current.scrollTop = log.current.scrollHeight - fromEnd.current;
-    fromEnd.current = null;
+    if (readFromEnd !== null && log.current) log.current.scrollTop = log.current.scrollHeight - readFromEnd;
+    readFromEnd = null;
   }, [messages]);
 
   const clear = async () => {

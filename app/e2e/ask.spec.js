@@ -403,8 +403,12 @@ test('"Show earlier messages" works also when the conversation is loaded again m
   await row(page).click();
   await reopened;
   await expect(messages(page)).toHaveCount(40);
+  const first = page.locator('.chat-message', { hasText: /^Question 6$/ });
+  await page.locator('.ask-log').evaluate((log) => (log.scrollTop = 0));
+  const before = (await first.boundingBox()).y;
   load();
   await expect(messages(page)).toHaveCount(51);
+  expect(Math.abs((await first.boundingBox()).y - before)).toBeLessThan(40);
 });
 
 test('the reason why the earlier messages could not be loaded goes away when the conversation is cleared', async ({ page, app }) => {
