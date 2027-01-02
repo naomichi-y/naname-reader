@@ -180,7 +180,7 @@ export default {
   'feeds.stale_warning': '{months} か月以上、新しい記事がありません（最新: {date}）',
   'feeds.title': 'フィード',
   'feeds.uncategorized': '未分類',
-  'history.empty': 'まだ読んだ記事はありません。開いた記事が、最後に開いたものから順にここに並びます。',
+  'history.empty': 'まだ読んだ記事はありません。開いた記事が、最後に読んだものから順にここに並びます。',
   'history.read_at': '閲覧: {time}',
   'history.read_now': '閲覧: たった今',
   'home.empty': '最近の記事はありません。',

@@ -143,7 +143,7 @@ test('a bookmarked article appears under "Bookmarks" and disappears when the boo
   await expect(page.locator('.list .empty')).toContainText('No bookmarked articles.');
 });
 
-test('"Recently read" lists the opened articles, the last one opened first, and an article opened again moves to the top', async ({ page, app }) => {
+test('"Recently read" lists the opened articles, the last one read first, and an article opened again moves to the top', async ({ page, app }) => {
   await page.goto('/history');
   await expect(page.locator('.list .empty')).toContainText('No articles read yet.');
 
