@@ -131,7 +131,7 @@ function readAnswer(text, sources) {
     const item = LIST_ITEM.test(pieces[i]);
     // An item that was nothing but citations would be an empty bullet
     if (item && cited.size && !/[\p{L}\p{N}]/u.test(shown.replace(/^\s*(?:[•*-]|\d+[.)])(?:\s|$)/, ''))) parts.push(` ${[...cited].map(({ title }) => title).join(', ')}`);
-    const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？]\s*$|^\s*[(（「『"“'].*[.。!！?？][)）」』"”']+\s*$/.test(shown) && pieces[i + 1] === '\n';
+    const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？][」』"”']*\s*$|^\s*[(（].*[.。!！?？][)）]\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
     first.forEach((source) => listed.add(source));
     blocks.push({ parts, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });
