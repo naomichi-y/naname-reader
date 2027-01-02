@@ -6,7 +6,7 @@ import { parse } from './parse.js';
 import { HttpError } from './net.js';
 import { ChatError } from './chat.js';
 import { line } from './recommend.js';
-import { decodeText } from './sanitize.js';
+import { BLOCK_NAME, decodeText } from './sanitize.js';
 import { t } from './i18n.js';
 
 export const MAX_KEYWORDS = 12;
@@ -104,13 +104,15 @@ function matcher(keyword) {
   return new RegExp(`${start}${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${end}`, 'i');
 }
 
+const BLOCK_START = new RegExp(`^/?${BLOCK_NAME}`, 'i');
+
 // The saved HTML is sanitized, so a "<" always opens a tag. Cutting at each one stays linear, whatever the article holds
 const withoutTags = (html) =>
   decodeText(
     String(html ?? '')
       .split('<')
-      .map((part, i) => (i ? part.slice(part.indexOf('>') + 1) : part))
-      .join(' '),
+      .map((part, i) => (i ? (BLOCK_START.test(part) ? ' ' : '') + part.slice(part.indexOf('>') + 1) : part))
+      .join(''),
   );
 
 export async function findArticles({ keywords, from, to }) {

@@ -98,6 +98,12 @@ test('the body is searched as it reads: with its entities decoded and its line b
   assert.deepEqual(await findArticles({ keywords: ['machine learning'], ...everything }), [wrapped]);
 });
 
+test('a term that is partly bold or linked is found, and the words of two paragraphs are not joined', async () => {
+  const bold = article('Bold', { html: '<p>生成<strong>AI</strong>の動向</p>' });
+  article('Paragraphs', { html: '<p>生成</p><p>AI</p>' });
+  assert.deepEqual(await findArticles({ keywords: ['生成AI'], ...everything }), [bold]);
+});
+
 test(`all saved articles are searched, and the best ${MAX_ARTICLES} are used`, async () => {
   const oldest = article('Needle in the title', { published: now - 400 * DAY });
   db.exec('BEGIN');

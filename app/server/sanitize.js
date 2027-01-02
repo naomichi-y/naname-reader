@@ -106,7 +106,8 @@ export function cleanHtml(html, baseUrl, maxChars = HTML_MAX_CHARS) {
   return cleaned;
 }
 
-const BLOCK_TAG = /<\/?(?:p|div|br|hr|li|ul|ol|dl|dt|dd|h[1-6]|tr|td|th|table|blockquote|pre|section|article|aside|header|footer|figure|figcaption)\b/gi;
+export const BLOCK_NAME = '(?:p|div|br|hr|li|ul|ol|dl|dt|dd|h[1-6]|tr|td|th|table|blockquote|pre|section|article|aside|header|footer|figure|figcaption)\\b';
+const BLOCK_TAG = new RegExp(`</?${BLOCK_NAME}`, 'gi');
 
 // For HTML whose tags are already taken off
 export const decodeText = (html) =>
