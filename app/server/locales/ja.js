@@ -32,6 +32,7 @@ export default {
   'api.settings.recommend_articles_invalid': 'その件数は選べません',
   'api.settings.retention_invalid': 'その期間は選べません',
   'api.settings.theme_invalid': 'そのテーマは選べません',
+  'ask.bedrock_permission_error': '回答できませんでした (Amazon Bedrock を使う権限がありません。記事を探すには bedrock:InvokeModel、回答には bedrock:InvokeModelWithResponseStream が必要です)',
   'ask.busy': '回答を作成中です。終わるまでお待ちください',
   'ask.no_articles': '回答のもとにする記事がまだありません',
   'ask.no_match': '質問に合う保存済みの記事が見つかりませんでした。別の言葉や期間で質問してみてください',
