@@ -9,7 +9,7 @@ Naname Reader answers a question from all the saved articles, with links to the 
 | Conversation | There is one. It is saved, and shown again the next time the screen is opened |
 | Sending, length of a question, language of the answer, scrolling | The same as in the article chat ([chat.md](chat.md)) |
 | When the LLM is called | Only when a question is sent. Each question makes up to two calls ("How a question is answered" below) |
-| While waiting | "Looking for articles…", then "Reading N articles…", then the answer piece by piece |
+| While waiting | "Looking for articles…", then "Reading the articles found (N)…", then the answer piece by piece |
 | Citations | A number after a statement stands for the article it comes from, counted from 1 within each answer. The articles are listed below the answer with their feeds. Pressing a number or a title opens the article in the full-text dialog, as a tile on Home does ([home-search.md](home-search.md)), and marks it as read |
 | A cited article that was deleted | Its title stays, with "(deleted)", and cannot be pressed |
 | When another screen is opened | The answer goes on being written, and is there on coming back. After a reload, the screen asks every 3 seconds (`ASK_POLL_MS`) until the answer is saved |
