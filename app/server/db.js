@@ -241,7 +241,7 @@ db.exec(`
   );
 `);
 if (!db.prepare('PRAGMA table_info(ask_messages)').all().some((c) => c.name === 'request_id')) db.exec('ALTER TABLE ask_messages ADD COLUMN request_id TEXT');
-db.exec('CREATE INDEX IF NOT EXISTS ask_messages_request ON ask_messages (request_id) WHERE request_id IS NOT NULL');
+db.exec('DROP INDEX IF EXISTS idx_ask_messages_request; CREATE INDEX IF NOT EXISTS ask_messages_request ON ask_messages (request_id) WHERE request_id IS NOT NULL');
 
 // Drop the tables of the X feature (referencing children first)
 for (const table of ['x_api_calls', 'x_posts', 'x_keywords']) db.exec(`DROP TABLE IF EXISTS ${table}`);
