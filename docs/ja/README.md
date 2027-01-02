@@ -156,7 +156,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `api.test.js` | API 全体（一覧、絞り込み、ホーム、検索、カテゴリ、並び順、OPML、表示言語、翻訳の言語、翻訳エンジン、LLM のモデル、保存済みの訳・要約・チャットの削除、記事のチャット（保存済みの会話、断る質問）、記事が既読になった方法、最近読んだ記事、おすすめフィードなど） | 各文書の「API」 |
 | `feeds.test.js` | フィードの発見、記事の取り込み、タイトル、変わっていないフィード（`304`）、失敗したときの動きと待ち時間 | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | サムネイルとアイコンの探し方 | [feeds.md](feeds.md) |
-| `db.test.js` | 新しい環境は LLM のモデルも翻訳エンジンも選ばれていない状態で始まり、すでにフィードのある環境は以前の初めの値を引き継ぐこと。プロフィールアイコンより前に作ったアカウントが残ること。既読にした方法を記録する前に既読だった記事を、「1 件ずつ」と「すべて既読にする」に分けること | [operations.md](operations.md)、[summary.md](summary.md)、[translation.md](translation.md)、[articles.md](articles.md) |
+| `db.test.js` | 新しい環境は LLM のモデルも翻訳エンジンも選ばれていない状態で始まり、すでにフィードのある環境は以前の初めの値を引き継ぐこと。プロフィールアイコンより前に作ったアカウントが残ること。既読にした方法を記録する前に既読だった記事を、「1 件ずつ」と「すべて既読にする」に分けること。質問に ID が付く前に保存した「AI に質問」の会話が残ること | [operations.md](operations.md)、[summary.md](summary.md)、[translation.md](translation.md)、[articles.md](articles.md)、[ask.md](ask.md) |
 | `cleanup.test.js` | 古い記事と使用量の記録を消す条件、フィードの容量と消した記事の記録の上限、消した記事を取り込み直さないこと | [operations.md](operations.md) |
 | `opml.test.js` | OPML の読み取りと書き出し（並び順、エスケープ、書き出したファイルを読み戻せること） | [feeds.md](feeds.md) |
 | `translate.test.js` | 翻訳エンジンの選び方とエンジンごとの送り方、訳す先の言語、元の言語の自動判定、分割して送る決まり、途中までの訳の受け渡し、使用量の記録と概算額 | [translation.md](translation.md) |
