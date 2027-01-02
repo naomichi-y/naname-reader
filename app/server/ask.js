@@ -166,16 +166,25 @@ export async function findArticles({ keywords, from, to }) {
 // The beginning of the text, then the places where the keywords are
 export function excerpt(text, keywords) {
   if (text.length <= MAX_EXCERPT_CHARS) return text;
-  const starts = [0];
+  const pieces = [[0, PIECE_CHARS]];
   for (const keyword of keywords) {
-    if (starts.length * PIECE_CHARS >= MAX_EXCERPT_CHARS) break;
-    const at = text.slice(PIECE_CHARS).search(matcher(keyword));
-    if (at < 0) continue;
-    const start = Math.max(PIECE_CHARS, at + PIECE_CHARS - PIECE_CHARS / 2);
-    if (starts.every((s) => Math.abs(s - start) >= PIECE_CHARS)) starts.push(start);
+    if (pieces.length * PIECE_CHARS >= MAX_EXCERPT_CHARS) break;
+    const search = new RegExp(matcher(keyword), 'gi');
+    // From the first place that does not fit into the beginning
+    search.lastIndex = Math.max(0, PIECE_CHARS - keyword.length + 1);
+    const at = search.exec(text)?.index;
+    if (at === undefined || pieces.some(([start, end]) => at >= start && at + keyword.length <= end)) continue;
+    const start = Math.max(0, at - PIECE_CHARS / 2);
+    pieces.push([start, start + PIECE_CHARS]);
   }
-  if (starts.length === 1) return `${text.slice(0, MAX_EXCERPT_CHARS)} …`;
-  return `${starts.sort((a, b) => a - b).map((s) => text.slice(s, s + PIECE_CHARS)).join(' … ')} …`;
+  if (pieces.length === 1) return `${text.slice(0, MAX_EXCERPT_CHARS)} …`;
+  const joined = [];
+  for (const [start, end] of pieces.sort((a, b) => a[0] - b[0])) {
+    const last = joined.at(-1);
+    if (last && start <= last[1]) last[1] = end;
+    else joined.push([start, end]);
+  }
+  return `${joined.map(([start, end]) => text.slice(start, end)).join(' … ')} …`;
 }
 
 async function readArticles(ids, keywords) {
