@@ -178,26 +178,28 @@ export async function findArticles({ keywords, from, to }) {
 // The beginning of the text, then the places where the keywords are
 export function excerpt(text, keywords) {
   if (text.length <= MAX_EXCERPT_CHARS) return text;
-  const pieces = [[0, PIECE_CHARS]];
+  let ranges = [[0, PIECE_CHARS]];
+  let chars = PIECE_CHARS;
   for (const keyword of keywords) {
-    if (pieces.length * PIECE_CHARS >= MAX_EXCERPT_CHARS) break;
+    if (chars >= MAX_EXCERPT_CHARS) break;
     const search = new RegExp(matcher(keyword), 'gi');
     // From the first place that does not fit into the beginning
     search.lastIndex = Math.max(0, PIECE_CHARS - keyword.length + 1);
     const at = search.exec(text)?.index;
-    if (at === undefined || pieces.some(([start, end]) => at >= start && at + keyword.length <= end)) continue;
-    const start = Math.max(0, at - PIECE_CHARS / 2);
-    pieces.push([start, start + PIECE_CHARS]);
+    if (at === undefined || ranges.some(([start, end]) => at >= start && at + keyword.length <= end)) continue;
+    const from = Math.max(0, at - PIECE_CHARS / 2);
+    chars += PIECE_CHARS;
+    // What overlaps is made up for at the end, where the next keyword may then be covered already
+    const merged = [];
+    for (const [start, end] of [...ranges, [from, from + PIECE_CHARS]].sort((a, b) => a[0] - b[0])) {
+      const last = merged.at(-1);
+      if (last && start <= last[1]) last[1] += end - start;
+      else merged.push([start, end]);
+    }
+    ranges = merged;
   }
-  if (pieces.length === 1) return `${text.slice(0, MAX_EXCERPT_CHARS)} …`;
-  const joined = [];
-  for (const [start, end] of pieces.sort((a, b) => a[0] - b[0])) {
-    const last = joined.at(-1);
-    // What overlaps is made up for, so that a keyword near the beginning does not shorten the excerpt
-    if (last && start <= last[1]) last[1] += end - start;
-    else joined.push([start, end]);
-  }
-  return `${joined.map(([start, end]) => text.slice(start, end)).join(' … ')} …`;
+  if (chars === PIECE_CHARS) return `${text.slice(0, MAX_EXCERPT_CHARS)} …`;
+  return `${ranges.map(([start, end]) => text.slice(start, end)).join(' … ')} …`;
 }
 
 async function readArticles(ids, keywords) {
