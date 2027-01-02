@@ -71,12 +71,27 @@ async function sendAsk() {
 }
 
 const IDS = '\\[\\d+(?:\\s*,\\s*\\d+)*\\]';
-const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・]|and|と|や)?[ \\t]?${IDS})*`;
+const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:and|or|と|や|および|または)?[ \\t]?${IDS})*`;
 // One or more citations in a row, with what joins them and the parentheses around them
 const CITATIONS = new RegExp(`([ \\t]?)(?:[(（](${CITED})[)）]|(${CITED}))`, 'g');
-// A citation used as a word ("According to [12], …") leaves a hole in the sentence when it is taken out
-const WORD_BEFORE = /(?:^\s*(?:[•*-]|\d+[.)])?|\b(?:according to|in|from|by|per|see|and|both|but|while|that|of|to|with|as)|[、，])\s*$/i;
-const WORD_AFTER = /^\s*(?:によ|にも|には)/;
+// A citation used as a word ("According to [12], …", 「詳細は[12]を参照」) leaves a hole in the sentence when it is taken out
+const LEAD_IN = /\b(?:according to|see|in|from|by|per|of|to|with|as|both)\s*$/i;
+const SENTENCE_START = /(?:^|[.!?。！？]\s*)$/;
+const CLAUSE_START = /(?:[,、，]|\b(?:and|but|while|that))\s*$/i;
+const PARTICLE = /^\s?(?:は|が|を|の(?!で)|に|で|と|も|から|より)/;
+// A particle after a noun or a verb belongs to that word: 「延長[12]を発表」, 「延びました[12]が、」
+const AFTER_PARTICLE = /[はがをにでとものへ]\s?$/;
+const SOURCE_PHRASE = /^\s?によ(?:ると|れば)/;
+const NOUN_END = /[\p{Script=Han}\p{Script=Katakana}ー\w]\s?$/u;
+function usedAsWord(before, after) {
+  const line = before.replace(/^\s*(?:[•*-]|\d+[.)])\s*/, '');
+  if (LEAD_IN.test(line)) return true;
+  if (!line.trim() && /^\s*(?:$|[:：,、，])/.test(after)) return true;
+  const start = SENTENCE_START.test(line) || CLAUSE_START.test(line);
+  if (start && /^\s+\p{Ll}/u.test(after)) return true;
+  if (SOURCE_PHRASE.test(after)) return !NOUN_END.test(line);
+  return PARTICLE.test(after) && (start || AFTER_PARTICLE.test(line));
+}
 // The end of an answer still being written can be the beginning of a citation
 const UNFINISHED_CITATION = /\[[\d,\s]*$/;
 
@@ -98,10 +113,10 @@ function readAnswer(text, sources) {
       if (!known.length) return citation;
       known.forEach((id) => cited.add(byId.get(id)));
       const after = pieces[i].slice(at + citation.length);
-      const asWord = bare && /^[\s,]*\p{L}/u.test(after) && (WORD_BEFORE.test(pieces[i].slice(0, at)) || WORD_AFTER.test(after));
+      const asWord = bare && usedAsWord(pieces[i].slice(0, at), after);
       const titles = asWord ? space + [...new Set(known)].map((id) => t('ask.cited_title', { title: byId.get(id).title })).join(', ') : '';
       return titles + ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
-    });
+    }).replace(pieces[i].startsWith('[') ? /^ / : '', '');
     const item = LIST_ITEM.test(shown);
     const heading = !item && !cited.size && !shown.includes('\n') && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));

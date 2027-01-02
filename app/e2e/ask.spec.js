@@ -68,11 +68,29 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
     `According to [${a}], the limit is 15 minutes.`,
     `上限が延びました[${a}]、[${b}]。料金も変わりました[${a}]が、少額です。`,
     `[${b}]によると、費用は減ります。`,
+    `The limit is 15 minutes, according to [${a}]. Prices fell (see [${b}]).`,
+    `It rose [${a}], [${b}], and [${a}]. It is fast. [${a}] says so.`,
+    `詳細は[${a}]を参照してください。上限の延長[${a}]を発表しました[${b}]ので、発表[${a}]によると増えます。`,
+    `[${a}] The timeout was raised.`,
+    `• [${b}] 費用が減ります。`,
+    `• [${b}]: costs fall.`,
   ].join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
   await page.goto('/ask');
-  await expect(page.locator('.ask-block')).toHaveCount(5);
+  await expect(page.locator('.ask-block')).toHaveCount(11);
   const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild.textContent));
-  expect(text).toEqual(['The timeout was raised.', 'Costs fall. Prices too.', 'According to “AWS Lambda update”, the limit is 15 minutes.', '上限が延びました。料金も変わりましたが、少額です。', '“Budget plan”によると、費用は減ります。']);
+  expect(text).toEqual([
+    'The timeout was raised.',
+    'Costs fall. Prices too.',
+    'According to “AWS Lambda update”, the limit is 15 minutes.',
+    '上限が延びました。料金も変わりましたが、少額です。',
+    '“Budget plan”によると、費用は減ります。',
+    'The limit is 15 minutes, according to “AWS Lambda update”. Prices fell (see “Budget plan”).',
+    'It rose. It is fast. “AWS Lambda update” says so.',
+    '詳細は“AWS Lambda update”を参照してください。上限の延長を発表しましたので、発表によると増えます。',
+    'The timeout was raised.',
+    '• 費用が減ります。',
+    '• “Budget plan”: costs fall.',
+  ]);
 });
 
 test('a source has the thumbnail of its article; without an image, or when it cannot be loaded, only the title', async ({ page, app }) => {
