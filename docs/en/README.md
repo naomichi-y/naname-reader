@@ -129,7 +129,7 @@ The footer has "Refresh all", "+ Add feed" (it opens the dialog for adding a fee
 
 | What has not arrived | What is shown |
 |---|---|
-| The content of a screen | "Loading…", only once it has taken 0.3 seconds (the article list stays blank). A load that ends sooner shows no message, because it would only flash |
+| The content of a screen | "Loading…", only once it has taken 0.3 seconds (the article list stays blank, also when the load fails). A load that ends sooner shows no message, because it would only flash |
 | The feeds | No text that depends on them: not that there is no feed or no article, and the heading of a feed or a category stays blank until its name is known |
 | The settings | The place of what depends on the LLM model ("Recommended feeds" in the sidebar, the tabs of Home) is kept empty, so that nothing below it moves. It closes up when no model is chosen |
 

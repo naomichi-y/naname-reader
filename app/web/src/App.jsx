@@ -133,14 +133,12 @@ export default function App() {
       if (seq !== requestSeq.current) return;
       setArticles(data.articles);
       setNext(data.next);
+      setLoadedList(list);
       settle('list');
     } catch (err) {
       if (seq === requestSeq.current) failAs('list', err);
     } finally {
-      if (seq === requestSeq.current) {
-        setListLoading(false);
-        setLoadedList(list);
-      }
+      if (seq === requestSeq.current) setListLoading(false);
     }
   }, [list, scope, unreadOnly, failAs, settle]);
 

@@ -137,3 +137,11 @@ test('empty bookmarks say so without waiting for the feeds', async ({ page }) =>
   await expect(page.getByText(/^No bookmarked articles/)).toBeVisible();
   release();
 });
+
+test('a list that could not be loaded is not called empty', async ({ page }) => {
+  await page.route(/\/api\/articles\?/, (route) => route.fulfill({ status: 500, json: { error: 'Out of order' } }));
+  await page.goto('/feeds');
+  await expect(page.getByText('Out of order')).toBeVisible();
+  await expect(page.locator('.sidebar').getByText('Alpha News')).toBeVisible();
+  await expect(page.getByText('No unread articles.')).toHaveCount(0);
+});
