@@ -221,6 +221,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
     try {
       await api.clearAsk();
       updateAsk((current) => ({ messages: [], more: false, clearing: false, error: null, changes: current.changes + 1 }));
+      setEarlier({ loading: false, error: null });
       input.current?.focus();
     } catch (err) {
       failed(err, () => ({ clearing: false }));
@@ -252,7 +253,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
               ) : (
                 <ChatMessage role="assistant">{t('ask.greeting')}</ChatMessage>
               )}
-              {earlier.error && <p className="dialog-error" role="alert">{earlier.error}</p>}
+              {more && earlier.error && <p className="dialog-error" role="alert">{earlier.error}</p>}
               {!messages && !loadError && <p className="chat-status loading"><Spinner />{t('common.loading')}</p>}
               {messages?.map((m) =>
                 m.role === 'user' ? (

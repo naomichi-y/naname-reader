@@ -338,6 +338,18 @@ for (const [name, later] of [['', 0], [' and another one begun', 8]]) {
   });
 }
 
+test('the reason why the earlier messages could not be loaded goes away when the conversation is cleared', async ({ page, app }) => {
+  for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+  await page.route('**/api/ask?before=*', (route) => route.fulfill({ status: 500, json: { error: 'Broken' } }));
+  await page.goto('/ask');
+  await page.getByRole('button', { name: 'Show earlier messages' }).click();
+  await expect(page.locator('.ask .dialog-error')).toHaveText('Broken');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await expect(messages(page)).toHaveCount(1);
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+});
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');
