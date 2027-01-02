@@ -34,7 +34,7 @@ async function sendAsk() {
       onSources: ({ sources, found }) => change(() => ({ sources, found })),
       onText: (delta) => change((current) => ({ text: current.text + delta })),
     });
-    updateAsk((ask) => ({ messages: saved, pending: null, changes: ask.changes + 1 }));
+    updateAsk((ask) => ({ messages: saved, running: false, pending: null, changes: ask.changes + 1 }));
   } catch (err) {
     updateAsk((ask) => ({ error: err.message, pending: null, draft: ask.draft || question }));
   }

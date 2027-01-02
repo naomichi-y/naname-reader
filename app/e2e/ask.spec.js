@@ -101,6 +101,30 @@ test('an answer goes on being written while another screen is open', async ({ pa
   await expect(messages(page).last()).toHaveText('Done.');
 });
 
+test('an answer that arrives after the screen was opened again ends the waiting at once', async ({ page }) => {
+  const saved = [{ id: 1, role: 'user', content: 'Slow one', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
+  let answer;
+  const ready = new Promise((resolve) => (answer = resolve));
+  let asked = false;
+  await page.route('**/api/ask', async (route) => {
+    if (route.request().method() !== 'POST') return asked ? route.fulfill({ json: { messages: [], running: true } }) : route.fallback();
+    asked = true;
+    await ready;
+    await route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ messages: saved })}\n` });
+  });
+  await page.goto('/ask');
+  await ask(page, 'Slow one');
+  await expect(page.locator('.ask .chat-status')).toBeVisible();
+  await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  const reopened = page.waitForResponse((res) => res.url().endsWith('/api/ask') && res.request().method() === 'GET');
+  await row(page).click();
+  await reopened;
+  answer();
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.getByRole('button', { name: 'Clear conversation' })).toBeEnabled();
+});
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');
