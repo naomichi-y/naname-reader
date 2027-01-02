@@ -269,6 +269,8 @@ const callKinds = {
   recommend: () => t('analytics.summary.kind_recommend'),
   recommend_articles: () => t('analytics.summary.kind_recommend_articles'),
   chat: () => t('analytics.summary.kind_chat'),
+  ask: () => t('analytics.summary.kind_ask'),
+  ask_search: () => t('analytics.summary.kind_ask_search'),
 };
 
 function SummaryUsage({ onError }) {
@@ -297,6 +299,7 @@ function SummaryUsage({ onError }) {
               <th className="num">{t('analytics.summary.recommend_column')}</th>
               <th className="num">{t('analytics.summary.recommend_articles_column')}</th>
               <th className="num">{t('analytics.summary.chat_column')}</th>
+              <th className="num">{t('analytics.summary.ask_column')}</th>
               <th className="num">{t('analytics.summary.input')}</th>
               <th className="num">{t('analytics.summary.output')}</th>
               <th className="num">{t('analytics.est_cost')}</th>
@@ -310,6 +313,7 @@ function SummaryUsage({ onError }) {
                 <td className="num">{t('common.times', { n: count(m.recommendations) })}</td>
                 <td className="num">{t('common.times', { n: count(m.article_recommendations) })}</td>
                 <td className="num">{t('common.times', { n: count(m.chats) })}</td>
+                <td className="num">{t('common.times', { n: count(m.asks) })}</td>
                 <td className="num">{count(m.input_tokens)}</td>
                 <td className="num">{count(m.output_tokens)}</td>
                 <td className="num">{usd(m.cost)}</td>

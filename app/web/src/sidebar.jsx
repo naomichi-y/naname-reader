@@ -176,7 +176,8 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
         <NavRow type="all" label={t('nav.all_articles')} count={totalUnread} scope={scope} onSelect={onSelect} />
         <NavRow type="bookmarks" label={t('nav.bookmarks')} count={bookmarkCount} scope={scope} onSelect={onSelect} />
         <NavRow type="history" label={t('nav.history')} scope={scope} onSelect={onSelect} />
-        {/* Until the settings arrive the row only keeps its place, so that the feeds do not move down when it appears */}
+        {/* Until the settings arrive these rows only keep their place, so that the feeds do not move down when they appear */}
+        {(!language.loaded || language.canSummarize) && <NavRow type="ask" label={t('nav.ask')} pending={!language.loaded} scope={scope} onSelect={onSelect} />}
         {(!language.loaded || language.canSummarize) && <NavRow type="recommendations" label={t('nav.recommendations')} pending={!language.loaded} scope={scope} onSelect={onSelect} />}
 
         {groups.map((group) => {

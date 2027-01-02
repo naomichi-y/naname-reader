@@ -7,6 +7,7 @@ import { parse } from './parse.js';
 import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS, MAX_INPUT_CHARS } from './summarize.js';
 import { askArticle, chatMessages, clearChats, ChatError, MAX_QUESTION_CHARS } from './chat.js';
+import { askArticles, askMessages, clearAsk, hasArticles } from './ask.js';
 import { recommendations, refreshRecommendations, hideFeed, unhideFeed, RecommendError } from './recommend.js';
 import { articleRecommendations, refreshArticleRecommendations } from './recommend-articles.js';
 import { getLanguage, getLlmModel, getTranslateEngine, languageName, llmProviderName, sameLanguage, savedIn, NONE } from './settings.js';
@@ -54,7 +55,12 @@ const recommendFailure = (err) =>
 const chatFailure = (err) =>
   llmFailure(err, 'chat', ChatError, { error: (reason) => t('chat.error', { reason }), denied: () => t('chat.bedrock_permission_error') });
 
+const askFailure = (err) =>
+  llmFailure(err, 'ask', ChatError, { error: (reason) => t('chat.error', { reason }), denied: () => t('ask.bedrock_permission_error') });
+
 const answering = new Set();
+let asking = false;
+const MAX_REQUEST_ID_CHARS = 100;
 const translating = new Map();
 
 // Even when the excerpt and full-text translations are requested at the same time, the title is translated only once
@@ -119,6 +125,17 @@ const ndjson = (c, run) => {
   return stream(c, (out) => run((event) => out.write(`${JSON.stringify(event)}\n`).catch(() => {})));
 };
 
+// Read once here: the setting may change before the answer is asked for
+async function questionOf(c) {
+  const body = await c.req.json().catch(() => ({}));
+  const question = typeof body.question === 'string' ? body.question.trim() : '';
+  const model = getLlmModel();
+  if (model === NONE) throw new HttpError(400, t('chat.no_model'));
+  if (!question) throw new HttpError(400, t('chat.no_question'));
+  if (question.length > MAX_QUESTION_CHARS) throw new HttpError(400, t('chat.too_long', { n: MAX_QUESTION_CHARS }));
+  return { question, model, requestId: typeof body.request_id === 'string' ? body.request_id.slice(0, MAX_REQUEST_ID_CHARS) : null };
+}
+
 export function installAiApi(api) {
   api.post('/articles/:id/summarize', async (c) => {
     const article = getArticle(c.req.param('id'));
@@ -144,13 +161,7 @@ export function installAiApi(api) {
 
   api.post('/articles/:id/chat', async (c) => {
     const article = getArticle(c.req.param('id'));
-    const body = await c.req.json().catch(() => ({}));
-    const question = typeof body.question === 'string' ? body.question.trim() : '';
-    // Read once here: the full text is fetched before the call, and the setting may change meanwhile
-    const model = getLlmModel();
-    if (model === NONE) throw new HttpError(400, t('chat.no_model'));
-    if (!question) throw new HttpError(400, t('chat.no_question'));
-    if (question.length > MAX_QUESTION_CHARS) throw new HttpError(400, t('chat.too_long', { n: MAX_QUESTION_CHARS }));
+    const { question, model } = await questionOf(c);
     if (answering.has(article.id)) throw new HttpError(409, t('chat.busy'));
     answering.add(article.id);
     // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
@@ -166,6 +177,32 @@ export function installAiApi(api) {
         answering.delete(article.id);
       }
     });
+  });
+
+  api.get('/ask', (c) => c.json({ messages: askMessages(), running: asking }));
+
+  api.post('/ask', async (c) => {
+    const { question, model, requestId } = await questionOf(c);
+    if (asking) throw new HttpError(409, t('ask.busy'));
+    if (!hasArticles()) throw new HttpError(400, t('ask.no_articles'));
+    asking = true;
+    // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
+    return ndjson(c, async (send) => {
+      try {
+        const messages = await askArticles({ question, model, requestId, onSources: send, onText: (delta) => send({ text: delta }) });
+        await send({ messages });
+      } catch (err) {
+        await send({ error: askFailure(err).message });
+      } finally {
+        asking = false;
+      }
+    });
+  });
+
+  api.delete('/ask', (c) => {
+    // An answer saved after this would bring back a conversation without its beginning
+    if (asking) throw new HttpError(409, t('ask.busy'));
+    return c.json({ deleted: clearAsk() });
   });
 
   api.post('/articles/:id/translate', async (c) => {

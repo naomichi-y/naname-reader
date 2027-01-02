@@ -1,0 +1,288 @@
+import { test, expect, sidebar, chooseLlm } from './fixtures.js';
+
+const shot = async (page, name) => {
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}.png` });
+};
+const sourceOf = (app, id, title) => ({ id, title, feed: 'Alpha News' });
+const save = (app, question, answer, sources = []) => {
+  const insert = app.db.prepare('INSERT INTO ask_messages (role, content, sources, at) VALUES (?, ?, ?, ?)');
+  insert.run('user', question, '[]', Date.now());
+  insert.run('assistant', answer, JSON.stringify(sources), Date.now());
+};
+const ndjson = (lines) => ({ contentType: 'application/x-ndjson', body: lines.map((line) => `${JSON.stringify(line)}\n`).join('') });
+const answerWith = (page, lines, onAsked = () => {}) =>
+  page.route('**/api/ask', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    onAsked();
+    return route.fulfill(ndjson(lines));
+  });
+const exchange = (question, answer, { id = 1, request = null } = {}) => [{ id, role: 'user', content: question, sources: [], request_id: request }, { id: id + 1, role: 'assistant', content: answer, sources: [] }];
+// Stands in for the whole server: GET answers with the state, the others with what the test gives
+const standIn = async (page, state, { onPost, onDelete }) =>
+  page.route('**/api/ask', async (route) => {
+    const method = route.request().method();
+    if (method === 'POST') {
+      const reply = await onPost(route.request().postDataJSON().request_id);
+      return reply ? route.fulfill(reply) : route.abort();
+    }
+    if (method === 'DELETE') return route.fulfill(await onDelete());
+    if (state.down) return route.abort();
+    if (state.failing) return route.fulfill({ status: 500, json: { error: 'Broken' } });
+    return route.fulfill({ json: { messages: state.messages, running: state.running } });
+  });
+const row = (page) => sidebar(page).getByRole('button', { name: 'Ask your articles' });
+const messages = (page) => page.locator('.ask .chat-message');
+const send = (page) => page.getByRole('button', { name: 'Send' });
+const ask = async (page, question) => {
+  await page.getByLabel('Question').fill(question);
+  await expect(send(page)).toBeEnabled();
+  await page.keyboard.press('Enter');
+};
+
+test('the screen opened from the sidebar shows the saved conversation, with the cited articles numbered from 1 and listed below the answer; a deleted one is not a link', async ({ page, app }) => {
+  const { lambda, budget } = app.ids;
+  save(app, 'What changed?', `Two things [${budget}][${lambda}], and one more [${budget}] [99999]. Old news [88888]. Mixed [${lambda}, 99999].`, [
+    sourceOf(app, budget, 'Budget plan for next year'),
+    sourceOf(app, lambda, 'AWS Lambda update'),
+    sourceOf(app, 88888, 'Gone article'),
+  ]);
+  await page.goto('/');
+  await row(page).click();
+  await expect(page).toHaveURL('/ask');
+  await expect(messages(page)).toHaveText([/^Ask me anything about the articles saved here/, 'What changed?', 'Two things 12, and one more 1 [99999]. Old news 3. Mixed 2[99999].']);
+  await expect(page.locator('.ask-sources li')).toHaveText(['Budget plan for next yearAlpha News', 'AWS Lambda updateAlpha News', 'Gone articleAlpha News (deleted)']);
+  await expect(page.locator('.ask-sources li').nth(2).getByRole('button')).toHaveCount(0);
+  await shot(page, 'ask');
+});
+
+test('a cited article opens in the full-text dialog over the conversation, with its own URL; the browser Back closes it and a reload opens it again', async ({ page, app }) => {
+  const { lambda } = app.ids;
+  app.db.prepare('UPDATE articles SET full_html = content_html WHERE id = ?').run(lambda);
+  save(app, 'What changed?', `The timeout [${lambda}].`, [sourceOf(app, lambda, 'AWS Lambda update')]);
+  await page.goto('/ask');
+  await page.getByRole('button', { name: 'Source 1: AWS Lambda update' }).click();
+  const dialog = page.locator('dialog.reader');
+  await expect(dialog.locator('h1')).toHaveText('AWS Lambda update');
+  await expect(page).toHaveURL(`/ask/articles/${lambda}`);
+  await page.reload();
+  await expect(dialog.locator('h1')).toHaveText('AWS Lambda update');
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL('/ask');
+  await expect(messages(page).last()).toContainText('The timeout');
+});
+
+test('a question is sent with Enter and replaced by the saved conversation; a failure shows the reason and puts the question back', async ({ page, app }) => {
+  const { lambda } = app.ids;
+  const sources = [sourceOf(app, lambda, 'AWS Lambda update')];
+  await answerWith(page, [
+    { sources, found: 1 },
+    { text: `The timeout [${lambda}].` },
+    { messages: [{ id: 1, role: 'user', content: 'What changed?', sources: [] }, { id: 2, role: 'assistant', content: `The timeout [${lambda}].`, sources: [{ ...sources[0], available: true }] }] },
+  ], () => save(app, 'What changed?', `The timeout [${lambda}].`, sources));
+  await page.goto('/ask');
+  await expect(send(page)).toBeDisabled();
+  await ask(page, 'What changed?');
+  await expect(messages(page)).toHaveText([/^Ask me/, 'What changed?', 'The timeout 1.']);
+  await expect(page.getByLabel('Question')).toHaveValue('');
+
+  await answerWith(page, [{ error: 'No saved article matched the question. Try other words or another period' }]);
+  await ask(page, 'Anything on Zig?');
+  await expect(page.locator('.ask .dialog-error')).toHaveText('No saved article matched the question. Try other words or another period');
+  await expect(page.getByLabel('Question')).toHaveValue('Anything on Zig?');
+  await expect(messages(page)).toHaveCount(3);
+});
+
+test('an answer goes on being written while another screen is open', async ({ page }) => {
+  let answer;
+  const ready = new Promise((resolve) => (answer = resolve));
+  await page.route('**/api/ask', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await ready;
+    await route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: `${JSON.stringify({ messages: [{ id: 1, role: 'user', content: 'Slow one', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }] })}\n`,
+    });
+  });
+  await page.goto('/ask');
+  await ask(page, 'Slow one');
+  await expect(page.locator('.ask .chat-status')).toHaveText('Looking for articles…');
+  await expect(page.getByRole('button', { name: 'Clear conversation' })).toHaveCount(0);
+  await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  await row(page).click();
+  await expect(page.locator('.ask .chat-status')).toHaveText('Looking for articles…');
+  answer();
+  await expect(messages(page).last()).toHaveText('Done.');
+});
+
+test('an answer that arrives after the screen was opened again ends the waiting at once', async ({ page }) => {
+  const saved = [{ id: 1, role: 'user', content: 'Slow one', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
+  let answer;
+  const ready = new Promise((resolve) => (answer = resolve));
+  let asked = false;
+  await page.route('**/api/ask', async (route) => {
+    if (route.request().method() !== 'POST') return asked ? route.fulfill({ json: { messages: [], running: true } }) : route.fallback();
+    asked = true;
+    await ready;
+    await route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ messages: saved })}\n` });
+  });
+  await page.goto('/ask');
+  await ask(page, 'Slow one');
+  await expect(page.locator('.ask .chat-status')).toBeVisible();
+  await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  const reopened = page.waitForResponse((res) => res.url().endsWith('/api/ask') && res.request().method() === 'GET');
+  await row(page).click();
+  await reopened;
+  answer();
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.getByRole('button', { name: 'Clear conversation' })).toBeEnabled();
+});
+
+test('a question refused because another tab is waiting for an answer shows that answer once it is saved, and the refusal goes away', async ({ page }) => {
+  const server = { messages: [], running: false };
+  await standIn(page, server, {
+    onPost: () => {
+      server.running = true;
+      return { status: 409, json: { error: 'An answer is still being written. Wait for it to finish' } };
+    },
+  });
+  await page.goto('/ask');
+  await ask(page, 'Mine');
+  await expect(page.locator('.ask .dialog-error')).toContainText('still being written');
+  await expect(page.locator('.ask .chat-status')).toBeVisible();
+  Object.assign(server, { messages: exchange('From the other tab', 'Done.'), running: false });
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+  await expect(page.getByLabel('Question')).toHaveValue('Mine');
+});
+
+for (const [name, before, reply] of [['', [], ndjson([{ text: 'Do' }])], [' also when nothing of the answer had arrived', [], null], [' also when another tab cleared the conversation meanwhile', exchange('Old', 'Old answer.', { id: 7 }), ndjson([{ text: 'Do' }])]]) {
+  test(`an answer that was saved although the connection was lost is shown, and its question leaves the input${name}`, async ({ page }) => {
+    const server = { messages: before, running: false };
+    await standIn(page, server, {
+      onPost: (request) => {
+        server.messages = exchange('Mine', 'Done.', { request });
+        return reply;
+      },
+    });
+    await page.goto('/ask');
+    await ask(page, 'Mine');
+    await expect(messages(page)).toHaveText([/^Ask me/, 'Mine', 'Done.']);
+    await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+    await expect(page.getByLabel('Question')).toHaveValue('');
+  });
+}
+
+test('while the server cannot be reached after a lost connection nothing can be sent, and the saved answer is shown once it can; a question typed meanwhile stays', async ({ page }) => {
+  const server = { messages: [], running: false };
+  let drop;
+  const dropped = new Promise((resolve) => (drop = resolve));
+  await standIn(page, server, {
+    onPost: async (request) => {
+      await dropped;
+      Object.assign(server, { messages: exchange('Mine', 'Done.', { request }), down: true });
+      return ndjson([{ text: 'Do' }]);
+    },
+  });
+  await page.goto('/ask');
+  await ask(page, 'Mine');
+  await page.getByLabel('Question').fill('Next');
+  drop();
+  await expect(page.locator('.ask .dialog-error')).toContainText('interrupted');
+  await expect(send(page)).toBeDisabled();
+  server.down = false;
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+  await expect(page.getByLabel('Question')).toHaveValue('Next');
+  await expect(send(page)).toBeEnabled();
+});
+
+test('a question that failed is not taken for answered because the same one was answered before', async ({ page }) => {
+  const server = { messages: exchange('Mine', 'Last week.'), running: false, failing: true };
+  await standIn(page, server, {
+    onPost: () => {
+      server.failing = false;
+      return ndjson([{ error: 'The model failed' }]);
+    },
+  });
+  await page.goto('/ask');
+  await ask(page, 'Mine');
+  await expect(messages(page).last()).toHaveText('Last week.');
+  await expect(page.locator('.ask .dialog-error')).toHaveText('The model failed');
+  await expect(page.getByLabel('Question')).toHaveValue('Mine');
+});
+
+test('clearing that is refused because another tab is waiting for an answer shows that answer once it is saved', async ({ page }) => {
+  const server = { messages: exchange('Old', 'Old answer.'), running: false };
+  await standIn(page, server, {
+    onDelete: () => {
+      server.running = true;
+      return { status: 409, json: { error: 'An answer is still being written. Wait for it to finish' } };
+    },
+  });
+  await page.goto('/ask');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await expect(page.locator('.ask .dialog-error')).toContainText('still being written');
+  await expect(page.locator('.ask .chat-status')).toBeVisible();
+  Object.assign(server, { messages: [...server.messages, ...exchange('New', 'Done.', { id: 3 })], running: false });
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+});
+
+test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
+  save(app, 'What changed?', 'Nothing.');
+  await page.goto('/ask');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await expect(messages(page)).toHaveCount(3);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await expect(messages(page)).toHaveCount(1);
+  await expect.poll(() => app.db.prepare('SELECT COUNT(*) AS n FROM ask_messages').get().n).toBe(0);
+});
+
+test('no question can be sent while the conversation is being cleared', async ({ page, app }) => {
+  save(app, 'What changed?', 'Nothing.');
+  let finish;
+  const ready = new Promise((resolve) => (finish = resolve));
+  await page.route('**/api/ask', async (route) => {
+    if (route.request().method() === 'DELETE') await ready;
+    return route.fallback();
+  });
+  await page.goto('/ask');
+  await page.getByLabel('Question').fill('Next');
+  await expect(send(page)).toBeEnabled();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await expect(send(page)).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Clear conversation' })).toBeDisabled();
+  finish();
+  await expect(messages(page)).toHaveCount(1);
+  await expect(send(page)).toBeEnabled();
+});
+
+test('with no LLM model chosen, the sidebar has no row for it and the screen asks to choose a model', async ({ page, app }) => {
+  chooseLlm(app.db, 'none', 'none');
+  await page.goto('/ask');
+  await expect(page.locator('.ask .dialog-error')).toContainText('No LLM model is chosen');
+  await expect(page.getByLabel('Question')).toHaveCount(0);
+  await expect(row(page)).toHaveCount(0);
+});
+
+test.describe('on a narrow screen', () => {
+  test.use({ viewport: { width: 390, height: 800 } });
+
+  test('the conversation and the input fit the width', async ({ page, app }) => {
+    save(app, 'What changed in the serverless world lately, in a few words?', `${'A long answer. '.repeat(40)}[${app.ids.lambda}]`, [sourceOf(app, app.ids.lambda, 'AWS Lambda update')]);
+    await page.goto('/ask');
+    await expect(messages(page)).toHaveCount(3);
+    const box = await send(page).boundingBox();
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    expect(box.y + box.height).toBeLessThanOrEqual(800);
+    expect(await page.locator('.ask-log').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    await shot(page, 'ask-narrow');
+  });
+});

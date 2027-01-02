@@ -23,6 +23,7 @@ Before opening the code, read in this order.
 | Translation, the top and bottom panes | `docs/en/translation.md` |
 | Article summaries (Amazon Bedrock) | `docs/en/summary.md` |
 | Chat about an article | `docs/en/chat.md` |
+| Questions to all articles | `docs/en/ask.md` |
 | Recommended feeds | `docs/en/recommendations.md` |
 | Analytics, usage totals | `docs/en/analytics.md` |
 | Display language, UI text | `docs/en/display-language.md` |

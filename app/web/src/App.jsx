@@ -12,13 +12,14 @@ import { ArticlePreview } from './article-preview.jsx';
 import { ReaderDialog } from './reader-dialog.jsx';
 import { ShortcutsDialog } from './shortcuts-dialog.jsx';
 import { HomeView, SearchView } from './home.jsx';
+import { AskView } from './ask.jsx';
 import { RecommendationsView } from './recommendations.jsx';
 import { AnalyticsView } from './analytics.jsx';
 import { SettingsView } from './settings.jsx';
 import { AddFeedDialog, EditDialog } from './feed-dialogs.jsx';
 
-const SCREENS_WITHOUT_LIST = ['home', 'search', 'recommendations', 'analytics', 'settings'];
-const TILE_SCREENS = ['home', 'search'];
+const SCREENS_WITHOUT_LIST = ['home', 'search', 'ask', 'recommendations', 'analytics', 'settings'];
+const TILE_SCREENS = ['home', 'search', 'ask'];
 const TILE_BACK_WAIT_MS = 1000;
 const formDialogOpen = () => Boolean(document.querySelector('dialog.dialog[open]'));
 
@@ -645,6 +646,8 @@ export default function App() {
           onMenu={() => setSidebarOpen(true)}
           onError={fail}
         />
+      ) : scope.type === 'ask' ? (
+        <AskView me={me} onOpenArticle={openTileArticle} onMenu={() => setSidebarOpen(true)} />
       ) : scope.type === 'recommendations' ? (
         <RecommendationsView
           feeds={feeds}
