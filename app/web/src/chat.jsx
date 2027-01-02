@@ -246,7 +246,7 @@ function ChatBox({ article, me }) {
       </header>
       <div className="chat-log" ref={log} onScroll={onScroll} aria-live="polite">
         <ChatMessage role="assistant">{t('chat.greeting', { title: article.title })}</ChatMessage>
-        {!messages && <p className="chat-status"><Spinner />{t('common.loading')}</p>}
+        {!messages && <p className="chat-status loading"><Spinner />{t('common.loading')}</p>}
         {messages?.map((m) => (
           <ChatMessage key={m.id} role={m.role} me={me}>{m.content}</ChatMessage>
         ))}

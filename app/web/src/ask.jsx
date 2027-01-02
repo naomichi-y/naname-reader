@@ -185,7 +185,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
           <div className="ask-log" ref={log} onScroll={onScroll} aria-live="polite">
             <div className="ask-column">
               <ChatMessage role="assistant">{t('ask.greeting')}</ChatMessage>
-              {!messages && !loadError && <p className="chat-status"><Spinner />{t('common.loading')}</p>}
+              {!messages && !loadError && <p className="chat-status loading"><Spinner />{t('common.loading')}</p>}
               {messages?.map((m) =>
                 m.role === 'user' ? (
                   <ChatMessage key={m.id} role="user" me={me}>{m.content}</ChatMessage>

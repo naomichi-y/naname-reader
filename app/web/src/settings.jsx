@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { locale, t } from './i18n.js';
-import { Favicon, PageHeader, Tabs } from './ui.jsx';
+import { Favicon, Loading, PageHeader, Tabs } from './ui.jsx';
 import { GeneralSettings } from './general-settings.jsx';
 import { AccountSettings } from './account.jsx';
 
@@ -17,6 +17,7 @@ export function SettingsView({
   onTab,
   me,
   groups,
+  feedsLoaded,
   onMenu,
   onError,
   onIcon,
@@ -88,7 +89,7 @@ export function SettingsView({
             )}
           </div>
         )}
-        {!selected && <p className="empty">{t('feeds.empty')}</p>}
+        {!selected && (feedsLoaded ? <p className="empty">{t('feeds.empty')}</p> : <Loading />)}
         {selected && !selected.items.length && <p className="empty">{t('feeds.category.empty')}</p>}
         {selected?.items.length > 0 && (
           <div className="settings-group">

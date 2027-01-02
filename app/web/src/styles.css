@@ -224,6 +224,9 @@ a { color: var(--accent); }
 .item-bookmark { flex: none; color: var(--accent); }
 .more { width: 100%; padding: 14px; color: var(--accent); text-align: center; }
 .empty { padding: 48px 24px; color: var(--muted); text-align: center; }
+/* A load that ends at once shows no message: it would only flash */
+.loading { animation: show-loading 0s 0.3s both; }
+@keyframes show-loading { from { visibility: hidden; } to { visibility: visible; } }
 .home-start { padding: 48px 24px; text-align: center; }
 .home-start p { color: var(--muted); }
 .home-start-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 20px; margin-top: 16px; }
@@ -325,7 +328,7 @@ a { color: var(--accent); }
 .tab { padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; }
 .tab:hover { color: var(--text); }
 .tab.active { border-bottom-color: var(--accent); color: var(--accent); }
-.tabs.pending { visibility: hidden; }
+.tabs.pending, .nav-row.pending { visibility: hidden; }
 .settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 28px; margin-bottom: 8px; }
 .settings-head h2, .settings-head h3 { flex: 1; margin: 0; font-size: 15px; }
 .settings-head h3 { font-size: 14px; }

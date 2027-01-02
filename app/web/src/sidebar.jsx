@@ -26,9 +26,9 @@ const savedCollapsed = () => {
   }
 };
 
-function NavRow({ type, label, count, scope, onSelect }) {
+function NavRow({ type, label, count, scope, pending, onSelect }) {
   return (
-    <button className={`nav-row ${scope.type === type ? 'active' : ''}`} onClick={() => onSelect({ type })}>
+    <button className={`nav-row ${scope.type === type ? 'active' : ''} ${pending ? 'pending' : ''}`} onClick={() => onSelect({ type })}>
       <span className="nav-label">{label}</span>
       <Count value={count} />
     </button>
@@ -176,8 +176,9 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
         <NavRow type="all" label={t('nav.all_articles')} count={totalUnread} scope={scope} onSelect={onSelect} />
         <NavRow type="bookmarks" label={t('nav.bookmarks')} count={bookmarkCount} scope={scope} onSelect={onSelect} />
         <NavRow type="history" label={t('nav.history')} scope={scope} onSelect={onSelect} />
-        {language.canSummarize && <NavRow type="ask" label={t('nav.ask')} scope={scope} onSelect={onSelect} />}
-        {language.canSummarize && <NavRow type="recommendations" label={t('nav.recommendations')} scope={scope} onSelect={onSelect} />}
+        {/* Until the settings arrive these rows only keep their place, so that the feeds do not move down when they appear */}
+        {(!language.loaded || language.canSummarize) && <NavRow type="ask" label={t('nav.ask')} pending={!language.loaded} scope={scope} onSelect={onSelect} />}
+        {(!language.loaded || language.canSummarize) && <NavRow type="recommendations" label={t('nav.recommendations')} pending={!language.loaded} scope={scope} onSelect={onSelect} />}
 
         {groups.map((group) => {
           const open = !group.items.length || !collapsed.includes(groupKey(group.id));
@@ -228,7 +229,7 @@ export function Sidebar({ scope, onSelect, me, groups, feeds, feedsLoaded, categ
           </div>
           );
         })}
-        {!feeds.length && <p className="hint">{t('nav.empty')}</p>}
+        {feedsLoaded && !feeds.length && <p className="hint">{t('nav.empty')}</p>}
       </nav>
 
       <div className="sidebar-foot">

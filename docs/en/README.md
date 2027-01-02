@@ -129,6 +129,14 @@ The footer has "Refresh all", "+ Add feed" (it opens the dialog for adding a fee
 - Hovering the row of a feed or a category shows its full name (a long name is cut off in the row), with the hint for reordering on the line below. "Uncategorized" cannot be reordered, so it shows only its name.
 - At a screen width of 1100px or less, the sidebar becomes a drawer and is opened with the ☰ button. At 720px or less, the article list and the preview are shown one at a time, switching between them.
 
+## While loading
+
+| What has not arrived | What is shown |
+|---|---|
+| The content of a screen | "Loading…", only once it has taken 0.3 seconds (the article list stays blank, also when the load fails). A load that ends sooner shows no message, because it would only flash |
+| The feeds | No text that depends on them: not that there is no feed or no article, and the heading of a feed or a category stays blank until its name is known ("Mark all read", which asks with that name, cannot be pressed until then) |
+| The settings | The place of what depends on the LLM model ("Ask your articles" and "Recommended feeds" in the sidebar, the tabs of Home) is kept empty, so that nothing below it moves. It closes up when no model is chosen |
+
 ## Notices
 
 The result of an action that has no place of its own on the screen (a feed was added, an OPML file was imported, a request failed) is shown in a notice at the bottom center of the screen (at the top on a narrow screen while the chat panel is open, which takes up the bottom). Only one is shown at a time, and a new one replaces it. While a modal dialog is open (the full-text modal, or adding or editing a feed), the notice is shown inside that dialog, because the rest of the screen cannot be pressed then; when the dialog is closed, a notice that is still there moves back to the screen.
@@ -191,6 +199,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `ask.spec.js` | Questions to all articles: the saved conversation, the numbered citations and the list of sources, opening a cited article (its URL, a reload, Back), sending a question and showing the answer or the failure, an answer in progress while another screen is open, clearing, no LLM model chosen, a narrow screen | [ask.md](ask.md) |
 | `recommendations.spec.js` | The recommended feeds screen: the saved result, "Add", hiding a feed and showing it again, the disabled search button, the screen with no LLM model chosen, a narrow screen | [recommendations.md](recommendations.md) |
 | `home-recommended.spec.js` | AI picks on Home: the tabs and their URLs, the saved result and its summary, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |
+| `loading.spec.js` | What is shown before the feeds, the settings, a list, or an article arrives: no message that turns out to be wrong, not even for a moment, and no "Loading…" for a short load | "While loading" in this document |
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview, the buttons for the previous and the next article, the tables of Analytics, that no screen scrolls sideways at 390px (every screen is opened; add a new screen to its list) | "Sidebar" in this document, [articles.md](articles.md), [analytics.md](analytics.md) |
