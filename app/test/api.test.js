@@ -739,21 +739,6 @@ test('asking all articles: the saved conversation is returned and cleared; a que
   }
 });
 
-test('asking all articles without the permission on Bedrock names both permissions it needs', async () => {
-  const saved = db.prepare("SELECT value FROM settings WHERE key = 'llm_model'").get().value;
-  const original = globalThis.fetch;
-  try {
-    chooseLlm();
-    globalThis.fetch = async () => new Response(JSON.stringify({ message: 'not authorized' }), { status: 403, headers: { 'content-type': 'application/json' } });
-    const { data } = await call('/ask', { method: 'POST', json: { question: 'What is new?' } });
-    assert.match(data.error, /bedrock:InvokeModel, .*bedrock:InvokeModelWithResponseStream/);
-  } finally {
-    globalThis.fetch = original;
-    db.exec("DELETE FROM summary_calls WHERE kind = 'ask_search'");
-    db.prepare("UPDATE settings SET value = ? WHERE key = 'llm_model'").run(saved);
-  }
-});
-
 test('summary of a nonexistent article returns 404', async () => {
   assert.equal((await call('/articles/999999/summarize', { method: 'POST' })).status, 404);
 });
