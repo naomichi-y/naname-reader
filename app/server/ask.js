@@ -5,7 +5,7 @@ import { db, transaction } from './db.js';
 import { parse } from './parse.js';
 import { HttpError } from './net.js';
 import { ChatError } from './chat.js';
-import { line } from './recommend.js';
+import { line, promptFeedName } from './recommend.js';
 import { BLOCK_NAME, decodeText } from './sanitize.js';
 import { t } from './i18n.js';
 
@@ -193,7 +193,7 @@ async function readArticles(ids, keywords) {
   return articles;
 }
 
-const asMaterial = (a) => `<article id="${a.id}">\n<title>${inert(a.title)}</title>\n<feed>${inert(a.feed)}</feed>\n<date>${a.date}</date>\n${inert(a.text)}\n</article>`;
+const asMaterial = (a) => `<article id="${a.id}">\n<title>${inert(a.title)}</title>\n<feed>${inert(promptFeedName(a.feed))}</feed>\n<date>${a.date}</date>\n${inert(a.text)}\n</article>`;
 
 async function plan(question, model) {
   const earlier = recentMessages(MAX_PLAN_EXCHANGES).map((m) => `${m.role}: ${inert(m.content.slice(0, MAX_PLAN_ANSWER_CHARS))}`);
