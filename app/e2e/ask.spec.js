@@ -251,11 +251,29 @@ test('only the last 20 exchanges are shown at first; the earlier ones are added 
   await expect(earlier).toHaveCount(0);
   expect(Math.abs((await page.locator('.chat-message', { hasText: /^Question 6$/ }).boundingBox()).y - before)).toBeLessThan(3);
 
-  await answerWith(page, [{ messages: exchange('New', 'Done.', { id: 51 }), more: true }]);
+  const last = app.db.prepare('SELECT id, role, content, at FROM ask_messages WHERE id > 12 ORDER BY id').all().map((m) => ({ ...m, sources: [] }));
+  await answerWith(page, [{ messages: [...last, ...exchange('New', 'Done.', { id: 51 })], more: true }]);
   await ask(page, 'New');
   await expect(messages(page)).toHaveCount(53);
   await expect(messages(page).last()).toHaveText('Done.');
 });
+
+for (const [name, cleared] of [['were added', false], ['were added after clearing it', true]]) {
+  test(`when more exchanges than are shown at first ${name} in another tab, only the last ones are shown, with the button for the earlier ones`, async ({ page, app }) => {
+    for (let i = 1; i <= 5; i++) save(app, `Question ${i}`, `Answer ${i}`);
+    await page.goto('/ask');
+    await expect(messages(page)).toHaveCount(11);
+    if (cleared) app.db.exec('DELETE FROM ask_messages');
+    for (let i = 1; i <= 25; i++) save(app, `Later ${i}`, `Answer ${i}`);
+    await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
+    await expect(page).toHaveURL('/bookmarks');
+    await row(page).click();
+    await expect(messages(page).last()).toHaveText('Answer 25');
+    await expect(messages(page)).toHaveCount(40);
+    await expect(messages(page).first()).toHaveText('Later 6');
+    await expect(page.getByRole('button', { name: 'Show earlier messages' })).toBeVisible();
+  });
+}
 
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');

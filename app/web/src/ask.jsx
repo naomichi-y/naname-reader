@@ -18,9 +18,12 @@ const updateAsk = (change) => {
 };
 const blocked = ({ messages, running, pending, clearing, stale }) => !messages || running || Boolean(pending) || clearing || stale;
 
-// The server sends the last messages only. The earlier ones already on the screen stay
+// The server sends the last messages only. The earlier ones already on the screen stay when the two meet: otherwise some are
+// missing between them, or the conversation was cleared elsewhere (its IDs are then used again, so the time is compared too)
 function withEarlier(ask, { messages, more = false }) {
-  const earlier = more ? (ask.messages ?? []).filter((m) => m.id < messages[0].id) : [];
+  const held = ask.messages ?? [];
+  const meet = more ? held.findIndex((m) => m.id === messages[0].id && m.at === messages[0].at) : -1;
+  const earlier = held.slice(0, Math.max(meet, 0));
   return { messages: [...earlier, ...messages], more: earlier.length ? ask.more : more };
 }
 
