@@ -18,11 +18,13 @@ const updateAsk = (change) => {
 };
 const blocked = ({ messages, running, pending, clearing, stale }) => !messages || running || Boolean(pending) || clearing || stale;
 
+const sameMessage = (a, b) => a?.id === b.id && a.at === b.at;
+
 // The server sends the last messages only. The earlier ones already on the screen stay when the two meet: otherwise some are
 // missing between them, or the conversation was cleared elsewhere (its IDs are then used again, so the time is compared too)
 function withEarlier(ask, { messages, more = false }) {
   const held = ask.messages ?? [];
-  const meet = more ? held.findIndex((m) => m.id === messages[0].id && m.at === messages[0].at) : -1;
+  const meet = more ? held.findIndex((m) => sameMessage(m, messages[0])) : -1;
   const earlier = held.slice(0, Math.max(meet, 0));
   return { messages: [...earlier, ...messages], more: earlier.length ? ask.more : more };
 }
@@ -202,7 +204,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
       const page = await api.askMessages({ before: first.id });
       // Cleared in another tab, where the IDs are then used again from 1
       if (!page.messages.length || page.messages.some((m) => m.at > first.at)) await loadAsk();
-      else if (askStore.get().messages?.[0] === first) {
+      else if (sameMessage(askStore.get().messages?.[0], first)) {
         if (log.current) fromEnd.current = log.current.scrollHeight - log.current.scrollTop;
         updateAsk((current) => ({ messages: [...page.messages, ...current.messages], more: page.more }));
       }

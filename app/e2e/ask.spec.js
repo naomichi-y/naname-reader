@@ -376,6 +376,26 @@ for (const [name, later] of [['', 0], [' and another one begun', 8]]) {
   });
 }
 
+test('"Show earlier messages" works also when the conversation is loaded again meanwhile', async ({ page, app }) => {
+  for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+  let load;
+  const ready = new Promise((resolve) => (load = resolve));
+  await page.route('**/api/ask?before=*', async (route) => {
+    await ready;
+    return route.fallback();
+  });
+  await page.goto('/ask');
+  await page.getByRole('button', { name: 'Show earlier messages' }).click();
+  await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  const reopened = page.waitForResponse((res) => res.url().endsWith('/api/ask'));
+  await row(page).click();
+  await reopened;
+  await expect(messages(page)).toHaveCount(40);
+  load();
+  await expect(messages(page)).toHaveCount(51);
+});
+
 test('the reason why the earlier messages could not be loaded goes away when the conversation is cleared', async ({ page, app }) => {
   for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
   await page.route('**/api/ask?before=*', (route) => route.fulfill({ status: 500, json: { error: 'Broken' } }));
