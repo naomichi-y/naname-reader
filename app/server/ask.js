@@ -80,7 +80,8 @@ export const clearAsk = () => Number(db.prepare('DELETE FROM ask_messages').run(
 
 const dayOf = (value) => {
   const time = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(value) : NaN;
-  return Number.isNaN(time) ? null : time;
+  // Date.parse reads February 31 as March 3
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value ? null : time;
 };
 
 export function parsePlan(text) {

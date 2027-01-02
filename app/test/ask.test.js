@@ -175,6 +175,7 @@ test('a long article is cut to its beginning and the places where the keywords a
 test('the search terms are read from the answer: repeated ones, other types and impossible dates are dropped, and their number is limited', () => {
   assert.deepEqual(parsePlan('Here: {"search": true, "keywords": ["K8s", "k8s", 5, " ", "a  b"], "from": "2026-13-40", "to": "2026-12-01"}'), { search: true, keywords: ['k8s', 'a b'], from: null, to: Date.parse('2026-12-01') });
   assert.equal(parsePlan(JSON.stringify({ keywords: Array.from({ length: 50 }, (_, i) => `w${i}`) })).keywords.length, MAX_KEYWORDS);
+  assert.deepEqual(parsePlan('{"from": "2026-02-28", "to": "2026-02-31"}'), { search: true, keywords: [], from: Date.parse('2026-02-28'), to: null });
   assert.throws(() => parsePlan('no idea'), ChatError);
 });
 
