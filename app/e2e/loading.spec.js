@@ -47,11 +47,11 @@ test('without any feed, the sidebar and the feed settings say so', async ({ page
 
 test('the heading of a feed and of a category shows no other name before the feeds arrive', async ({ page, app }) => {
   await watch(page);
-  const release = await hold(page, FEEDS);
   for (const [path, name, wrong] of [
     [`/feeds/${app.ids.alpha}`, 'Alpha News', 'Feeds'],
     [`/categories/${app.ids.news}`, 'News', 'Uncategorized'],
   ]) {
+    const release = await hold(page, FEEDS);
     await page.goto(path);
     await expect(page.locator('.list .item').first()).toBeVisible();
     release();
@@ -82,7 +82,7 @@ test('an empty list waits for the feeds, which decide what it says', async ({ pa
   await listed;
   release();
   await expect(page.getByText('No unread articles.')).toBeVisible();
-  expect((await drawn(page)).filter((text) => /^No /.test(text))).toEqual(['No unread articles.']);
+  await expect.poll(async () => (await drawn(page)).filter((text) => /^No /.test(text))).toEqual(['No unread articles.']);
 });
 
 test('the URL of an article does not ask to select one before the article arrives', async ({ page, app }) => {
