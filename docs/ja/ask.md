@@ -49,7 +49,7 @@ Naname Reader は、保存されているすべての記事をもとに質問に
 | それまでの会話 | 直近 5 往復（`MAX_HISTORY_EXCHANGES`）。そのときに送った記事は、もう一度は送らない |
 | 質問 | 新しい質問 |
 
-出力は、検索語が 2,000 トークンまで、回答が 4,000 トークンまでです。記事のチャットと同じように、Bedrock での回答には `bedrock:InvokeModelWithResponseStream` が必要です（[operations.md](operations.md)）。
+出力は、検索語が 2,000 トークンまで、回答が 4,000 トークンまでです。Bedrock では、検索語を作るのに `bedrock:InvokeModel`、回答に（記事のチャットと同じく）`bedrock:InvokeModelWithResponseStream` が必要です（[operations.md](operations.md)）。
 
 ## 保存
 

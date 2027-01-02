@@ -49,7 +49,7 @@ Naname Reader answers a question from all the saved articles, with links to the 
 | Earlier turns | The last 5 exchanges (`MAX_HISTORY_EXCHANGES`). The articles sent with them are not sent again |
 | Question | The new question |
 
-The output is at most 2,000 tokens for the search terms and 4,000 for the answer. Like the article chat, the answer needs `bedrock:InvokeModelWithResponseStream` on Bedrock ([operations.md](operations.md)).
+The output is at most 2,000 tokens for the search terms and 4,000 for the answer. On Bedrock the search terms need `bedrock:InvokeModel`, and the answer `bedrock:InvokeModelWithResponseStream`, like the article chat ([operations.md](operations.md)).
 
 ## Storage
 

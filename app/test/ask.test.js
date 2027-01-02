@@ -282,3 +282,11 @@ test('clearing deletes the whole conversation', async () => {
   assert.equal(clearAsk(), 2);
   assert.deepEqual(askMessages(), []);
 });
+
+test('a question denied by Bedrock names both permissions it needs', async () => {
+  article('Budget plan');
+  net = stubFetch(() => new Response(JSON.stringify({ message: 'not authorized' }), { status: 403, headers: { 'content-type': 'application/json' } }));
+  const lines = (await (await askRoute('global.anthropic.claude-sonnet-5-6')).text()).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(lines, [{ error: t('ask.bedrock_permission_error') }]);
+  assert.match(lines[0].error, /bedrock:InvokeModel,.*bedrock:InvokeModelWithResponseStream/);
+});

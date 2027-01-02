@@ -55,6 +55,9 @@ const recommendFailure = (err) =>
 const chatFailure = (err) =>
   llmFailure(err, 'chat', ChatError, { error: (reason) => t('chat.error', { reason }), denied: () => t('chat.bedrock_permission_error') });
 
+const askFailure = (err) =>
+  llmFailure(err, 'ask', ChatError, { error: (reason) => t('chat.error', { reason }), denied: () => t('ask.bedrock_permission_error') });
+
 const answering = new Set();
 let asking = false;
 const MAX_REQUEST_ID_CHARS = 100;
@@ -189,7 +192,7 @@ export function installAiApi(api) {
         const messages = await askArticles({ question, model, requestId, onSources: send, onText: (delta) => send({ text: delta }) });
         await send({ messages });
       } catch (err) {
-        await send({ error: chatFailure(err).message });
+        await send({ error: askFailure(err).message });
       } finally {
         asking = false;
       }
