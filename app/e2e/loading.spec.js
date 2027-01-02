@@ -155,3 +155,20 @@ test('"Mark all read" cannot be pressed before the name it asks about is known',
   release();
   await expect(button).toBeEnabled();
 });
+
+test('a list that could not be loaded is loaded again when a refresh of the feeds ends', async ({ page, app }) => {
+  app.db.exec('UPDATE articles SET read_at = 1');
+  let failing = true;
+  let refreshing = true;
+  await page.route(/\/api\/articles\?/, (route) => (failing ? route.fulfill({ status: 500, json: { error: 'Out of order' } }) : route.fallback()));
+  await page.route(FEEDS, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), refreshing } });
+  });
+  await page.goto('/feeds');
+  await expect(page.getByText('Out of order')).toBeVisible();
+  failing = false;
+  refreshing = false;
+  await expect(page.getByText('No unread articles.')).toBeVisible();
+  await expect(page.getByText('Out of order')).toHaveCount(0);
+});

@@ -168,9 +168,10 @@ export default function App() {
   }, [scope, unreadOnly, failAs, settle]);
   const wasRefreshing = useRef(false);
   useEffect(() => {
-    if (wasRefreshing.current && !refreshing) mergeNewArticles();
+    // A list that could not be loaded has nothing to add to: load it again
+    if (wasRefreshing.current && !refreshing) (loadedList === list ? mergeNewArticles : loadArticles)();
     wasRefreshing.current = refreshing;
-  }, [refreshing, mergeNewArticles]);
+  }, [refreshing, loadedList, list, mergeNewArticles, loadArticles]);
 
   // If another list was opened while loading, discard the result
   const loadingMore = useRef(null);
