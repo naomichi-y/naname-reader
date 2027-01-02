@@ -20,7 +20,6 @@ export const MAX_HISTORY_EXCHANGES = 5;
 const MAX_PLAN_EXCHANGES = 3;
 const MAX_PLAN_ANSWER_CHARS = 1000;
 const PIECE_CHARS = 500;
-const MAX_TEXT_CHARS = 60_000;
 const MAX_TITLE_CHARS = 200;
 const SEARCH_BATCH = 200;
 const PLAN_MAX_TOKENS = 2000;
@@ -187,7 +186,7 @@ async function readArticles(ids, keywords) {
     if (!row) continue;
     let text = row.snippet;
     // One article that cannot be read must not fail the whole question
-    if (keywords.length) text = await parse('text', [row.html, MAX_TEXT_CHARS]).then((body) => excerpt(body, keywords) || row.snippet, () => row.snippet);
+    if (keywords.length) text = await parse('text', [row.html, Infinity]).then((body) => excerpt(body, keywords) || row.snippet, () => row.snippet);
     articles.push({ id: row.id, title: line(row.title).slice(0, MAX_TITLE_CHARS), feed: line(row.feed).slice(0, MAX_TITLE_CHARS), date: new Date(row.published_at).toISOString().slice(0, 10), text });
   }
   return articles;

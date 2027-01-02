@@ -234,6 +234,13 @@ test('a feed named by its URL is sent as its origin only, and keeps its name in 
   assert.equal(messages[1].sources[0].feed, named);
 });
 
+test('a term far into a long article is in the excerpt that is sent', async () => {
+  article('Long report', { html: `<p>${'word '.repeat(20_000)}the needle is here</p>` });
+  net = answerWith({ keywords: ['needle'] }, 'ok');
+  await ask();
+  assert.match(bodyOf(net.calls[1]).messages[0].content, /the needle is here/);
+});
+
 test('clearing deletes the whole conversation', async () => {
   article('Kubernetes 1.40');
   net = answerWith({ keywords: ['Kubernetes'] }, 'ok');
