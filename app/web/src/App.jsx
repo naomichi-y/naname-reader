@@ -663,7 +663,7 @@ export default function App() {
         <>
           <ArticleList
             scope={scope}
-            title={titleKnown ? scopeTitle : '\u00a0'}
+            title={titleKnown ? scopeTitle : null}
             articles={articles}
             selectedId={selectedId}
             loading={listLoading || loadedList !== list || (!feedsLoaded && !['bookmarks', 'history'].includes(scope.type))}

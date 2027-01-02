@@ -145,3 +145,13 @@ test('a list that could not be loaded is not called empty', async ({ page }) => 
   await expect(page.locator('.sidebar').getByText('Alpha News')).toBeVisible();
   await expect(page.getByText('No unread articles.')).toHaveCount(0);
 });
+
+test('"Mark all read" cannot be pressed before the name it asks about is known', async ({ page, app }) => {
+  const release = await hold(page, FEEDS);
+  await page.goto(`/categories/${app.ids.news}`);
+  await expect(page.locator('.list .item').first()).toBeVisible();
+  const button = page.getByRole('button', { name: 'Mark all read' });
+  await expect(button).toBeDisabled();
+  release();
+  await expect(button).toBeEnabled();
+});

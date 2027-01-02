@@ -9,7 +9,7 @@ export function ArticleList({ scope, title, articles, selectedId, loading, refre
   const readTime = (at) => (Date.now() - at < JUST_NOW_MS ? t('history.read_now') : t('history.read_at', { time: timeAgo(at) }));
   return (
     <section className="list">
-      <PageHeader title={title} onMenu={onMenu}>
+      <PageHeader title={title ?? '\u00a0'} onMenu={onMenu}>
         {scope.type !== 'bookmarks' && !history && (
           <>
             <label className="toggle">
@@ -20,7 +20,7 @@ export function ArticleList({ scope, title, articles, selectedId, loading, refre
               />
               {t('articles.unread_only')}
             </label>
-            <button className="link" onClick={onMarkAllRead} disabled={!articles.length}>
+            <button className="link" onClick={onMarkAllRead} disabled={!articles.length || !title}>
               {t('articles.mark_all_read')}
             </button>
           </>
