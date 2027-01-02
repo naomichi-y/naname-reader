@@ -36,7 +36,9 @@ async function sendAsk() {
     });
     updateAsk((ask) => ({ messages: saved, running: false, pending: null, changes: ask.changes + 1 }));
   } catch (err) {
-    updateAsk((ask) => ({ error: err.message, pending: null, draft: ask.draft || question }));
+    updateAsk((ask) => ({ error: err.message, running: false, pending: null, draft: ask.draft || question, changes: ask.changes + 1 }));
+    // After a lost connection, or a question from another tab, the server may still be writing an answer
+    loadAsk().catch(() => {});
   }
 }
 

@@ -125,6 +125,25 @@ test('an answer that arrives after the screen was opened again ends the waiting 
   await expect(page.getByRole('button', { name: 'Clear conversation' })).toBeEnabled();
 });
 
+test('a question refused because another tab is waiting for an answer shows that answer once it is saved', async ({ page }) => {
+  const saved = [{ id: 1, role: 'user', content: 'From the other tab', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
+  let running = false;
+  let messagesSaved = [];
+  await page.route('**/api/ask', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { messages: messagesSaved, running } });
+    running = true;
+    return route.fulfill({ status: 409, json: { error: 'An answer is still being written. Wait for it to finish' } });
+  });
+  await page.goto('/ask');
+  await ask(page, 'Mine');
+  await expect(page.locator('.ask .dialog-error')).toContainText('still being written');
+  await expect(page.locator('.ask .chat-status')).toBeVisible();
+  running = false;
+  messagesSaved = saved;
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.getByLabel('Question')).toHaveValue('Mine');
+});
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');
