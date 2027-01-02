@@ -69,7 +69,7 @@ Set what you have in `.env`, a file next to `compose.yaml`, then run `docker com
 | Google Cloud Translation | Translation | `GOOGLE_TRANSLATE_API_KEY` |
 | OpenAI API | Translation, summaries, chat | `OPENAI_API_KEY` |
 
-Nothing is chosen at first, so nothing is billed until you pick an LLM model and a translation engine in the settings; until then the summary, chat, and translation icons are hidden. Bedrock is called in the region set by `BEDROCK_REGION`. The Anthropic API, the OpenAI API, Google, and DeepL receive the text of the articles you translate, summarize, or ask about. Details are in [docs/en/translation.md](docs/en/translation.md), [docs/en/summary.md](docs/en/summary.md), and [docs/en/chat.md](docs/en/chat.md).
+Nothing is chosen at first, so nothing is billed until you pick an LLM model and a translation engine in the settings; until then the summary, chat, and translation icons, the tabs of Home ("AI picks"), and "Recommended feeds" in the sidebar are hidden. Bedrock is called in the region set by `BEDROCK_REGION`. The Anthropic API, the OpenAI API, Google, and DeepL receive the text of the articles you translate, summarize, or ask about. Details are in [docs/en/translation.md](docs/en/translation.md), [docs/en/summary.md](docs/en/summary.md), and [docs/en/chat.md](docs/en/chat.md).
 
 ## Documentation
 
