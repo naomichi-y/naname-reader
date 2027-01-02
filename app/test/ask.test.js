@@ -205,6 +205,11 @@ test('a keyword that is in the beginning and again later does not take the place
   assert.equal(excerpt(text, ['first', 'second']).match(/first/g).length, 2);
 });
 
+test('a word that the end of the beginning cuts does not pass for a shorter keyword', () => {
+  const text = [['airport', 498], ['AI', 2000], ['second', 3000], ['third', 4000]].reduce((all, [word, at]) => all.padEnd(at, '. ') + word, '').padEnd(6000, '. ');
+  assert.match(excerpt(text, ['ai', 'second', 'third']), /AI/);
+});
+
 test('the search terms are read from the answer: repeated ones, other types and impossible dates are dropped, their number is limited, and a day after the end of a month is its last day', () => {
   assert.deepEqual(parsePlan('Here: {"search": true, "keywords": ["K8s", "k8s", 5, " ", "a  b"], "from": "2026-13-40", "to": "2026-12-01"}'), { search: true, keywords: ['k8s', 'a b'], from: null, to: Date.parse('2026-12-01') });
   assert.equal(parsePlan(JSON.stringify({ keywords: Array.from({ length: 50 }, (_, i) => `w${i}`) })).keywords.length, MAX_KEYWORDS);
