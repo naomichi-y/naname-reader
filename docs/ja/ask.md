@@ -65,6 +65,6 @@ Naname Reader は、保存されているすべての記事をもとに質問に
 
 | メソッドとパス | 内容 |
 |---|---|
-| `GET /api/ask` | 会話の最新の 20 往復。`?before=<メッセージの ID>` を付けると、その前の 20 往復（`messages`。それぞれ `id`、`role`、`content`、`at`、`request_id` と、`sources`（`id`、`title`、`feed`、記事がまだあるかどうかの `available`、画像の `image_url`）を持つ）と、それより前があるかどうか（`more`）、回答を作成中かどうか（`running`） |
+| `GET /api/ask` | 会話の最新の 20 往復。`?before=<メッセージの ID>` を付けると、その前の 20 往復（`messages`。それぞれ `id`、`role`、`content`、`at`、`request_id` と、`sources`（`id`、`title`、`feed`、記事がまだあるかどうかの `available`、画像の `image_url`）を持つ）と、それより前があるかどうか（`more`）、回答を作成中かどうか（`running`）。`?request=<request_id>` を付けると、その質問に回答があったかどうか（`answered`）も返す。どれだけ前の質問でも見つける |
 | `POST /api/ask` | `question` を質問する。`request_id` は画面が質問に付ける名前で、質問と一緒に保存する。接続が切れた画面は、これで自分の質問に回答があったかどうかを見分ける。応答は `application/x-ndjson` で、`{ "sources": …, "found": … }`（出典にできる記事と、検索で見つかった件数）、届いた分ごとの `{ "text": … }`、最後に `{ "messages": …, "more": … }`（`GET` と同じ形）か `{ "error": … }`。LLM に頼む前に分かる失敗は、通常の JSON のエラー（400、409） |
 | `DELETE /api/ask` | 会話を消去する。消したメッセージの数（`deleted`）を返す。回答の作成中は 409 |

@@ -28,14 +28,15 @@ function withEarlier(ask, { messages, more = false }) {
 }
 
 async function loadAsk() {
-  const { changes } = askStore.get();
-  const page = await api.askMessages();
-  const { messages, running } = page;
+  const { changes, lost: unanswered } = askStore.get();
+  // The lost question can be further back than the page: other tabs may have asked many since
+  const page = await api.askMessages({ requestId: unanswered?.requestId });
+  const { running } = page;
   const ask = askStore.get();
   const { changes: latest, lost, busy, draft } = ask;
   // An answer that arrived, or a deletion, meanwhile is newer than this response
   if (latest !== changes) return;
-  const answered = lost && messages.some((m) => m.request_id === lost.requestId);
+  const answered = lost && page.answered;
   updateAsk({
     ...withEarlier(ask, page),
     running,
@@ -197,7 +198,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
     setEarlier({ loading: true, error: null });
     const first = messages[0];
     try {
-      const page = await api.askMessages(first.id);
+      const page = await api.askMessages({ before: first.id });
       // Cleared in another tab, where the IDs are then used again from 1
       if (!page.messages.length || page.messages.some((m) => m.at > first.at)) await loadAsk();
       else if (askStore.get().messages?.[0] === first) {

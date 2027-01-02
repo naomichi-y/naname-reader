@@ -84,6 +84,8 @@ export function askPage(before = Number.MAX_SAFE_INTEGER) {
   return { messages: messages.map((m) => ({ ...m, sources: JSON.parse(m.sources).map(withArticle) })), more: rows.length > messages.length };
 }
 
+export const isAnswered = (requestId) => Boolean(db.prepare('SELECT 1 FROM ask_messages WHERE request_id = ?').get(requestId));
+
 export const clearAsk = () => Number(db.prepare('DELETE FROM ask_messages').run().changes);
 
 const dayOf = (value) => {

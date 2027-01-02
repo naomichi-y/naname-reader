@@ -319,6 +319,8 @@ test(`the conversation is given ${PAGE_EXCHANGES} exchanges at a time, the last 
   assert.deepEqual([last.messages.length, last.messages[0].content, last.messages.at(-1).content, last.more], [PAGE_EXCHANGES * 2, 'user 2', `assistant ${PAGE_EXCHANGES + 1}`, true]);
   const first = await read(`?before=${last.messages[0].id}`);
   assert.deepEqual([first.messages.map((m) => m.content), first.more], [['user 1', 'assistant 1'], false]);
+  db.prepare("UPDATE ask_messages SET request_id = 'r1' WHERE content = 'user 1'").run();
+  assert.deepEqual([last.answered, (await read('?request=r1')).answered, (await read('?request=r2')).answered], [undefined, true, false], 'found also before the page');
   db.prepare("DELETE FROM ask_messages WHERE content LIKE '% 1'").run();
   assert.equal((await read('')).more, false, 'a full page with nothing before it');
 });

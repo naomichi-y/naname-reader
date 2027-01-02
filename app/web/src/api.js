@@ -143,7 +143,7 @@ export const api = {
   summarize: (id) => request(`/articles/${id}/summarize`, { method: 'POST' }),
   chat: (id) => request(`/articles/${id}/chat`),
   askChat,
-  askMessages: (before) => request(before ? `/ask?before=${before}` : '/ask'),
+  askMessages: ({ before, requestId } = {}) => request(before ? `/ask?before=${before}` : requestId ? `/ask?request=${encodeURIComponent(requestId)}` : '/ask'),
   ask,
   clearAsk: () => request('/ask', { method: 'DELETE' }),
   summaryUsage: () => request('/summary/usage'),

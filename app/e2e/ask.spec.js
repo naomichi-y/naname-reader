@@ -19,7 +19,7 @@ const answerWith = (page, lines, onAsked = () => {}) =>
 const exchange = (question, answer, { id = 1, request = null } = {}) => [{ id, role: 'user', content: question, sources: [], request_id: request }, { id: id + 1, role: 'assistant', content: answer, sources: [] }];
 // Stands in for the whole server: GET answers with the state, the others with what the test gives
 const standIn = async (page, state, { onPost, onDelete }) =>
-  page.route('**/api/ask', async (route) => {
+  page.route(/\/api\/ask(\?|$)/, async (route) => {
     const method = route.request().method();
     if (method === 'POST') {
       const reply = await onPost(route.request().postDataJSON().request_id);
@@ -28,7 +28,7 @@ const standIn = async (page, state, { onPost, onDelete }) =>
     if (method === 'DELETE') return route.fulfill(await onDelete());
     if (state.down) return route.abort();
     if (state.failing) return route.fulfill({ status: 500, json: { error: 'Broken' } });
-    return route.fulfill({ json: { messages: state.messages, running: state.running } });
+    return route.fulfill({ json: { messages: state.messages, more: state.more, running: state.running, answered: state.answered ?? state.messages.some((m) => m.request_id && m.request_id === new URL(route.request().url()).searchParams.get('request')) } });
   });
 const row = (page) => sidebar(page).getByRole('button', { name: 'Ask your articles' });
 const messages = (page) => page.locator('.ask .chat-message');
@@ -237,6 +237,21 @@ for (const [name, before, reply] of [['', [], ndjson([{ text: 'Do' }])], [' also
     await expect(page.getByLabel('Question')).toHaveValue('');
   });
 }
+
+test('a saved answer that is no longer on the page, because other tabs asked many questions since, still takes its question out of the input', async ({ page, app }) => {
+  await page.route('**/api/ask', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    save(app, 'Mine', 'Done.');
+    app.db.prepare("UPDATE ask_messages SET request_id = ? WHERE content = 'Mine'").run(route.request().postDataJSON().request_id);
+    for (let i = 1; i <= 25; i++) save(app, `Other ${i}`, `Answer ${i}`);
+    return route.abort();
+  });
+  await page.goto('/ask');
+  await ask(page, 'Mine');
+  await expect(messages(page).last()).toHaveText('Answer 25');
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+  await expect(page.getByLabel('Question')).toHaveValue('');
+});
 
 test('while the server cannot be reached after a lost connection nothing can be sent, and the saved answer is shown once it can; a question typed meanwhile stays', async ({ page }) => {
   const server = { messages: [], running: false };
