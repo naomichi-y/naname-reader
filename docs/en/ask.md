@@ -6,7 +6,8 @@ Naname Reader answers a question from all the saved articles, with links to the 
 
 | Item | Specification |
 |---|---|
-| Conversation | There is one. It is saved, and shown again the next time the screen is opened |
+| Conversation | There is one. It is saved until it is cleared, and shown again the next time the screen is opened |
+| Long conversation | The last 20 exchanges (`PAGE_EXCHANGES`) are shown, so that the screen opens at the same speed however long it gets. "Show earlier messages" at the top adds the 20 before them |
 | Sending, length of a question, language of the answer, scrolling | The same as in the article chat ([chat.md](chat.md)) |
 | When the LLM is called | Only when a question is sent. Each question makes up to two calls ("How a question is answered" below) |
 | While waiting | "Looking for articles…", then "Reading the articles found (N)…", then the answer piece by piece |
@@ -63,6 +64,6 @@ The two calls are recorded in `summary_calls` with the kinds `ask_search` and `a
 
 | Method and path | Content |
 |---|---|
-| `GET /api/ask` | The conversation (`messages`; each has `id`, `role`, `content`, `at`, `request_id`, and `sources`: `id`, `title`, `feed`, and whether the article still exists, `available`), and whether an answer is being written (`running`) |
-| `POST /api/ask` | Asks `question`. `request_id` is a name the screen gives the question: it is saved with it, so that a screen that lost the connection can tell whether its question was answered. The answer is `application/x-ndjson`: `{ "sources": …, "found": … }` (the articles that can be cited, and how many the search found), `{ "text": … }` for each piece, then `{ "messages": … }`, or `{ "error": … }`. Failures found before the LLM is asked are ordinary JSON errors (400, 409) |
+| `GET /api/ask` | The last 20 exchanges of the conversation, or with `?before=<message ID>` the 20 before that message (`messages`; each has `id`, `role`, `content`, `at`, `request_id`, and `sources`: `id`, `title`, `feed`, and whether the article still exists, `available`), whether there are earlier ones (`more`), and whether an answer is being written (`running`) |
+| `POST /api/ask` | Asks `question`. `request_id` is a name the screen gives the question: it is saved with it, so that a screen that lost the connection can tell whether its question was answered. The answer is `application/x-ndjson`: `{ "sources": …, "found": … }` (the articles that can be cited, and how many the search found), `{ "text": … }` for each piece, then `{ "messages": …, "more": … }` as `GET` gives them, or `{ "error": … }`. Failures found before the LLM is asked are ordinary JSON errors (400, 409) |
 | `DELETE /api/ask` | Clears the conversation. Returns the number of messages deleted (`deleted`). 409 while an answer is being written |

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createStore, useStore } from './store.js';
 import { api } from './api.js';
 import { t } from './i18n.js';
@@ -11,22 +11,30 @@ const ASK_POLL_MS = 3000;
 
 // Kept outside the screen, so that an answer goes on being written while another screen is open.
 // lost: the question that failed last, which the server may have answered all the same. stale: what the server holds is not known since a failure
-const askStore = createStore({ messages: null, running: false, pending: null, clearing: false, lost: null, stale: false, busy: false, error: null, draft: '', changes: 0 });
+const askStore = createStore({ messages: null, more: false, running: false, pending: null, clearing: false, lost: null, stale: false, busy: false, error: null, draft: '', changes: 0 });
 const updateAsk = (change) => {
   const current = askStore.get();
   askStore.set({ ...current, ...(typeof change === 'function' ? change(current) : change) });
 };
 const blocked = ({ messages, running, pending, clearing, stale }) => !messages || running || Boolean(pending) || clearing || stale;
 
+// The server sends the last messages only. The earlier ones already on the screen stay
+function withEarlier(ask, { messages, more = false }) {
+  const earlier = more ? (ask.messages ?? []).filter((m) => m.id < messages[0].id) : [];
+  return { messages: [...earlier, ...messages], more: earlier.length ? ask.more : more };
+}
+
 async function loadAsk() {
   const { changes } = askStore.get();
-  const { messages, running } = await api.askMessages();
-  const { changes: latest, lost, busy, draft } = askStore.get();
+  const page = await api.askMessages();
+  const { messages, running } = page;
+  const ask = askStore.get();
+  const { changes: latest, lost, busy, draft } = ask;
   // An answer that arrived, or a deletion, meanwhile is newer than this response
   if (latest !== changes) return;
   const answered = lost && messages.some((m) => m.request_id === lost.requestId);
   updateAsk({
-    messages,
+    ...withEarlier(ask, page),
     running,
     stale: false,
     ...((answered || (busy && !running)) && { error: null, busy: false }),
@@ -53,7 +61,7 @@ async function sendAsk() {
       onSources: ({ sources, found }) => change(() => ({ sources, found })),
       onText: (delta) => change((current) => ({ text: current.text + delta })),
     });
-    updateAsk((ask) => ({ messages: saved, running: false, pending: null, changes: ask.changes + 1 }));
+    updateAsk((ask) => ({ ...withEarlier(ask, saved), running: false, pending: null, changes: ask.changes + 1 }));
   } catch (err) {
     failed(err, ({ draft }) => ({ running: false, pending: null, lost: { question, requestId }, draft: draft || question }));
   }
@@ -123,7 +131,7 @@ function Answer({ text, sources, writing = false, onOpenArticle }) {
 export function AskView({ me, onOpenArticle, onMenu }) {
   const language = useLanguage();
   const ask = useStore(askStore);
-  const { messages, running, pending, stale, error, draft } = ask;
+  const { messages, more, running, pending, stale, error, draft } = ask;
   const [loadError, setLoadError] = useState(null);
   const input = useRef(null);
   const { log, onScroll, followNext } = useFollowedLog([messages, pending, error, loadError, running, language.loaded]);
@@ -148,13 +156,35 @@ export function AskView({ me, onOpenArticle, onMenu }) {
     return () => clearInterval(timer);
   }, [waiting, stale]);
 
+  const [earlier, setEarlier] = useState({ loading: false, error: null });
+  const fromEnd = useRef(null);
+  const showEarlier = async () => {
+    setEarlier({ loading: true, error: null });
+    const first = messages[0].id;
+    try {
+      const page = await api.askMessages(first);
+      if (askStore.get().messages?.[0]?.id === first) {
+        if (log.current) fromEnd.current = log.current.scrollHeight - log.current.scrollTop;
+        updateAsk((current) => ({ messages: [...page.messages, ...current.messages], more: page.more }));
+      }
+      setEarlier({ loading: false, error: null });
+    } catch (err) {
+      setEarlier({ loading: false, error: err.message });
+    }
+  };
+  // What was being read stays in place when messages are added above it
+  useLayoutEffect(() => {
+    if (fromEnd.current !== null && log.current) log.current.scrollTop = log.current.scrollHeight - fromEnd.current;
+    fromEnd.current = null;
+  }, [messages]);
+
   const clear = async () => {
     if (!confirm(t('ask.clear_confirm'))) return;
     // A question answered before this response arrives would be taken off the screen with the rest
     updateAsk({ clearing: true });
     try {
       await api.clearAsk();
-      updateAsk((current) => ({ messages: [], clearing: false, error: null, changes: current.changes + 1 }));
+      updateAsk((current) => ({ messages: [], more: false, clearing: false, error: null, changes: current.changes + 1 }));
       input.current?.focus();
     } catch (err) {
       failed(err, () => ({ clearing: false }));
@@ -181,7 +211,12 @@ export function AskView({ me, onOpenArticle, onMenu }) {
         <>
           <div className="ask-log" ref={log} onScroll={onScroll} aria-live="polite">
             <div className="ask-column">
-              <ChatMessage role="assistant">{t('ask.greeting')}</ChatMessage>
+              {more ? (
+                <button type="button" className="link ask-earlier" disabled={earlier.loading} onClick={showEarlier}>{t('ask.earlier')}</button>
+              ) : (
+                <ChatMessage role="assistant">{t('ask.greeting')}</ChatMessage>
+              )}
+              {earlier.error && <p className="dialog-error" role="alert">{earlier.error}</p>}
               {!messages && !loadError && <p className="chat-status loading"><Spinner />{t('common.loading')}</p>}
               {messages?.map((m) =>
                 m.role === 'user' ? (

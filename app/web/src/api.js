@@ -76,14 +76,14 @@ async function askChat(id, question, onText) {
 
 async function ask(question, requestId, { onSources, onText }) {
   const interrupted = t('ask.interrupted');
-  let messages = null;
+  let saved = null;
   await readEvents('/ask', { question, request_id: requestId }, interrupted, (event) => {
     if (event.sources) onSources(event);
     if (event.text) onText(event.text);
-    if (event.messages) messages = event.messages;
+    if (event.messages) saved = event;
   });
-  if (!messages) throw new Error(interrupted);
-  return messages;
+  if (!saved) throw new Error(interrupted);
+  return saved;
 }
 
 // onPartial gets the title and the beginning of the body (each time the whole of it so far) until the saved article arrives
@@ -143,7 +143,7 @@ export const api = {
   summarize: (id) => request(`/articles/${id}/summarize`, { method: 'POST' }),
   chat: (id) => request(`/articles/${id}/chat`),
   askChat,
-  askMessages: () => request('/ask'),
+  askMessages: (before) => request(before ? `/ask?before=${before}` : '/ask'),
   ask,
   clearAsk: () => request('/ask', { method: 'DELETE' }),
   summaryUsage: () => request('/summary/usage'),

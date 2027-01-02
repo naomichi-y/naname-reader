@@ -718,7 +718,7 @@ test('asking all articles: the saved conversation is returned and cleared; a que
   const insert = db.prepare('INSERT INTO ask_messages (role, content, sources, at) VALUES (?, ?, ?, ?)');
   const ask = (question) => call('/ask', { method: 'POST', json: { question } });
   try {
-    assert.deepEqual((await call('/ask')).data, { messages: [], running: false });
+    assert.deepEqual((await call('/ask')).data, { messages: [], more: false, running: false });
     insert.run('user', 'What is new?', '[]', now);
     insert.run('assistant', `This [${ids.lambda}].`, JSON.stringify([{ id: ids.lambda, title: 'Lambda', feed: 'Alpha' }]), now);
     const { data } = await call('/ask');

@@ -237,6 +237,26 @@ test('clearing that is refused because another tab is waiting for an answer show
   await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
 });
 
+test('only the last 20 exchanges are shown at first; the earlier ones are added above without moving what is read, and stay when a question is answered', async ({ page, app }) => {
+  for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+  await page.goto('/ask');
+  const earlier = page.getByRole('button', { name: 'Show earlier messages' });
+  await expect(messages(page)).toHaveCount(40);
+  await expect(messages(page).first()).toHaveText('Question 6');
+  await earlier.scrollIntoViewIfNeeded();
+  const before = (await page.locator('.chat-message', { hasText: /^Question 6$/ }).boundingBox()).y;
+  await earlier.click();
+  await expect(messages(page)).toHaveCount(51);
+  await expect(messages(page).nth(1)).toHaveText('Question 1');
+  await expect(earlier).toHaveCount(0);
+  expect(Math.abs((await page.locator('.chat-message', { hasText: /^Question 6$/ }).boundingBox()).y - before)).toBeLessThan(3);
+
+  await answerWith(page, [{ messages: exchange('New', 'Done.', { id: 51 }), more: true }]);
+  await ask(page, 'New');
+  await expect(messages(page)).toHaveCount(53);
+  await expect(messages(page).last()).toHaveText('Done.');
+});
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');

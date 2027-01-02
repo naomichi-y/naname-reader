@@ -599,6 +599,7 @@ a { color: var(--accent); }
 .ask-column, .ask > .chat-form { width: 100%; max-width: 760px; margin-inline: auto; }
 .ask > .chat-form { padding: 12px 24px 16px; }
 .ask-clear { margin-left: auto; }
+.ask-column > .ask-earlier { align-self: center; padding: 4px 8px; font-size: 13px; }
 .ask-block + .ask-block { margin-top: 20px; }
 .ask-block + .ask-item { margin-top: 14px; }
 .ask-heading { font-weight: 600; }

@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import { installAiApi } from '../server/api-ai.js';
 import { t } from '../server/i18n.js';
 import { setLlmModel } from '../server/settings.js';
-import { askArticles, askMessages, clearAsk, excerpt, findArticles, parsePlan, MAX_ARTICLES, MAX_EXCERPT_CHARS, MAX_HISTORY_EXCHANGES, MAX_KEYWORDS, MAX_OVERVIEW_ARTICLES } from '../server/ask.js';
+import { askArticles, askPage, clearAsk, excerpt, findArticles, parsePlan, MAX_ARTICLES, MAX_EXCERPT_CHARS, MAX_HISTORY_EXCHANGES, MAX_KEYWORDS, MAX_OVERVIEW_ARTICLES, PAGE_EXCHANGES } from '../server/ask.js';
 import { ChatError } from '../server/chat.js';
 import { usageReport } from '../server/summarize.js';
 
@@ -37,7 +37,8 @@ const answerReply = (text, finish = 'stop') =>
   );
 const bodyOf = (call) => JSON.parse(call.init.body);
 const answerWith = (plan, text, finish) => stubFetch((_, init) => (JSON.parse(init.body).stream ? answerReply(text, finish) : planReply(plan)));
-const ask = (question = 'What is new in Kubernetes?', options = {}) => askArticles({ question, model: MODEL, onText: () => {}, ...options });
+const ask = async (question = 'What is new in Kubernetes?', options = {}) => (await askArticles({ question, model: MODEL, onText: () => {}, ...options })).messages;
+const askMessages = () => askPage().messages;
 const api = new Hono();
 installAiApi(api);
 api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
@@ -300,4 +301,16 @@ test('a question denied by Bedrock names both permissions it needs', async () =>
   const lines = (await (await askRoute('global.anthropic.claude-sonnet-5-6')).text()).trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(lines, [{ error: t('ask.bedrock_permission_error') }]);
   assert.match(lines[0].error, /bedrock:InvokeModel,.*bedrock:InvokeModelWithResponseStream/);
+});
+
+test(`the conversation is given ${PAGE_EXCHANGES} exchanges at a time, the last ones first`, async () => {
+  const insert = db.prepare("INSERT INTO ask_messages (role, content, at) VALUES (?, ?, 0)");
+  for (let i = 1; i <= PAGE_EXCHANGES + 1; i++) ['user', 'assistant'].forEach((role) => insert.run(role, `${role} ${i}`));
+  const read = async (query) => (await api.request(`/ask${query}`)).json();
+  const last = await read('');
+  assert.deepEqual([last.messages.length, last.messages[0].content, last.messages.at(-1).content, last.more], [PAGE_EXCHANGES * 2, 'user 2', `assistant ${PAGE_EXCHANGES + 1}`, true]);
+  const first = await read(`?before=${last.messages[0].id}`);
+  assert.deepEqual([first.messages.map((m) => m.content), first.more], [['user 1', 'assistant 1'], false]);
+  db.prepare("DELETE FROM ask_messages WHERE content LIKE '% 1'").run();
+  assert.equal((await read('')).more, false, 'a full page with nothing before it');
 });

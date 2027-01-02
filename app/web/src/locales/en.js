@@ -128,6 +128,7 @@ export default {
   'articles.url_copied': 'Copied',
   'ask.clear': 'Clear conversation',
   'ask.clear_confirm': 'Clear this conversation? The articles are kept.',
+  'ask.earlier': 'Show earlier messages',
   'ask.greeting': 'Ask me anything about the articles saved here. I look for the ones that match your question and answer from them, with links to the articles used.',
   'ask.interrupted': 'The answer was interrupted. If it was saved, it appears here once the server can be reached.',
   'ask.no_model': 'No LLM model is chosen. Choose one under "LLM model" in the settings to ask questions.',

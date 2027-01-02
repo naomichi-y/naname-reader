@@ -17,6 +17,8 @@ export const MAX_EXCERPT_CHARS = 1500;
 // A question without keywords ("what happened this week?") gets more articles, each with only its beginning
 export const MAX_OVERVIEW_ARTICLES = 100;
 export const MAX_HISTORY_EXCHANGES = 5;
+// The conversation has no end: the screen gets it in pages
+export const PAGE_EXCHANGES = 20;
 const MAX_PLAN_EXCHANGES = 3;
 const MAX_PLAN_ANSWER_CHARS = 1000;
 const PIECE_CHARS = 500;
@@ -70,11 +72,14 @@ const recentMessages = (exchanges) =>
 
 const withAvailable = (source) => ({ ...source, available: Boolean(articleExists.get(source.id)) });
 
-export const askMessages = () =>
-  db
-    .prepare('SELECT id, role, content, sources, at, request_id FROM ask_messages ORDER BY id')
-    .all()
-    .map((m) => ({ ...m, sources: JSON.parse(m.sources).map(withAvailable) }));
+// The last messages, or the last ones before the given ID
+export function askPage(before = Number.MAX_SAFE_INTEGER) {
+  const rows = db
+    .prepare('SELECT id, role, content, sources, at, request_id FROM ask_messages WHERE id < ? ORDER BY id DESC LIMIT ?')
+    .all(before, PAGE_EXCHANGES * 2 + 1);
+  const messages = rows.slice(0, PAGE_EXCHANGES * 2).reverse();
+  return { messages: messages.map((m) => ({ ...m, sources: JSON.parse(m.sources).map(withAvailable) })), more: rows.length > messages.length };
+}
 
 export const clearAsk = () => Number(db.prepare('DELETE FROM ask_messages').run().changes);
 
@@ -269,7 +274,7 @@ export async function askArticles({ question, model, requestId = null, onSources
       insertMessage.run('assistant', result.text, JSON.stringify(citedSources(result.text, known)), now, null);
     });
     recordCall({ kind: 'ask', label: question, model, usage });
-    return askMessages();
+    return askPage();
   } catch (err) {
     usage ??= err.usage ?? null;
     recordCall({ kind: 'ask', label: question, model, usage, error: err });
