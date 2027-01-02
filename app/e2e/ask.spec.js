@@ -39,7 +39,7 @@ const ask = async (page, question) => {
   await page.keyboard.press('Enter');
 };
 
-test('the screen opened from the sidebar shows the saved conversation, with the titles of the cited articles below the paragraph or the list item that cites them; a deleted one is not a link', async ({ page, app }) => {
+test('the screen opened from the sidebar shows the saved conversation, with the title of each cited article once, below the first paragraph or list item that cites it; a deleted one is not a link', async ({ page, app }) => {
   const { lambda, budget } = app.ids;
   save(app, 'What changed?', `Two things [${budget}][${lambda}], and one more [${budget}] [99999].\n\nIn short:\n• Old news [88888].\n• Mixed [${lambda}, 99999].`, [
     sourceOf(app, budget, 'Budget plan for next year'),
@@ -54,7 +54,7 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
     'Two things, and one more [99999].Budget plan for next yearAWS Lambda update',
     'In short:',
     '• Old news.Gone article (deleted)',
-    '• Mixed [99999].AWS Lambda update',
+    '• Mixed [99999].',
   ]);
   await expect(page.locator('.ask-block').nth(2).getByRole('button')).toHaveCount(0);
   await shot(page, 'ask');

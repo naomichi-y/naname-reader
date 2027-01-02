@@ -67,11 +67,12 @@ const UNFINISHED_CITATION = /\[[\d,\s]*$/;
 const BLOCK_BREAK = /(\n\s*\n|\n(?=\s*(?:[•*-]|\d+[.)])\s))/;
 const LIST_ITEM = /^\s*(?:[•*-]|\d+[.)])\s/;
 
-// The model cites articles by ID. The citations are taken out of the text, and their articles are shown below the block
+// The model cites articles by ID. The citations are taken out of the text, and each article is shown once, below the first block that cites it
 function readAnswer(text, sources) {
   const byId = new Map(sources.map((source) => [source.id, source]));
   const pieces = text.split(BLOCK_BREAK);
   const blocks = [];
+  const listed = new Set();
   for (let i = 0; i < pieces.length; i += 2) {
     const cited = new Set();
     const shown = pieces[i].replace(CITATION, (citation, space, list) => {
@@ -83,7 +84,9 @@ function readAnswer(text, sources) {
     });
     const item = LIST_ITEM.test(shown);
     const heading = !item && !cited.size && !shown.includes('\n') && pieces[i + 1] === '\n';
-    blocks.push({ text: shown, cited: [...cited], kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });
+    const first = [...cited].filter((source) => !listed.has(source));
+    first.forEach((source) => listed.add(source));
+    blocks.push({ text: shown, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });
   }
   return blocks;
 }
