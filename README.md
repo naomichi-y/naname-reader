@@ -63,7 +63,7 @@ Set what you have in `.env`, a file next to `compose.yaml`, then run `docker com
 
 | Engine | Used for | How to enable |
 |---|---|---|
-| Amazon Bedrock | Translation, summaries, chat | Allow `bedrock:InvokeModel` (and `bedrock:InvokeModelWithResponseStream` for the chat) on the instance role (off EC2, on the IAM user whose access key is set in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`). `bedrock:ListInferenceProfiles` adds the model list, and `pricing:GetProducts` adds live prices |
+| Amazon Bedrock | Translation, summaries, chat | Allow `bedrock:InvokeModel` (and `bedrock:InvokeModelWithResponseStream` for the chat and Ask your articles) on the instance role (off EC2, on the IAM user whose access key is set in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`). `bedrock:ListInferenceProfiles` adds the model list, and `pricing:GetProducts` adds live prices |
 | Anthropic API | Translation, summaries, chat | `ANTHROPIC_API_KEY` |
 | DeepL | Translation | `DEEPL_API_KEY` |
 | Google Cloud Translation | Translation | `GOOGLE_TRANSLATE_API_KEY` |
