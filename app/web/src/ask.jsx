@@ -113,8 +113,15 @@ function readAnswer(text, sources) {
 
 function Source({ source, onOpenArticle }) {
   const hint = `${source.title}\n${source.feed}`;
-  if (source.available === false) return <span title={hint}>{t('ask.source_deleted', { title: source.title })}</span>;
-  return <button type="button" title={hint} onClick={() => onOpenArticle(source)}>{source.title}</button>;
+  const title = <span className="ask-source-title">{source.title}</span>;
+  // The mark is outside the title, which is cut when it is long
+  if (source.available === false) return <span className="ask-source" title={hint}>{title}<span className="ask-source-deleted">{t('ask.source_deleted')}</span></span>;
+  return (
+    <button type="button" className="ask-source" title={hint} onClick={() => onOpenArticle(source)}>
+      {source.image_url && <img className="ask-source-thumb" src={source.image_url} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />}
+      {title}
+    </button>
+  );
 }
 
 function Answer({ text, sources, writing = false, onOpenArticle }) {

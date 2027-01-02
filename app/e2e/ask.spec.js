@@ -53,7 +53,7 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
   await expect(page.locator('.ask-block')).toHaveText([
     'Two things, and one more [99999].Budget plan for next yearAWS Lambda update',
     'In short:',
-    '• Old news.Gone article (deleted)',
+    '• Old news.Gone article(deleted)',
     '• Mixed [99999].',
   ]);
   await expect(page.locator('.ask-block').nth(2).getByRole('button')).toHaveCount(0);
@@ -72,6 +72,23 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
   await page.goto('/ask');
   const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild.textContent));
   expect(text).toEqual(['The timeout was raised.', 'Costs fall. Prices too.', 'According to “AWS Lambda update”, the limit is 15 minutes.', '上限が延びました。料金も変わりましたが、少額です。', '“Budget plan”によると、費用は減ります。']);
+});
+
+test('a source has the thumbnail of its article; without an image, or when it cannot be loaded, only the title', async ({ page, app }) => {
+  const { lambda, budget } = app.ids;
+  const image = app.db.prepare('UPDATE articles SET image_url = ? WHERE id = ?');
+  const gone = Number(app.db.prepare("INSERT INTO articles (feed_id, guid, title, published_at, created_at, image_url) SELECT feed_id, 'broken', 'Broken', 0, 0, 'http://127.0.0.1/broken.png' FROM articles WHERE id = ?").run(lambda).lastInsertRowid);
+  image.run('http://127.0.0.1/thumb.svg', lambda);
+  image.run(null, budget);
+  await page.route('**/thumb.svg', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"><rect width="1200" height="630" fill="teal"/></svg>' }));
+  await page.route('**/broken.png', (route) => route.fulfill({ status: 404 }));
+  save(app, 'What changed?', `Three things [${lambda}][${budget}][${gone}].`, [sourceOf(app, lambda, 'AWS Lambda update'), sourceOf(app, budget, 'Budget plan'), sourceOf(app, gone, 'Broken')]);
+  await page.goto('/ask');
+  const sources = page.locator('.ask-sources li');
+  await expect(sources).toHaveText(['AWS Lambda update', 'Budget plan', 'Broken']);
+  await expect(page.locator('.ask-sources img')).toHaveCount(1);
+  const box = await sources.first().locator('img').boundingBox();
+  expect([box.width, box.height]).toEqual([48, 32]);
 });
 
 test('a cited article opens in the full-text dialog over the conversation, with its own URL; the browser Back closes it and a reload opens it again', async ({ page, app }) => {
@@ -343,7 +360,7 @@ test.describe('on a narrow screen', () => {
   test.use({ viewport: { width: 390, height: 800 } });
 
   test('the conversation and the input fit the width', async ({ page, app }) => {
-    save(app, 'What changed in the serverless world lately, in a few words?', `In short:\n• ${'A long answer. '.repeat(40)}[${app.ids.lambda}]`, [sourceOf(app, app.ids.lambda, 'AWS Lambda update with a very long title '.repeat(4))]);
+    save(app, 'What changed in the serverless world lately, in a few words?', `In short:\n• ${'A long answer. '.repeat(40)}[${app.ids.lambda}][88888]`, [sourceOf(app, app.ids.lambda, 'AWS Lambda update with a very long title '.repeat(4)), sourceOf(app, 88888, 'Gone article with a very long title '.repeat(4))]);
     await page.goto('/ask');
     await expect(messages(page)).toHaveCount(3);
     const box = await send(page).boundingBox();
@@ -354,6 +371,8 @@ test.describe('on a narrow screen', () => {
     const source = await page.locator('.ask-sources button').first().boundingBox();
     expect(source.y).toBeGreaterThan(item.y + 20);
     expect(source.x + source.width).toBeLessThanOrEqual(item.x + item.width + 1);
+    const mark = await page.getByText('(deleted)').boundingBox();
+    expect(mark.x + mark.width).toBeLessThanOrEqual(item.x + item.width + 1);
     await shot(page, 'ask-narrow');
   });
 });

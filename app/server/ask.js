@@ -65,12 +65,15 @@ ${articles}
 const inert = (text) => String(text ?? '').toWellFormed().replace(/<(?=\s*\/?\s*(?:articles?|title|feed|date|conversation|question)\b)/gi, '‹');
 
 const insertMessage = db.prepare('INSERT INTO ask_messages (role, content, sources, at, request_id) VALUES (?, ?, ?, ?, ?)');
-const articleExists = db.prepare('SELECT 1 FROM articles WHERE id = ?');
+const savedArticle = db.prepare('SELECT image_url FROM articles WHERE id = ?');
 
 const recentMessages = (exchanges) =>
   db.prepare('SELECT role, content, sources FROM ask_messages ORDER BY id DESC LIMIT ?').all(exchanges * 2).reverse();
 
-const withAvailable = (source) => ({ ...source, available: Boolean(articleExists.get(source.id)) });
+const withArticle = (source) => {
+  const article = savedArticle.get(source.id);
+  return { ...source, available: Boolean(article), image_url: article?.image_url ?? null };
+};
 
 // The last messages, or the last ones before the given ID
 export function askPage(before = Number.MAX_SAFE_INTEGER) {
@@ -78,7 +81,7 @@ export function askPage(before = Number.MAX_SAFE_INTEGER) {
     .prepare('SELECT id, role, content, sources, at, request_id FROM ask_messages WHERE id < ? ORDER BY id DESC LIMIT ?')
     .all(before, PAGE_EXCHANGES * 2 + 1);
   const messages = rows.slice(0, PAGE_EXCHANGES * 2).reverse();
-  return { messages: messages.map((m) => ({ ...m, sources: JSON.parse(m.sources).map(withAvailable) })), more: rows.length > messages.length };
+  return { messages: messages.map((m) => ({ ...m, sources: JSON.parse(m.sources).map(withArticle) })), more: rows.length > messages.length };
 }
 
 export const clearAsk = () => Number(db.prepare('DELETE FROM ask_messages').run().changes);
@@ -253,7 +256,7 @@ export async function askArticles({ question, model, requestId = null, onSources
   const history = recentMessages(MAX_HISTORY_EXCHANGES);
   const known = new Map(history.flatMap((m) => JSON.parse(m.sources)).map((s) => [s.id, s]));
   for (const { id, title, feed } of articles) known.set(id, { id, title, feed });
-  onSources({ sources: [...known.values()].map(withAvailable), found: articles.length });
+  onSources({ sources: [...known.values()].map(withArticle), found: articles.length });
 
   let usage = null;
   try {

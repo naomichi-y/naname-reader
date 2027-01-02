@@ -55,6 +55,7 @@ afterEach(() => net?.restore());
 
 test('a question makes two calls: the first turns it into search terms, the second answers from the articles found, and the cited ones are saved as sources', async () => {
   const k8s = article('Kubernetes 1.40 released', { html: '<p>Sidecars are <b>stable</b>.</p>' });
+  db.prepare("UPDATE articles SET image_url = 'http://127.0.0.1/k8s.png' WHERE id = ?").run(k8s);
   const other = article('Budget plan', { html: '<p>Money.</p>' });
   net = answerWith({ search: true, keywords: ['Kubernetes', 'k8s'], from: null, to: null }, `Sidecars are stable [${k8s}]. Not a source [${other}] [99999].`);
   const pieces = [];
@@ -69,9 +70,9 @@ test('a question makes two calls: the first turns it into search terms, the seco
   assert.deepEqual(question, { role: 'user', content: 'What is new in Kubernetes?' });
 
   const source = { id: k8s, title: 'Kubernetes 1.40 released', feed: 'Tech feed' };
-  assert.deepEqual(sent, { sources: [{ ...source, available: true }], found: 1 });
+  assert.deepEqual(sent, { sources: [{ ...source, available: true, image_url: 'http://127.0.0.1/k8s.png' }], found: 1 });
   assert.equal(pieces.length, 1);
-  assert.deepEqual(messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ ...source, available: true }]]]);
+  assert.deepEqual(messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ ...source, available: true, image_url: 'http://127.0.0.1/k8s.png' }]]]);
   assert.deepEqual(calls(), [
     { kind: 'ask_search', label: 'What is new in Kubernetes?', input_tokens: 300, output_tokens: 20, error: null },
     { kind: 'ask', label: 'What is new in Kubernetes?', input_tokens: 5000, output_tokens: 80, error: null },
@@ -80,7 +81,7 @@ test('a question makes two calls: the first turns it into search terms, the seco
   assert.deepEqual([month.asks, month.chats, month.input_tokens], [1, 0, 5300]);
 
   db.prepare('DELETE FROM articles WHERE id = ?').run(k8s);
-  assert.deepEqual(askMessages()[1].sources, [{ ...source, available: false }], 'the source of a deleted article is kept by name');
+  assert.deepEqual(askMessages()[1].sources, [{ ...source, available: false, image_url: null }], 'the source of a deleted article is kept by name');
 });
 
 test('a match in the title counts more than one in the body, a rare keyword more than a common one, and text inside tags does not match', async () => {
@@ -214,13 +215,13 @@ test(`the earlier turns go with the next question, the last ${MAX_HISTORY_EXCHAN
   let citable = null;
   const messages = await ask('Make it shorter', { requestId: 'r1', onSources: (event) => (citable = event.sources) });
   assert.deepEqual(messages.slice(-3).map((m) => m.request_id), [null, 'r1', null], 'the question is saved with the ID the screen gave it');
-  assert.deepEqual(citable, [{ ...source, available: false }], 'a deleted one is not a link while the answer is being written');
+  assert.deepEqual(citable, [{ ...source, available: false, image_url: null }], 'a deleted one is not a link while the answer is being written');
   assert.match(bodyOf(net.calls[0]).messages[1].content, /<conversation>[\s\S]*assistant: a6 \[77\]\n<\/conversation>/);
   const sent = bodyOf(net.calls[1]).messages;
   assert.equal(sent.length, 1 + MAX_HISTORY_EXCHANGES * 2 + 1);
   assert.equal(sent[1].content, 'q2');
   assert.match(sent[0].content, /<articles>\n\n<\/articles>$/);
-  assert.deepEqual(messages.at(-1).sources, [{ ...source, available: false }]);
+  assert.deepEqual(messages.at(-1).sources, [{ ...source, available: false, image_url: null }]);
 });
 
 test('"search": false is not followed when there are no earlier turns to answer from', async () => {

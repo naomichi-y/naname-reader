@@ -135,7 +135,7 @@ export default {
   'ask.no_model': 'LLM のモデルが選ばれていません。質問するには、設定の「LLM のモデル」で選んでください。',
   'ask.reading': '{n} 件の記事を読んでいます…',
   'ask.searching': '記事を探しています…',
-  'ask.source_deleted': '{title}（削除済み）',
+  'ask.source_deleted': '（削除済み）',
   'ask.sources': '出典',
   'ask.title': 'AI に質問',
   'bookmarks.add': 'ブックマークに追加',

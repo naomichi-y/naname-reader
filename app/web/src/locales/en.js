@@ -135,7 +135,7 @@ export default {
   'ask.no_model': 'No LLM model is chosen. Choose one under "LLM model" in the settings to ask questions.',
   'ask.reading': 'Reading the articles found ({n})…',
   'ask.searching': 'Looking for articles…',
-  'ask.source_deleted': '{title} (deleted)',
+  'ask.source_deleted': '(deleted)',
   'ask.sources': 'Sources',
   'ask.title': 'Ask your articles',
   'bookmarks.add': 'Add bookmark',
