@@ -110,7 +110,7 @@ test('a long group of citations whose parenthesis is never closed does not freez
 
 test('citations without their closing bracket do not freeze an answer while it is written, and one at its end is not shown yet', async ({ page, app }) => {
   const { lambda } = app.ids;
-  const end = `[${lambda}] ([${lambda}`;
+  const end = `[${lambda}] ([${lambda}], and [${lambda}], [${lambda}`;
   await page.addInitScript((lines) => {
     const { fetch } = window;
     window.fetch = (url, options) => {

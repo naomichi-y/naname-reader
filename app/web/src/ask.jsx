@@ -103,7 +103,9 @@ function withoutUnfinished(text) {
   };
   let end = text.length;
   for (;;) {
-    let i = back(end, /[ \t]/);
+    // What joins it to the citation before it is hidden too
+    const joint = text.slice(Math.max(0, end - 12), end).match(/\]([ \t]?(?:[,、，;・][ \t]?)?(?:(?:and|or|と|や|および|または)[ \t]?)?)$/);
+    let i = joint ? end - joint[1].length : back(end, /[ \t]/);
     const closed = text[i - 1] === ']';
     // Only the last one may lack its bracket
     if (!closed && end < text.length) break;
