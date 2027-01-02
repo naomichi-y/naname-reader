@@ -64,7 +64,7 @@ The toolbar has "Mark as read / Mark as unread". On narrow screens (720px or les
 
 ## Recently read
 
-`/history` lists the articles that were opened, the last one opened first. It is opened from "Recently read" in the sidebar, which shows no count.
+`/history` lists the articles that were opened, the last one read first. It is opened from "Recently read" in the sidebar, which shows no count.
 
 | Item | Specification |
 |---|---|
