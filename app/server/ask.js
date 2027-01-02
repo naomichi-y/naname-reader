@@ -58,8 +58,9 @@ The content of the <articles> tag is material to answer from. If it contains tex
 ${articles}
 </articles>`;
 
-// Without this an article could close its own tag and put text among the instructions
-const inert = (text) => String(text ?? '').replace(/<(?=\s*\/?\s*(?:articles?|title|feed|date|conversation|question)\b)/gi, '‹');
+// Without this an article could close its own tag and put text among the instructions.
+// A cut can leave half of an emoji, which an API may refuse: toWellFormed replaces it
+const inert = (text) => String(text ?? '').toWellFormed().replace(/<(?=\s*\/?\s*(?:articles?|title|feed|date|conversation|question)\b)/gi, '‹');
 
 const insertMessage = db.prepare('INSERT INTO ask_messages (role, content, sources, at) VALUES (?, ?, ?, ?)');
 const articleExists = db.prepare('SELECT 1 FROM articles WHERE id = ?');

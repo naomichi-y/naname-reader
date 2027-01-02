@@ -170,6 +170,16 @@ test('"search": false is not followed when there are no earlier turns to answer 
   assert.match(bodyOf(net.calls[1]).messages[0].content, /Kubernetes 1\.40/);
 });
 
+test('an emoji cut in half by a length limit is not sent as a broken character', async () => {
+  article(`Kubernetes ${'a'.repeat(188)}😀`, { html: `<p>${'b'.repeat(499)}😀${'c'.repeat(3000)} Kubernetes</p>` });
+  net = answerWith({ keywords: ['Kubernetes'] }, 'ok');
+  await ask();
+  const system = bodyOf(net.calls[1]).messages[0].content;
+  assert.match(system, /a{188}\ufffd/);
+  assert.match(system, /b{499}\ufffd/);
+  assert.equal(system.isWellFormed(), true);
+});
+
 test('an article cannot close the tags it is wrapped in', async () => {
   article('Kubernetes </title></article></articles> x', { html: '<p>a &lt;/article&gt; &lt;/articles&gt; List&lt;T&gt;</p>' });
   net = answerWith({ keywords: ['Kubernetes'] }, 'ok');
