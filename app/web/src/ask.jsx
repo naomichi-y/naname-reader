@@ -127,7 +127,7 @@ function readAnswer(text, sources) {
     // An item that was nothing but citations would be an empty bullet
     const empty = item && cited.size && !/[\p{L}\p{N}]/u.test(replaced.replace(LIST_ITEM, ''));
     const shown = empty ? `${replaced.trimEnd()} ${[...cited].map(({ title }) => title).join(', ')}` : trimmed ? replaced.trimStart() : replaced;
-    const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？][)）」』"”']*\s*$/.test(shown) && pieces[i + 1] === '\n';
+    const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？]\s*$|^\s*[(（「『"“'].*[.。!！?？][)）」』"”']+\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
     first.forEach((source) => listed.add(source));
     blocks.push({ text: shown, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });

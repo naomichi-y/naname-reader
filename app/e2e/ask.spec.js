@@ -121,10 +121,10 @@ test('a long group of citations whose parenthesis is never closed does not freez
 });
 
 test('a sentence right before a list is not a heading', async ({ page, app }) => {
-  save(app, 'What matters?', 'The articles do not say.\n• Latency\n\n（記事にはない情報です。）\n• Price');
+  save(app, 'What matters?', 'The articles do not say.\n• Latency\n\n（記事にはない情報です。）\n• Price\n\nMain vendors (Apple Inc.)\n• Apple');
   await page.goto('/ask');
-  await expect(page.locator('.ask-item')).toHaveCount(2);
-  await expect(page.locator('.ask-heading')).toHaveCount(0);
+  await expect(page.locator('.ask-item')).toHaveCount(3);
+  await expect(page.locator('.ask-heading')).toHaveText(['Main vendors (Apple Inc.)']);
 });
 
 test('a source has the thumbnail of its article; without an image, or when it cannot be loaded, only the title', async ({ page, app }) => {
