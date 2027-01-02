@@ -235,8 +235,7 @@ test('an unreadable or refused search and an answer that is cut off or refused s
   assert.deepEqual(askMessages(), []);
 });
 
-test('a feed named by its URL is sent as its origin only, and keeps its name in the sources', async () => {
-  const named = 'https://example.com/rss?token=SECRET';
+for (const [name, named] of [['', 'https://example.com/rss?token=SECRET'], [', also when a secret longer than the limit of a name comes before the host', `https://${'SECRET'.repeat(40)}@example.com/rss`]]) test(`a feed named by its URL is sent as its origin only, and keeps its name in the sources${name}`, async () => {
   const privateFeed = Number(db.prepare('INSERT INTO feeds (url, title, created_at) VALUES (?, ?, ?)').run(named, named, now).lastInsertRowid);
   const id = article('Kubernetes 1.40');
   db.prepare('UPDATE articles SET feed_id = ? WHERE id = ?').run(privateFeed, id);
@@ -244,7 +243,7 @@ test('a feed named by its URL is sent as its origin only, and keeps its name in 
   const messages = await ask();
   assert.match(bodyOf(net.calls[1]).messages[0].content, /<feed>https:\/\/example\.com\/?<\/feed>/);
   assert.equal(net.calls.some((call) => call.init.body.includes('SECRET')), false);
-  assert.equal(messages[1].sources[0].feed, named);
+  assert.equal(messages[1].sources[0].feed, named.slice(0, 200));
 });
 
 test('a term far into a long article is in the excerpt that is sent', async () => {

@@ -189,12 +189,12 @@ async function readArticles(ids, keywords) {
     let text = row.snippet;
     // One article that cannot be read must not fail the whole question
     if (keywords.length) text = await parse('text', [row.html, Infinity]).then((body) => excerpt(body, keywords) || row.snippet, () => row.snippet);
-    articles.push({ id: row.id, title: line(row.title).slice(0, MAX_TITLE_CHARS), feed: line(row.feed).slice(0, MAX_TITLE_CHARS), date: new Date(row.published_at).toISOString().slice(0, 10), text });
+    articles.push({ id: row.id, title: line(row.title).slice(0, MAX_TITLE_CHARS), feed: line(row.feed).slice(0, MAX_TITLE_CHARS), promptFeed: promptFeedName(row.feed), date: new Date(row.published_at).toISOString().slice(0, 10), text });
   }
   return articles;
 }
 
-const asMaterial = (a) => `<article id="${a.id}">\n<title>${inert(a.title)}</title>\n<feed>${inert(promptFeedName(a.feed))}</feed>\n<date>${a.date}</date>\n${inert(a.text)}\n</article>`;
+const asMaterial = (a) => `<article id="${a.id}">\n<title>${inert(a.title)}</title>\n<feed>${inert(a.promptFeed)}</feed>\n<date>${a.date}</date>\n${inert(a.text)}\n</article>`;
 
 async function plan(question, model) {
   const earlier = recentMessages(MAX_PLAN_EXCHANGES).map((m) => `${m.role}: ${inert(m.content.slice(0, MAX_PLAN_ANSWER_CHARS))}`);
