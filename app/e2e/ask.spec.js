@@ -60,6 +60,20 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
   await shot(page, 'ask');
 });
 
+test('taking the citations out of an answer leaves whole sentences: what joins them goes too, and one used as a word becomes the title', async ({ page, app }) => {
+  const { lambda: a, budget: b } = app.ids;
+  save(app, 'What changed?', [
+    `The timeout was raised [${a}], [${b}].`,
+    `Costs fall [${a}] and [${b}]. Prices ([${a}]) too.`,
+    `According to [${a}], the limit is 15 minutes.`,
+    `上限が延びました[${a}]、[${b}]。料金も変わりました[${a}]が、少額です。`,
+    `[${b}]によると、費用は減ります。`,
+  ].join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
+  await page.goto('/ask');
+  const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild.textContent));
+  expect(text).toEqual(['The timeout was raised.', 'Costs fall. Prices too.', 'According to “AWS Lambda update”, the limit is 15 minutes.', '上限が延びました。料金も変わりましたが、少額です。', '“Budget plan”によると、費用は減ります。']);
+});
+
 test('a cited article opens in the full-text dialog over the conversation, with its own URL; the browser Back closes it and a reload opens it again', async ({ page, app }) => {
   const { lambda } = app.ids;
   app.db.prepare('UPDATE articles SET full_html = content_html WHERE id = ?').run(lambda);

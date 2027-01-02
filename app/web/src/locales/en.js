@@ -126,6 +126,7 @@ export default {
   'articles.text_error': 'Could not get the text. Open the original article from the icon below the title.',
   'articles.unread_only': 'Unread only',
   'articles.url_copied': 'Copied',
+  'ask.cited_title': '“{title}”',
   'ask.clear': 'Clear conversation',
   'ask.clear_confirm': 'Clear this conversation? The articles are kept.',
   'ask.earlier': 'Show earlier messages',

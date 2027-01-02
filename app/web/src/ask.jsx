@@ -70,7 +70,13 @@ async function sendAsk() {
   }
 }
 
-const CITATION = /([ \t]?)\[(\d+(?:\s*,\s*\d+)*)\]/g;
+const IDS = '\\[\\d+(?:\\s*,\\s*\\d+)*\\]';
+const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・]|and|と|や)?[ \\t]?${IDS})*`;
+// One or more citations in a row, with what joins them and the parentheses around them
+const CITATIONS = new RegExp(`([ \\t]?)(?:[(（](${CITED})[)）]|(${CITED}))`, 'g');
+// A citation used as a word ("According to [12], …") leaves a hole in the sentence when it is taken out
+const WORD_BEFORE = /(?:^\s*(?:[•*-]|\d+[.)])?|\b(?:according to|in|from|by|per|see|and|both|but|while|that|of|to|with|as)|[、，])\s*$/i;
+const WORD_AFTER = /^\s*(?:によ|にも|には)/;
 // The end of an answer still being written can be the beginning of a citation
 const UNFINISHED_CITATION = /\[[\d,\s]*$/;
 
@@ -86,12 +92,15 @@ function readAnswer(text, sources) {
   const listed = new Set();
   for (let i = 0; i < pieces.length; i += 2) {
     const cited = new Set();
-    const shown = pieces[i].replace(CITATION, (citation, space, list) => {
-      const ids = list.split(',').map(Number);
+    const shown = pieces[i].replace(CITATIONS, (citation, space, inParentheses, bare, at) => {
+      const ids = (inParentheses ?? bare).match(/\d+/g).map(Number);
       const known = ids.filter((id) => byId.has(id));
       if (!known.length) return citation;
       known.forEach((id) => cited.add(byId.get(id)));
-      return ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
+      const after = pieces[i].slice(at + citation.length);
+      const asWord = bare && /^[\s,]*\p{L}/u.test(after) && (WORD_BEFORE.test(pieces[i].slice(0, at)) || WORD_AFTER.test(after));
+      const titles = asWord ? space + [...new Set(known)].map((id) => t('ask.cited_title', { title: byId.get(id).title })).join(', ') : '';
+      return titles + ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
     });
     const item = LIST_ITEM.test(shown);
     const heading = !item && !cited.size && !shown.includes('\n') && pieces[i + 1] === '\n';
