@@ -117,7 +117,7 @@ const withoutTags = (html) =>
   );
 
 export async function findArticles({ keywords, from, to }) {
-  const since = from === null ? 0 : from - ZONE_SLACK_MS;
+  const since = from === null ? Number.MIN_SAFE_INTEGER : from - ZONE_SLACK_MS;
   const until = to === null ? Number.MAX_SAFE_INTEGER : to + DAY_MS + ZONE_SLACK_MS;
   if (!keywords.length) {
     return db

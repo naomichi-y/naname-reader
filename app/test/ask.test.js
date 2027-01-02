@@ -104,6 +104,12 @@ test('a term that is partly bold or linked is found, and the words of two paragr
   assert.deepEqual(await findArticles({ keywords: ['生成AI'], ...everything }), [bold]);
 });
 
+test('without a period, an article dated before 1970 is found too', async () => {
+  const old = article('Moon landing', { published: Date.parse('1969-07-20') });
+  assert.deepEqual(await findArticles({ keywords: ['moon'], ...everything }), [old]);
+  assert.deepEqual(await findArticles({ keywords: [], ...everything }), [old]);
+});
+
 test(`all saved articles are searched, and the best ${MAX_ARTICLES} are used`, async () => {
   const oldest = article('Needle in the title', { published: now - 400 * DAY });
   db.exec('BEGIN');
