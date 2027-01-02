@@ -85,13 +85,14 @@ const LEAD_IN = /\b(?:according to|see|both|(?:reported|described|mentioned|cove
 const CONJUNCTION = /\b(?:and|but|while|that)\s*$/i;
 const SENTENCE_START = /(?:^|[.!?。！？]\s*)$/;
 const SUBJECT = new RegExp(`^(?:${SAYS}|\\s?(?:は|が|では)(?![、，]))`);
+const SUBJECT_PAIR = new RegExp(`^ (?:and|or) ${IDS}${SAYS}`);
 const SOURCE_PHRASE = /^\s?(?:によ(?:ると|れば)|を(?:参照|ご覧))/;
 function usedAsWord(before, after) {
   const line = before.replace(/^\s*(?:[•*-]|\d+[.)])\s*/, '');
   if (LEAD_IN.test(line) || SOURCE_PHRASE.test(after)) return true;
   if (!line.trim() && /^\s*[:：]/.test(after)) return true;
-  if (CONJUNCTION.test(line) && /^[\s,]*\p{L}/u.test(after)) return true;
-  return (SENTENCE_START.test(line) || /[、，]\s*$/.test(line)) && SUBJECT.test(after);
+  if (CONJUNCTION.test(line) && /^[\s,]*\p{Ll}/u.test(after)) return true;
+  return (SENTENCE_START.test(line) || /[,、，]\s*$/.test(line)) && (SUBJECT.test(after) || SUBJECT_PAIR.test(after));
 }
 // The end of an answer still being written can be the beginning of a citation
 const UNFINISHED_CITATION = /\[[\d,\s]*$/;
@@ -122,8 +123,10 @@ function readAnswer(text, sources) {
       if (at === 0 && !shown) trimmed = true;
       return shown;
     });
-    const shown = trimmed ? replaced.trimStart() : replaced;
-    const item = LIST_ITEM.test(shown);
+    const item = LIST_ITEM.test(pieces[i]);
+    // An item that was nothing but citations would be an empty bullet
+    const empty = item && cited.size && !/[\p{L}\p{N}]/u.test(replaced.replace(LIST_ITEM, ''));
+    const shown = empty ? `${replaced.trimEnd()} ${[...cited].map(({ title }) => title).join(', ')}` : trimmed ? replaced.trimStart() : replaced;
     const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？][)）」』"”']*\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
     first.forEach((source) => listed.add(source));

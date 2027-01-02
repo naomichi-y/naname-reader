@@ -82,9 +82,11 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
     `([${a}]) In parentheses.`,
     `[${b}]\nOn its own line.`,
     `Last.\n\n[${a}]`,
+    `[${a}] and [${b}] report that it rose. In 2026, [${b}] reported a fall. It rose and [${a}] AWS cut prices.`,
+    `• [${a}]`,
   ].join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
   await page.goto('/ask');
-  await expect(page.locator('.ask-block')).toHaveCount(19);
+  await expect(page.locator('.ask-block')).toHaveCount(21);
   const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild?.nodeType === Node.TEXT_NODE ? block.firstChild.textContent : ''));
   expect(text).toEqual([
     'The timeout was raised.',
@@ -106,6 +108,8 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
     'On its own line.',
     'Last.',
     '',
+    '“AWS Lambda update” and “Budget plan” report that it rose. In 2026, “Budget plan” reported a fall. It rose and AWS cut prices.',
+    '• AWS Lambda update',
   ]);
 });
 
