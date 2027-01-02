@@ -117,7 +117,7 @@ export function ChatMessage({ role, me, status = false, children }) {
   return (
     <div className={`chat-row ${user ? 'user' : 'assistant'}`}>
       {user ? me && <AccountPhoto me={me} /> : <span className="chat-avatar"><BrandMark /></span>}
-      <p className={status ? 'chat-status' : `chat-message ${user ? 'user' : 'assistant'}`}>{children}</p>
+      <div className={status ? 'chat-status' : `chat-message ${user ? 'user' : 'assistant'}`}>{children}</div>
     </div>
   );
 }
