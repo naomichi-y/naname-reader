@@ -35,6 +35,9 @@ export default function App() {
   const [articles, setArticles] = useState([]);
   const [next, setNext] = useState(null);
   const [listLoading, setListLoading] = useState(true);
+  // The list the articles are of. Another one is drawn once before its load starts, and must not be called empty then
+  const list = useMemo(() => ({ scope, unreadOnly }), [scope, unreadOnly]);
+  const [loadedList, setLoadedList] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [article, setArticle] = useState(null);
   const [fullLoading, setFullLoading] = useState(false);
@@ -130,13 +133,14 @@ export default function App() {
       if (seq !== requestSeq.current) return;
       setArticles(data.articles);
       setNext(data.next);
+      setLoadedList(list);
       settle('list');
     } catch (err) {
       if (seq === requestSeq.current) failAs('list', err);
     } finally {
       if (seq === requestSeq.current) setListLoading(false);
     }
-  }, [scope, unreadOnly, failAs, settle]);
+  }, [list, scope, unreadOnly, failAs, settle]);
 
   useEffect(() => {
     loadArticles();
@@ -164,9 +168,10 @@ export default function App() {
   }, [scope, unreadOnly, failAs, settle]);
   const wasRefreshing = useRef(false);
   useEffect(() => {
-    if (wasRefreshing.current && !refreshing) mergeNewArticles();
+    // A list that could not be loaded has nothing to add to: load it again
+    if (wasRefreshing.current && !refreshing) (loadedList === list ? mergeNewArticles : loadArticles)();
     wasRefreshing.current = refreshing;
-  }, [refreshing, mergeNewArticles]);
+  }, [refreshing, loadedList, list, mergeNewArticles, loadArticles]);
 
   // If another list was opened while loading, discard the result
   const loadingMore = useRef(null);
@@ -510,6 +515,12 @@ export default function App() {
         ? groups.find((g) => g.id === scope.id)?.name || UNCATEGORIZED
         : t('nav.all_articles');
 
+  // The article of the URL is selected only after the first drawing, so that the list gets an entry of its own in the history
+  const openingId = urlSynced.current || TILE_SCREENS.includes(initialLocation.scope.type) ? null : initialLocation.articleId;
+
+  // The heading keeps its height until the name arrives
+  const titleKnown = feedsLoaded || !['feed', 'category'].includes(scope.type) || scope.id == null;
+
   const changeUnreadOnly = (value) => {
     setUnreadOnly(value);
     localStorage.setItem('unreadOnly', value ? '1' : '0');
@@ -607,6 +618,7 @@ export default function App() {
           onError={fail}
           onIcon={(icon) => setMe((current) => ({ ...current, icon }))}
           groups={groups}
+          feedsLoaded={feedsLoaded}
           onMenu={() => setSidebarOpen(true)}
           onAddFeed={(categoryId) => setAdding({ categoryId })}
           onEdit={setEditing}
@@ -652,10 +664,10 @@ export default function App() {
         <>
           <ArticleList
             scope={scope}
-            title={scopeTitle}
+            title={titleKnown ? scopeTitle : null}
             articles={articles}
             selectedId={selectedId}
-            loading={listLoading}
+            loading={listLoading || loadedList !== list || (!feedsLoaded && !['bookmarks', 'history'].includes(scope.type))}
             refreshing={refreshing}
             hasFeeds={feeds.length > 0}
             hasMore={Boolean(next)}
@@ -671,7 +683,7 @@ export default function App() {
           <ArticlePreview
             article={article}
             setArticle={setArticle}
-            selectedId={selectedId}
+            selectedId={selectedId ?? openingId}
             fullLoading={fullLoading}
             readerOpen={readerOpen}
             me={me}

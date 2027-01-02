@@ -164,7 +164,7 @@ export function Field({ label, onChange, ...input }) {
   );
 }
 
-export const Loading = () => <p className="empty">{t('common.loading')}</p>;
+export const Loading = () => <p className="empty loading">{t('common.loading')}</p>;
 
 export const Working = ({ children }) => (
   <p className="hint">

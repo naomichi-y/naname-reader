@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { t } from './i18n.js';
 import { ExpandIcon } from './icons.jsx';
-import { IconButton } from './ui.jsx';
+import { IconButton, Loading } from './ui.jsx';
 import { OriginalOnlyToggle, splitStyles, TranslationPane, useOriginalOnly, useResetShown, useSplitRatio, useSyncedScroll, useTranslationOnly } from './panes.jsx';
 import { ArticleMeta, BookmarkButton, CopyUrlButton, OpenOriginalLink, SummaryButton, SummarySection } from './article-actions.jsx';
 import { ChatButton, ChatPanel } from './chat.jsx';
@@ -150,7 +150,7 @@ export function ArticlePreview({ article, setArticle, selectedId, fullLoading, r
         </span>
       </div>
       )}
-      {selectedId && !article && <p className="empty">{t('common.loading')}</p>}
+      {selectedId && !article && <Loading />}
       {article && !readerOpen && <ChatPanel article={article} me={me} />}
       {article && (
         <>

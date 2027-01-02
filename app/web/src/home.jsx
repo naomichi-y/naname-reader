@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { dateTime, timeAgo } from './format.js';
-import { OpmlButton, PageHeader, Tabs } from './ui.jsx';
+import { Loading, OpmlButton, PageHeader, Tabs } from './ui.jsx';
 import { RecommendActions, useRecommendations } from './recommendations.jsx';
 
 const HOME_PAGE_SIZE = 24;
@@ -51,7 +51,7 @@ function TileView({ title, note, tabs, lead, data, empty, resetKey, openId, onOp
       {tabs}
 
       <div className="home-body" ref={bodyRef} role={tabs ? 'tabpanel' : undefined}>
-        {!data && <p className="empty">{t('common.loading')}</p>}
+        {!data && <Loading />}
         {lead}
         {data && !tiles.length && empty && (typeof empty === 'string' ? <p className="empty">{empty}</p> : empty)}
         <div className="tiles">
