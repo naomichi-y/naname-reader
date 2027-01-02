@@ -146,7 +146,11 @@ function readAnswer(text, sources) {
         const before = pieces[i].slice(0, index);
         if (!before.trim()) leads = true;
         // A line that held nothing else goes with its line break
-        if (/(?:^|\n)$/.test(before)) end += pieces[i].slice(end).match(/^[ \t]*\n|/)[0].length;
+        const lineBreak = ALONE.test(before) && pieces[i].slice(end).match(/^[ \t]*\n[ \t]*/);
+        if (lineBreak) {
+          end += lineBreak[0].length;
+          if (/\S$/.test(before)) parts.push(' ');
+        }
         continue;
       }
       parts.push(space);

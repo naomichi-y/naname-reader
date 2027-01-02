@@ -88,6 +88,8 @@ test('a citation is taken out only at the end of a statement; any other stays as
     [`  [${a}]\n[${b}]\nIt fell.`, 'It fell.'],
     [`It rose (source [${a}]; see also [${b}]), cf. [${a}].`, 'It rose (source [source]; see also [source]), cf. [source].'],
     [`発表は"[${a}]"です。料金の違いが[${b}]。増えていませんが[${a}]、減った。`, '発表は"[source]"です。料金の違いが[source]。増えていませんが、減った。'],
+    [`• [${a}]\nCosts fall.`, '• Costs fall.'],
+    [`• First\n [${a}]\nmore`, '• First\nmore'],
     [`• [${b}]: costs fall.`, '• [source]: costs fall.'],
   ];
   save(app, 'What changed?', cases.map(([answer]) => answer).join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
