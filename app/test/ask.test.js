@@ -327,7 +327,7 @@ test(`the conversation is given ${PAGE_EXCHANGES} exchanges at a time, the last 
   const first = await read(`?before=${last.messages[0].id}`);
   assert.deepEqual([first.messages.map((m) => m.content), first.more], [['user 1', 'assistant 1'], false]);
   db.prepare("UPDATE ask_messages SET request_id = 'r1' WHERE content = 'user 1'").run();
-  assert.match(db.prepare("EXPLAIN QUERY PLAN SELECT 1 FROM ask_messages WHERE request_id = 'r1'").get().detail, /USING.*INDEX idx_ask_messages_request/, 'asked every 3 seconds, on a conversation without an end');
+  assert.match(db.prepare("EXPLAIN QUERY PLAN SELECT 1 FROM ask_messages WHERE request_id = 'r1'").get().detail, /USING.*INDEX ask_messages_request/, 'asked every 3 seconds, on a conversation without an end');
   assert.deepEqual([last.answered, (await read('?request=r1')).answered, (await read('?request=r2')).answered], [undefined, true, false], 'found also before the page');
   db.prepare("DELETE FROM ask_messages WHERE content LIKE '% 1'").run();
   assert.equal((await read('')).more, false, 'a full page with nothing before it');
