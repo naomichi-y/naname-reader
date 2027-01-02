@@ -80,13 +80,18 @@ const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:(?:and|or|と|や|お
 const CITATIONS = new RegExp(`([ \\t]?)([(（]${CITED}[)）]|${CITED})`, 'g');
 // Only a citation at the end of a statement is taken out. Any other may be a word of its sentence ("According to [12], …"),
 // which cannot be told for sure: it becomes a small link, which reads well either way
-const STATEMENT_END = /^[ \t]*(?:$|[\n.,;:!?。、，．；：！？)）」』])/;
+const STATEMENT_END = /^[ \t]*(?:$|[\n.,;:!?。、，．；：！？)）」』”"])/;
 const LINE_END = /^[ \t]*(?:$|[\n)）」』])/;
-const STATEMENT_START = /(?:^\s*(?:[•*-]|\d+[.)])?|[.,;:!?。、，．；：！？])\s*$/;
-const UNFINISHED_PHRASE = /(?:\b(?:according to|see|via|in|on|at|for|from|by|per|of|to|with|than|as|both|and|or|but|while|that)|[はがを])\s*$/i;
-const endsStatement = (before, after) => STATEMENT_END.test(after) && !UNFINISHED_PHRASE.test(before) && (LINE_END.test(after) || !STATEMENT_START.test(before));
-// The end of an answer still being written can be the beginning of a citation
-const UNFINISHED_CITATION = /\[[\d,\s]*$/;
+const ALONE = /(?:^|\n)[ \t]*(?:(?:[•*-]|\d+[.)])[ \t]*)?$/;
+// After these a citation begins something, or completes it
+const OPENED = /(?:^|[\n(（「『“"'[,;:、，；：]|\b(?:e\.g\.|i\.e\.|according to|see|via|in|on|at|for|from|by|per|of|to|with|than|as|both|and|or|but|while|that|is|are|was|were|be|includes?|articles?|reports?|sources?)|[はがを]|記事|出典)[ \t]*$/i;
+const SENTENCE_END = /(?:^\s*(?:[•*-]|\d+[.)])|[.!?。．！？][)）」』”"']*)\s*$/;
+function endsStatement(before, after) {
+  if (ALONE.test(before) && /^[ \t]*(?:$|\n)/.test(after)) return true;
+  return STATEMENT_END.test(after) && !OPENED.test(before) && (LINE_END.test(after) || !SENTENCE_END.test(before));
+}
+// The end of an answer still being written can be the beginning of a citation, and what a whole one is shows only with the text after it
+const UNFINISHED_CITATION = /(?:[ \t]*\[[\d,\s]*\]?)+$/;
 
 // Paragraphs and the items of a list, each shown with its own sources
 const BLOCK_BREAK = /(\n\s*\n|\n(?=\s*(?:[•*-]|\d+[.)])\s))/;
@@ -103,6 +108,7 @@ function readAnswer(text, sources) {
     const cited = new Set();
     const parts = [];
     let end = 0;
+    let leads = false;
     for (const { 0: citation, 1: space, 2: group, index } of pieces[i].matchAll(CITATIONS)) {
       const ids = group.match(/\d+/g).map(Number);
       const known = ids.filter((id) => byId.has(id));
@@ -111,18 +117,20 @@ function readAnswer(text, sources) {
       parts.push(pieces[i].slice(end, index));
       end = index + citation.length;
       if (endsStatement(pieces[i].slice(0, index), pieces[i].slice(end))) {
-        parts.push(...ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`));
+        const unknown = ids.filter((id) => !byId.has(id));
+        parts.push(...unknown.map((id) => `${space}[${id}]`));
+        if (index === 0 && !unknown.length) leads = true;
         continue;
       }
       parts.push(space);
       for (const part of group.split(/(\[[^\]]*\])/)) parts.push(...(part.startsWith('[') ? part.match(/\d+/g).map((id) => byId.get(Number(id)) ?? `[${id}]`) : [part]));
     }
     parts.push(pieces[i].slice(end));
-    if (parts.length === 2 && !parts[0]) parts[1] = parts[1].trimStart();
+    if (leads) parts[1] = parts[1].trimStart();
     const shown = parts.map((part) => (typeof part === 'string' ? part : part.title)).join('');
     const item = LIST_ITEM.test(pieces[i]);
     // An item that was nothing but citations would be an empty bullet
-    if (item && cited.size && !/[\p{L}\p{N}]/u.test(shown.replace(LIST_ITEM, ''))) parts.push(` ${[...cited].map(({ title }) => title).join(', ')}`);
+    if (item && cited.size && !/[\p{L}\p{N}]/u.test(shown.replace(/^\s*(?:[•*-]|\d+[.)])(?:\s|$)/, ''))) parts.push(` ${[...cited].map(({ title }) => title).join(', ')}`);
     const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？]\s*$|^\s*[(（「『"“'].*[.。!！?？][)）」』"”']+\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
     first.forEach((source) => listed.add(source));
@@ -145,8 +153,8 @@ function Source({ source, onOpenArticle }) {
 }
 
 function Citation({ source, onOpenArticle }) {
-  if (source.available === false) return <span className="ask-cite" title={source.title}>{t('ask.cite')}</span>;
-  return <button type="button" className="ask-cite" title={source.title} onClick={() => onOpenArticle(source)}>{t('ask.cite')}</button>;
+  if (source.available === false) return <span className="ask-cite" title={source.title}>{t('ask.cite')}{t('ask.source_deleted')}</span>;
+  return <button type="button" className="ask-cite" title={source.title} aria-label={`${t('ask.cite')} ${source.title}`} onClick={() => onOpenArticle(source)}>{t('ask.cite')}</button>;
 }
 
 function Answer({ text, sources, writing = false, onOpenArticle }) {

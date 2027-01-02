@@ -41,7 +41,7 @@ const ask = async (page, question) => {
 
 test('the screen opened from the sidebar shows the saved conversation, with the title of each cited article once, below the first paragraph or list item that cites it; a deleted one is not a link', async ({ page, app }) => {
   const { lambda, budget } = app.ids;
-  save(app, 'What changed?', `Two things [${budget}][${lambda}], and one more [${budget}] [99999].\n\nIn short:\n• Old news [88888].\n• Mixed [${lambda}, 99999].`, [
+  save(app, 'What changed?', `Two things [${budget}][${lambda}], and one more [${budget}] [99999].\n\nIn short:\n• Old news [88888]. According to [88888], so.\n• Mixed [${lambda}, 99999].`, [
     sourceOf(app, budget, 'Budget plan for next year'),
     sourceOf(app, lambda, 'AWS Lambda update'),
     sourceOf(app, 88888, 'Gone article'),
@@ -53,7 +53,7 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
   await expect(page.locator('.ask-block')).toHaveText([
     'Two things, and one more [99999].Budget plan for next yearAWS Lambda update',
     'In short:',
-    '• Old news.Gone article(deleted)',
+    '• Old news. According to [source](deleted), so.Gone article(deleted)',
     '• Mixed [99999].',
   ]);
   await expect(page.locator('.ask-heading')).toHaveText(['In short:']);
@@ -76,6 +76,12 @@ test('a citation is taken out only at the end of a statement; any other stays as
     [`The limit rose [${a}], and [${b}] reports a fall.`, 'The limit rose [source], and [source] reports a fall.'],
     [`[${a}] and [${b}] found it. In [${a}], AWS said so. [${b}], published on Monday, agrees.`, '[source] and [source] found it. In [source], AWS said so. [source], published on Monday, agrees.'],
     [`詳細は[${a}]を参照。発表[${b}]によると増えます。[${a}]も同様です。`, '詳細は[source]を参照。発表[source]によると増えます。[source]も同様です。'],
+    [`1. [${b}]`, '1. Budget plan'],
+    [`[${a}]\nThe limit rose [${b}].`, 'The limit rose.'],
+    [`Source: [${a}]`, 'Source: [source]'],
+    [`The best articles are [${a}] and [${b}]. It fell ([${a}], published Monday; e.g. [${b}]).`, 'The best articles are [source] and [source]. It fell ([source], published Monday; e.g. [source]).'],
+    [`詳細は記事[${a}]。「[${b}]」です。`, '詳細は記事[source]。「[source]」です。'],
+    [`Latest reports\n[${a}]: costs fall.`, 'Latest reports\n[source]: costs fall.'],
     [`• [${b}]: costs fall.`, '• [source]: costs fall.'],
   ];
   save(app, 'What changed?', cases.map(([answer]) => answer).join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
@@ -83,7 +89,7 @@ test('a citation is taken out only at the end of a statement; any other stays as
   await expect(page.locator('.ask-block')).toHaveCount(cases.length);
   const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => [...block.childNodes].filter((node) => node.nodeName !== 'UL').map((node) => node.textContent).join('')));
   expect(text).toEqual(cases.map(([, shown]) => shown));
-  await page.locator('.ask-cite').first().click();
+  await page.getByRole('button', { name: '[source] AWS Lambda update' }).first().click();
   await expect(page.locator('dialog.reader h1')).toHaveText('AWS Lambda update');
 });
 
