@@ -84,9 +84,11 @@ export function askPage(before = Number.MAX_SAFE_INTEGER) {
 export const clearAsk = () => Number(db.prepare('DELETE FROM ask_messages').run().changes);
 
 const dayOf = (value) => {
-  const time = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(value) : NaN;
-  // Date.parse reads February 31 as March 3
-  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value ? null : time;
+  const [, year, month, day] = (typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)) || [];
+  if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null;
+  // A model ends February at the 31st: without an end, the newest articles would take the place of those of the period
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return Date.UTC(year, month - 1, Math.min(day, lastDay));
 };
 
 export function parsePlan(text) {

@@ -183,10 +183,10 @@ test('the excerpt holds a keyword that lies across the end of the beginning, and
   assert.ok(cut.length <= MAX_EXCERPT_CHARS + 20, String(cut.length));
 });
 
-test('the search terms are read from the answer: repeated ones, other types and impossible dates are dropped, and their number is limited', () => {
+test('the search terms are read from the answer: repeated ones, other types and impossible dates are dropped, their number is limited, and a day after the end of a month is its last day', () => {
   assert.deepEqual(parsePlan('Here: {"search": true, "keywords": ["K8s", "k8s", 5, " ", "a  b"], "from": "2026-13-40", "to": "2026-12-01"}'), { search: true, keywords: ['k8s', 'a b'], from: null, to: Date.parse('2026-12-01') });
   assert.equal(parsePlan(JSON.stringify({ keywords: Array.from({ length: 50 }, (_, i) => `w${i}`) })).keywords.length, MAX_KEYWORDS);
-  assert.deepEqual(parsePlan('{"from": "2026-02-28", "to": "2026-02-31"}'), { search: true, keywords: [], from: Date.parse('2026-02-28'), to: null });
+  assert.deepEqual(parsePlan('{"from": "2026-02-28", "to": "2026-02-31"}'), { search: true, keywords: [], from: Date.parse('2026-02-28'), to: Date.parse('2026-02-28') });
   assert.throws(() => parsePlan('no idea'), ChatError);
 });
 

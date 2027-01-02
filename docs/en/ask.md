@@ -38,7 +38,7 @@ Naname Reader answers a question from all the saved articles, with links to the 
 | What is searched | The title and its translation, the feed name, the author, the excerpt, the summary, and the body (the full text when it has been fetched, otherwise the feed content) without its tags |
 | Order | A match in the title counts 5, in the feed name, author, excerpt, or summary 2, and only in the body 1. A term that few articles have counts more than one that many have. Ties are put newest first |
 | Latin letters | Upper and lower case are the same. A term matches from the start of a word, and one of 3 characters or less only as a whole word ("AI" does not match "said") |
-| Period | By the publication time, widened by 14 hours on each side, because the dates the LLM gives have no time zone |
+| Period | By the publication time, widened by 14 hours on each side, because the dates the LLM gives have no time zone. A day after the end of a month (February 31) is read as the last day of that month |
 | Categories left out of Home | Searched too |
 | Load | The articles are read one at a time, and other requests are served every 50 milliseconds (`SEARCH_TURN_MS`) |
 
