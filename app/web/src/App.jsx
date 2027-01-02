@@ -38,7 +38,7 @@ export default function App() {
   // The list the articles are of. Another one is drawn once before its load starts, and must not be called empty then
   const list = useMemo(() => ({ scope, unreadOnly }), [scope, unreadOnly]);
   const [loadedList, setLoadedList] = useState(null);
-  const [selectedId, setSelectedId] = useState(TILE_SCREENS.includes(initialLocation.scope.type) ? null : initialLocation.articleId);
+  const [selectedId, setSelectedId] = useState(null);
   const [article, setArticle] = useState(null);
   const [fullLoading, setFullLoading] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
@@ -516,6 +516,9 @@ export default function App() {
         ? groups.find((g) => g.id === scope.id)?.name || UNCATEGORIZED
         : t('nav.all_articles');
 
+  // The article of the URL is selected only after the first drawing, so that the list gets an entry of its own in the history
+  const openingId = urlSynced.current || TILE_SCREENS.includes(initialLocation.scope.type) ? null : initialLocation.articleId;
+
   // The heading keeps its height until the name arrives
   const titleKnown = feedsLoaded || !['feed', 'category'].includes(scope.type) || scope.id == null;
 
@@ -681,7 +684,7 @@ export default function App() {
           <ArticlePreview
             article={article}
             setArticle={setArticle}
-            selectedId={selectedId}
+            selectedId={selectedId ?? openingId}
             fullLoading={fullLoading}
             readerOpen={readerOpen}
             me={me}

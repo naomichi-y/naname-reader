@@ -122,3 +122,11 @@ test('"Loading…" stays hidden at first, so that a short load does not flash it
   release();
   await expect(page.locator('.tile').first()).toBeVisible();
 });
+
+test('Back leads to the list after the URL of an article was opened directly', async ({ page, app }) => {
+  await page.goto(`/feeds/${app.ids.alpha}/articles/${app.ids.lambda}`);
+  await expect(page.getByText('Body of AWS Lambda update.')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(`/feeds/${app.ids.alpha}`);
+  await expect(page.getByText('Select an article to preview it here.')).toBeVisible();
+});
