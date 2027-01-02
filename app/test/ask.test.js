@@ -8,7 +8,7 @@ import { Hono } from 'hono';
 import { installAiApi } from '../server/api-ai.js';
 import { t } from '../server/i18n.js';
 import { setLlmModel } from '../server/settings.js';
-import { askArticles, askMessages, clearAsk, excerpt, findArticles, parsePlan, MAX_ARTICLES, MAX_EXCERPT_CHARS, MAX_HISTORY_EXCHANGES, MAX_KEYWORDS, MAX_OVERVIEW_ARTICLES } from '../server/ask.js';
+import { askArticles, askPage, clearAsk, excerpt, findArticles, parsePlan, MAX_ARTICLES, MAX_EXCERPT_CHARS, MAX_HISTORY_EXCHANGES, MAX_KEYWORDS, MAX_OVERVIEW_ARTICLES, PAGE_EXCHANGES } from '../server/ask.js';
 import { ChatError } from '../server/chat.js';
 import { usageReport } from '../server/summarize.js';
 
@@ -37,7 +37,8 @@ const answerReply = (text, finish = 'stop') =>
   );
 const bodyOf = (call) => JSON.parse(call.init.body);
 const answerWith = (plan, text, finish) => stubFetch((_, init) => (JSON.parse(init.body).stream ? answerReply(text, finish) : planReply(plan)));
-const ask = (question = 'What is new in Kubernetes?', options = {}) => askArticles({ question, model: MODEL, onText: () => {}, ...options });
+const ask = async (question = 'What is new in Kubernetes?', options = {}) => (await askArticles({ question, model: MODEL, onText: () => {}, ...options })).messages;
+const askMessages = () => askPage().messages;
 const api = new Hono();
 installAiApi(api);
 api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
@@ -54,6 +55,7 @@ afterEach(() => net?.restore());
 
 test('a question makes two calls: the first turns it into search terms, the second answers from the articles found, and the cited ones are saved as sources', async () => {
   const k8s = article('Kubernetes 1.40 released', { html: '<p>Sidecars are <b>stable</b>.</p>' });
+  db.prepare("UPDATE articles SET image_url = 'http://127.0.0.1/k8s.png' WHERE id = ?").run(k8s);
   const other = article('Budget plan', { html: '<p>Money.</p>' });
   net = answerWith({ search: true, keywords: ['Kubernetes', 'k8s'], from: null, to: null }, `Sidecars are stable [${k8s}]. Not a source [${other}] [99999].`);
   const pieces = [];
@@ -68,9 +70,9 @@ test('a question makes two calls: the first turns it into search terms, the seco
   assert.deepEqual(question, { role: 'user', content: 'What is new in Kubernetes?' });
 
   const source = { id: k8s, title: 'Kubernetes 1.40 released', feed: 'Tech feed' };
-  assert.deepEqual(sent, { sources: [{ ...source, available: true }], found: 1 });
+  assert.deepEqual(sent, { sources: [{ ...source, available: true, image_url: 'http://127.0.0.1/k8s.png' }], found: 1 });
   assert.equal(pieces.length, 1);
-  assert.deepEqual(messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ ...source, available: true }]]]);
+  assert.deepEqual(messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ ...source, available: true, image_url: 'http://127.0.0.1/k8s.png' }]]]);
   assert.deepEqual(calls(), [
     { kind: 'ask_search', label: 'What is new in Kubernetes?', input_tokens: 300, output_tokens: 20, error: null },
     { kind: 'ask', label: 'What is new in Kubernetes?', input_tokens: 5000, output_tokens: 80, error: null },
@@ -79,7 +81,7 @@ test('a question makes two calls: the first turns it into search terms, the seco
   assert.deepEqual([month.asks, month.chats, month.input_tokens], [1, 0, 5300]);
 
   db.prepare('DELETE FROM articles WHERE id = ?').run(k8s);
-  assert.deepEqual(askMessages()[1].sources, [{ ...source, available: false }], 'the source of a deleted article is kept by name');
+  assert.deepEqual(askMessages()[1].sources, [{ ...source, available: false, image_url: null }], 'the source of a deleted article is kept by name');
 });
 
 test('a match in the title counts more than one in the body, a rare keyword more than a common one, and text inside tags does not match', async () => {
@@ -172,9 +174,46 @@ test('a long article is cut to its beginning and the places where the keywords a
   assert.equal(excerpt(text, ['absent']).length, MAX_EXCERPT_CHARS + 2);
 });
 
-test('the search terms are read from the answer: repeated ones, other types and impossible dates are dropped, and their number is limited', () => {
+test('the excerpt holds a keyword that lies across the end of the beginning, and one just after the place of another', () => {
+  const across = `${'a '.repeat(248)}needle ${'b '.repeat(2000)}`;
+  assert.match(excerpt(across, ['needle']), /a needle b/);
+  const near = `${'a '.repeat(1000)}first ${'b '.repeat(200)}second ${'c '.repeat(2000)}`;
+  const cut = excerpt(near, ['first', 'second']);
+  assert.match(cut, /a first b/);
+  assert.match(cut, /b second c/);
+  assert.ok(cut.length <= MAX_EXCERPT_CHARS + 20, String(cut.length));
+});
+
+test('an excerpt is not shorter because a keyword is near the beginning', () => {
+  const text = `${'x '.repeat(255)}Kubernetes${' y'.repeat(5000)}`;
+  const cut = excerpt(text, ['Kubernetes']);
+  assert.ok(cut.includes('Kubernetes'));
+  assert.ok(cut.length >= 1000 && cut.length <= MAX_EXCERPT_CHARS + 20, String(cut.length));
+});
+
+test('a keyword that the excerpt already covers does not take the place of another one', () => {
+  const text = [['first', 510], ['second', 900], ['third', 2000]].reduce((all, [word, at]) => all.padEnd(at, '. ') + word, '').padEnd(6000, '. ');
+  const cut = excerpt(text, ['first', 'second', 'third']);
+  assert.deepEqual(['first', 'second', 'third'].filter((word) => !cut.includes(word)), []);
+  assert.ok(cut.length <= MAX_EXCERPT_CHARS + 20, String(cut.length));
+});
+
+test('a keyword that is in the beginning and again later does not take the place of one that is not in the excerpt yet', () => {
+  const text = [['first', 100], ['first', 900], ['second', 2000], ['third', 4000]].reduce((all, [word, at]) => all.padEnd(at, '. ') + word, '').padEnd(6000, '. ');
+  const cut = excerpt(text, ['first', 'second', 'third']);
+  assert.deepEqual(['first', 'second', 'third'].filter((word) => !cut.includes(word)), []);
+  assert.equal(excerpt(text, ['first', 'second']).match(/first/g).length, 2);
+});
+
+test('a word that the end of the beginning cuts does not pass for a shorter keyword', () => {
+  const text = [['airport', 498], ['AI', 2000], ['second', 3000], ['third', 4000]].reduce((all, [word, at]) => all.padEnd(at, '. ') + word, '').padEnd(6000, '. ');
+  assert.match(excerpt(text, ['ai', 'second', 'third']), /AI/);
+});
+
+test('the search terms are read from the answer: repeated ones, other types and impossible dates are dropped, their number is limited, and a day after the end of a month is its last day', () => {
   assert.deepEqual(parsePlan('Here: {"search": true, "keywords": ["K8s", "k8s", 5, " ", "a  b"], "from": "2026-13-40", "to": "2026-12-01"}'), { search: true, keywords: ['k8s', 'a b'], from: null, to: Date.parse('2026-12-01') });
   assert.equal(parsePlan(JSON.stringify({ keywords: Array.from({ length: 50 }, (_, i) => `w${i}`) })).keywords.length, MAX_KEYWORDS);
+  assert.deepEqual(parsePlan('{"from": "2026-02-28", "to": "2026-02-31"}'), { search: true, keywords: [], from: Date.parse('2026-02-28'), to: Date.parse('2026-02-28') });
   assert.throws(() => parsePlan('no idea'), ChatError);
 });
 
@@ -202,13 +241,13 @@ test(`the earlier turns go with the next question, the last ${MAX_HISTORY_EXCHAN
   let citable = null;
   const messages = await ask('Make it shorter', { requestId: 'r1', onSources: (event) => (citable = event.sources) });
   assert.deepEqual(messages.slice(-3).map((m) => m.request_id), [null, 'r1', null], 'the question is saved with the ID the screen gave it');
-  assert.deepEqual(citable, [{ ...source, available: false }], 'a deleted one is not a link while the answer is being written');
+  assert.deepEqual(citable, [{ ...source, available: false, image_url: null }], 'a deleted one is not a link while the answer is being written');
   assert.match(bodyOf(net.calls[0]).messages[1].content, /<conversation>[\s\S]*assistant: a6 \[77\]\n<\/conversation>/);
   const sent = bodyOf(net.calls[1]).messages;
   assert.equal(sent.length, 1 + MAX_HISTORY_EXCHANGES * 2 + 1);
   assert.equal(sent[1].content, 'q2');
   assert.match(sent[0].content, /<articles>\n\n<\/articles>$/);
-  assert.deepEqual(messages.at(-1).sources, [{ ...source, available: false }]);
+  assert.deepEqual(messages.at(-1).sources, [{ ...source, available: false, image_url: null }]);
 });
 
 test('"search": false is not followed when there are no earlier turns to answer from', async () => {
@@ -289,4 +328,19 @@ test('a question denied by Bedrock names both permissions it needs', async () =>
   const lines = (await (await askRoute('global.anthropic.claude-sonnet-5-6')).text()).trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(lines, [{ error: t('ask.bedrock_permission_error') }]);
   assert.match(lines[0].error, /bedrock:InvokeModel,.*bedrock:InvokeModelWithResponseStream/);
+});
+
+test(`the conversation is given ${PAGE_EXCHANGES} exchanges at a time, the last ones first`, async () => {
+  const insert = db.prepare("INSERT INTO ask_messages (role, content, at) VALUES (?, ?, 0)");
+  for (let i = 1; i <= PAGE_EXCHANGES + 1; i++) ['user', 'assistant'].forEach((role) => insert.run(role, `${role} ${i}`));
+  const read = async (query) => (await api.request(`/ask${query}`)).json();
+  const last = await read('');
+  assert.deepEqual([last.messages.length, last.messages[0].content, last.messages.at(-1).content, last.more], [PAGE_EXCHANGES * 2, 'user 2', `assistant ${PAGE_EXCHANGES + 1}`, true]);
+  const first = await read(`?before=${last.messages[0].id}`);
+  assert.deepEqual([first.messages.map((m) => m.content), first.more], [['user 1', 'assistant 1'], false]);
+  db.prepare("UPDATE ask_messages SET request_id = 'r1' WHERE content = 'user 1'").run();
+  assert.match(db.prepare("EXPLAIN QUERY PLAN SELECT 1 FROM ask_messages WHERE request_id = 'r1'").get().detail, /USING.*INDEX ask_messages_request/, 'asked every 3 seconds, on a conversation without an end');
+  assert.deepEqual([last.answered, (await read('?request=r1')).answered, (await read('?request=r2')).answered], [undefined, true, false], 'found also before the page');
+  db.prepare("DELETE FROM ask_messages WHERE content LIKE '% 1'").run();
+  assert.equal((await read('')).more, false, 'a full page with nothing before it');
 });

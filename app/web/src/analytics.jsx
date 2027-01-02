@@ -283,7 +283,7 @@ function SummaryUsage({ onError }) {
     <>
       {current && (
         <div className="stats">
-          <Stat label={t('analytics.summary.month_total', { month: monthLabel(current.month) })} value={t('common.times', { n: count(current.summaries) })} />
+          <Stat label={t('analytics.summary.month_total', { month: monthLabel(current.month) })} value={t('common.times', { n: count(current.summaries + current.recommendations + current.article_recommendations + current.chats + current.asks) })} />
           <Stat label={t('analytics.est_cost')} value={usd(current.cost)} />
         </div>
       )}

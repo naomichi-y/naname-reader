@@ -180,7 +180,7 @@ When the model refuses to summarize (`stop_reason` is `refusal`), the summary is
 ## Usage records
 
 Every time a summary is requested, the target article, the ID of the requested model, and the numbers of input and output tokens are recorded in `summary_calls` (the model name in the response can have a different form, which would make it impossible to look up the rates by ID, so the requested ID is kept). Failures are recorded too. A summary is recorded with the kind `summary`; the same table also holds the searches for recommended feeds, with the kind `recommend` ([recommendations.md](recommendations.md)). The AI picks on Home have the kind `recommend_articles` ([home-search.md](home-search.md)). Questions in the article chat have the kind `chat` ([chat.md](chat.md)), and questions to all articles the kinds `ask` and `ask_search` ([ask.md](ask.md)).
-The totals can be seen on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
+The totals can be seen on the "AI features" tab of Analytics ([analytics.md](analytics.md)).
 
 ## API
 
@@ -188,7 +188,7 @@ The totals can be seen on the "Summary" tab of Analytics ([analytics.md](analyti
 |---|---|
 | `POST /api/articles/:id/summarize` | Creates and saves a summary, and returns the article. If one is already saved, returns it as is. When no LLM model is chosen and none is saved, 400 |
 | `DELETE /api/cache/summaries` | Deletes all saved summaries, and returns the number of articles that had one (`deleted`) ([translation.md](translation.md)) |
-| `GET /api/summary/usage` | Summary usage |
+| `GET /api/summary/usage` | Usage of the AI features ([analytics.md](analytics.md)) |
 | `GET /api/settings` | The LLM model (`llm_model`; `none` when none is chosen), the saved model that can no longer be used (`llm_model_unavailable`; null if there is none), the list of models (`llm_models`; each model has `provider` for its provider and `available` for whether it can be chosen), and the list of providers (`llm_providers`; each provider has `models_fetched_at` for the time its model list was last fetched (null if not yet) and `models_error` for the failure of the latest attempt to fetch it). Returned together with the translation language |
 | `PUT /api/settings` | Changes the LLM model (`llm_model`; `none` for "Do not use"). A model not in the list, and a model of a provider without an API key, get a 400 |
 | `POST /api/settings/models` | Fetches the model list of the provider in `provider` again and returns the settings. Only `bedrock` is accepted; anything else gets a 400 |

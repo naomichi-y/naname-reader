@@ -18,7 +18,7 @@ The same content in Japanese is in [../ja/](../ja/README.md). Always update both
 | [chat.md](chat.md) | Chat about the open article (LLM), saved for each article |
 | [ask.md](ask.md) | Questions to all the saved articles (LLM), answered with links to the articles used |
 | [recommendations.md](recommendations.md) | Recommended feeds (the LLM suggests feeds from the articles opened recently) |
-| [analytics.md](analytics.md) | Analytics (feeds, translation, summary) |
+| [analytics.md](analytics.md) | Analytics (feeds, translation, AI features) |
 | [operations.md](operations.md) | Login, environment variables, deployment, security rules |
 
 ## Architecture
@@ -107,7 +107,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 | `/history` | Recently read |
 | `/ask` | Ask your articles |
 | `/recommendations` | Recommended feeds |
-| `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, summary) |
+| `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, AI features) |
 | `/settings`, `/settings/feeds`, `/settings/account` | Settings (General, Feeds, Account. The tabs are in this order, and the one opened first is General) |
 
 - In an article list, when an article is open, `/articles/<article ID>` is appended to the end (example: `/feeds/articles/12`).
@@ -156,7 +156,7 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations, summaries and chats, the chat of an article (the saved conversation, the questions that are refused), how an article became read, the articles read recently, recommended feeds, and so on) | "API" in each document |
 | `feeds.test.js` | Discovering feeds, taking in articles, titles, unchanged feeds (`304`), the behavior and the wait on failure | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
-| `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read" | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md) |
+| `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read". That a conversation with all articles saved before its questions had an ID is kept | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md), [ask.md](ask.md) |
 | `cleanup.test.js` | The conditions for deleting old articles and usage records, the limits on the size of a feed and on the records of deleted articles, and that deleted articles are not taken in again | [operations.md](operations.md) |
 | `opml.test.js` | Reading OPML, and writing it (the order, escaping, that the written file can be read back) | [feeds.md](feeds.md) |
 | `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, passing on the translation so far, recording usage and the estimated cost | [translation.md](translation.md) |
@@ -196,7 +196,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `translate-progress.spec.js` | Showing the translation as it is made, in the preview and in the full-text dialog: the title and the paragraphs so far, the scrolling of the two panes meanwhile, a failure and a broken connection partway, and the reading position with "Show translation only" | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
 | `chat.spec.js` | Article chat: the icon and the panel in the preview and in the full-text dialog, the saved conversation, staying open on the next article, moving the panel by dragging, sending a question and showing the answer or the failure, no icon while no LLM model is chosen, deleting the saved chats in the settings, a narrow screen; an answer in progress when the panel is closed and opened again, a broken connection, the focus and the shortcuts, scrolling up, the Enter of an input method | [chat.md](chat.md) |
-| `ask.spec.js` | Questions to all articles: the saved conversation, the numbered citations and the list of sources, opening a cited article (its URL, a reload, Back), sending a question and showing the answer or the failure, an answer in progress while another screen is open, clearing, no LLM model chosen, a narrow screen | [ask.md](ask.md) |
+| `ask.spec.js` | Questions to all articles: the saved conversation, the titles of the cited articles, opening a cited article (its URL, a reload, Back), sending a question and showing the answer or the failure, an answer in progress while another screen is open, clearing, no LLM model chosen, a narrow screen | [ask.md](ask.md) |
 | `recommendations.spec.js` | The recommended feeds screen: the saved result, "Add", hiding a feed and showing it again, the disabled search button, the screen with no LLM model chosen, a narrow screen | [recommendations.md](recommendations.md) |
 | `home-recommended.spec.js` | AI picks on Home: the tabs and their URLs, the saved result and its summary, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |
 | `loading.spec.js` | What is shown before the feeds, the settings, a list, or an article arrives: no message that turns out to be wrong, not even for a moment, and no "Loading…" for a short load | "While loading" in this document |

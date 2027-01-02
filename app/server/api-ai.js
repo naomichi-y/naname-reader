@@ -7,7 +7,7 @@ import { parse } from './parse.js';
 import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS, MAX_INPUT_CHARS } from './summarize.js';
 import { askArticle, chatMessages, clearChats, ChatError, MAX_QUESTION_CHARS } from './chat.js';
-import { askArticles, askMessages, clearAsk, hasArticles } from './ask.js';
+import { askArticles, askPage, clearAsk, hasArticles, isAnswered } from './ask.js';
 import { recommendations, refreshRecommendations, hideFeed, unhideFeed, RecommendError } from './recommend.js';
 import { articleRecommendations, refreshArticleRecommendations } from './recommend-articles.js';
 import { getLanguage, getLlmModel, getTranslateEngine, languageName, llmProviderName, sameLanguage, savedIn, NONE } from './settings.js';
@@ -179,7 +179,10 @@ export function installAiApi(api) {
     });
   });
 
-  api.get('/ask', (c) => c.json({ messages: askMessages(), running: asking }));
+  api.get('/ask', (c) => {
+    const request = c.req.query('request');
+    return c.json({ ...askPage(Number(c.req.query('before')) || undefined), running: asking, ...(request && { answered: isAnswered(request) }) });
+  });
 
   api.post('/ask', async (c) => {
     const { question, model, requestId } = await questionOf(c);
@@ -189,8 +192,7 @@ export function installAiApi(api) {
     // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
     return ndjson(c, async (send) => {
       try {
-        const messages = await askArticles({ question, model, requestId, onSources: send, onText: (delta) => send({ text: delta }) });
-        await send({ messages });
+        await send(await askArticles({ question, model, requestId, onSources: send, onText: (delta) => send({ text: delta }) }));
       } catch (err) {
         await send({ error: askFailure(err).message });
       } finally {
