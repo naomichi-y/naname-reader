@@ -70,6 +70,7 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
     `[${b}]によると、費用は減ります。`,
   ].join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
   await page.goto('/ask');
+  await expect(page.locator('.ask-block')).toHaveCount(5);
   const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild.textContent));
   expect(text).toEqual(['The timeout was raised.', 'Costs fall. Prices too.', 'According to “AWS Lambda update”, the limit is 15 minutes.', '上限が延びました。料金も変わりましたが、少額です。', '“Budget plan”によると、費用は減ります。']);
 });
