@@ -91,6 +91,13 @@ test('a short abbreviation does not match inside another word, and Japanese word
   assert.deepEqual(await findArticles({ keywords: ['C++ (('], ...everything }), [], 'a keyword is not read as a regular expression');
 });
 
+test('the body is searched as it reads: with its entities decoded and its line breaks as spaces', async () => {
+  const company = article('Company', { html: '<p>News of AT&amp;T today.</p>' });
+  const wrapped = article('Wrapped', { html: '<p>On machine\n  learning.</p>' });
+  assert.deepEqual(await findArticles({ keywords: ['AT&T'], ...everything }), [company]);
+  assert.deepEqual(await findArticles({ keywords: ['machine learning'], ...everything }), [wrapped]);
+});
+
 test(`all saved articles are searched, and the best ${MAX_ARTICLES} are used`, async () => {
   const oldest = article('Needle in the title', { published: now - 400 * DAY });
   db.exec('BEGIN');

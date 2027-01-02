@@ -6,6 +6,7 @@ import { parse } from './parse.js';
 import { HttpError } from './net.js';
 import { ChatError } from './chat.js';
 import { line } from './recommend.js';
+import { decodeText } from './sanitize.js';
 import { t } from './i18n.js';
 
 export const MAX_KEYWORDS = 12;
@@ -105,10 +106,12 @@ function matcher(keyword) {
 
 // The saved HTML is sanitized, so a "<" always opens a tag. Cutting at each one stays linear, whatever the article holds
 const withoutTags = (html) =>
-  String(html ?? '')
-    .split('<')
-    .map((part, i) => (i ? part.slice(part.indexOf('>') + 1) : part))
-    .join(' ');
+  decodeText(
+    String(html ?? '')
+      .split('<')
+      .map((part, i) => (i ? part.slice(part.indexOf('>') + 1) : part))
+      .join(' '),
+  );
 
 export async function findArticles({ keywords, from, to }) {
   const since = from === null ? 0 : from - ZONE_SLACK_MS;

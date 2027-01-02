@@ -108,13 +108,15 @@ export function cleanHtml(html, baseUrl, maxChars = HTML_MAX_CHARS) {
 
 const BLOCK_TAG = /<\/?(?:p|div|br|hr|li|ul|ol|dl|dt|dd|h[1-6]|tr|td|th|table|blockquote|pre|section|article|aside|header|footer|figure|figcaption)\b/gi;
 
-export function toText(html) {
-  return sanitizeHtml(String(html || '').replace(BLOCK_TAG, ' $&'), { allowedTags: [], allowedAttributes: {} })
+// For HTML whose tags are already taken off
+export const decodeText = (html) =>
+  html
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
     .replace(/\s+/g, ' ')
     .trim();
-}
+
+export const toText = (html) => decodeText(sanitizeHtml(String(html || '').replace(BLOCK_TAG, ' $&'), { allowedTags: [], allowedAttributes: {} }));
 
 const FORMATTING_PAIR = /<(b|i|em|strong|code|span|small|sub|sup|u|s|mark|cite)(?:\s[^<>]*)?>([^]*?)<\/\1\s*>/gi;
 
