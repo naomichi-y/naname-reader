@@ -224,8 +224,10 @@ function citedSources(text, known) {
   return [...cited.values()];
 }
 
-export async function askArticles({ question, model, onSources = () => {}, onText }) {
+export async function askArticles({ question, model, onStart = () => {}, onSources = () => {}, onText }) {
   if (!db.prepare('SELECT 1 FROM articles LIMIT 1').get()) throw new HttpError(400, t('ask.no_articles'));
+  // A screen that loses the connection finds its answer among the messages after this one
+  onStart({ after: db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM ask_messages').get().id });
   const { search, ...wanted } = await plan(question, model);
   const articles = search ? await readArticles(await findArticles(wanted), wanted.keywords) : [];
   // Nothing to answer from: the second call would be billed only to say so

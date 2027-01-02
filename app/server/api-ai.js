@@ -184,7 +184,7 @@ export function installAiApi(api) {
     // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
     return ndjson(c, async (send) => {
       try {
-        const messages = await askArticles({ question, model, onSources: send, onText: (delta) => send({ text: delta }) });
+        const messages = await askArticles({ question, model, onStart: send, onSources: send, onText: (delta) => send({ text: delta }) });
         await send({ messages });
       } catch (err) {
         await send({ error: chatFailure(err).message });

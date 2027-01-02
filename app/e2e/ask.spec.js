@@ -9,12 +9,24 @@ const save = (app, question, answer, sources = []) => {
   insert.run('user', question, '[]', Date.now());
   insert.run('assistant', answer, JSON.stringify(sources), Date.now());
 };
-const answerWith = (page, lines) =>
-  page.route('**/api/ask', (route) =>
-    route.request().method() === 'POST'
-      ? route.fulfill({ contentType: 'application/x-ndjson', body: lines.map((line) => `${JSON.stringify(line)}\n`).join('') })
-      : route.fallback(),
-  );
+const ndjson = (lines) => ({ contentType: 'application/x-ndjson', body: lines.map((line) => `${JSON.stringify(line)}\n`).join('') });
+const answerWith = (page, lines, onAsked = () => {}) =>
+  page.route('**/api/ask', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    onAsked();
+    return route.fulfill(ndjson(lines));
+  });
+const exchange = (question, answer, id = 1) => [{ id, role: 'user', content: question, sources: [] }, { id: id + 1, role: 'assistant', content: answer, sources: [] }];
+// Stands in for the whole server: GET answers with the state, the others with what the test gives
+const standIn = async (page, state, { onPost, onDelete }) =>
+  page.route('**/api/ask', async (route) => {
+    const method = route.request().method();
+    if (method === 'POST') return route.fulfill(await onPost());
+    if (method === 'DELETE') return route.fulfill(await onDelete());
+    if (state.down) return route.abort();
+    if (state.failing) return route.fulfill({ status: 500, json: { error: 'Broken' } });
+    return route.fulfill({ json: { messages: state.messages, running: state.running } });
+  });
 const row = (page) => sidebar(page).getByRole('button', { name: 'Ask your articles' });
 const messages = (page) => page.locator('.ask .chat-message');
 const send = (page) => page.getByRole('button', { name: 'Send' });
@@ -64,7 +76,7 @@ test('a question is sent with Enter and replaced by the saved conversation; a fa
     { sources, found: 1 },
     { text: `The timeout [${lambda}].` },
     { messages: [{ id: 1, role: 'user', content: 'What changed?', sources: [] }, { id: 2, role: 'assistant', content: `The timeout [${lambda}].`, sources: [{ ...sources[0], available: true }] }] },
-  ]);
+  ], () => save(app, 'What changed?', `The timeout [${lambda}].`, sources));
   await page.goto('/ask');
   await expect(send(page)).toBeDisabled();
   await ask(page, 'What changed?');
@@ -125,56 +137,96 @@ test('an answer that arrives after the screen was opened again ends the waiting 
   await expect(page.getByRole('button', { name: 'Clear conversation' })).toBeEnabled();
 });
 
-test('a question refused because another tab is waiting for an answer shows that answer once it is saved', async ({ page }) => {
-  const saved = [{ id: 1, role: 'user', content: 'From the other tab', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
+test('a question refused because another tab is waiting for an answer shows that answer once it is saved, and the refusal goes away', async ({ page }) => {
   const server = { messages: [], running: false };
-  await page.route('**/api/ask', (route) => {
-    if (route.request().method() !== 'POST') return route.fulfill({ json: server });
-    server.running = true;
-    return route.fulfill({ status: 409, json: { error: 'An answer is still being written. Wait for it to finish' } });
+  await standIn(page, server, {
+    onPost: () => {
+      server.running = true;
+      return { status: 409, json: { error: 'An answer is still being written. Wait for it to finish' } };
+    },
   });
   await page.goto('/ask');
   await ask(page, 'Mine');
   await expect(page.locator('.ask .dialog-error')).toContainText('still being written');
   await expect(page.locator('.ask .chat-status')).toBeVisible();
-  Object.assign(server, { messages: saved, running: false });
+  Object.assign(server, { messages: exchange('From the other tab', 'Done.'), running: false });
   await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
   await expect(page.getByLabel('Question')).toHaveValue('Mine');
 });
 
-test('a question whose answer was interrupted but saved leaves the input, and its error goes away', async ({ page }) => {
-  const saved = [{ id: 1, role: 'user', content: 'Mine', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
+for (const [name, before] of [['', []], [' also when another tab cleared the conversation meanwhile', exchange('Old', 'Old answer.', 7)]]) {
+  test(`an answer that was saved although the connection was lost is shown, and its question leaves the input${name}`, async ({ page }) => {
+    const server = { messages: before, running: false };
+    await standIn(page, server, {
+      onPost: () => {
+        server.messages = exchange('Mine', 'Done.');
+        return ndjson([{ after: 0 }, { text: 'Do' }]);
+      },
+    });
+    await page.goto('/ask');
+    await ask(page, 'Mine');
+    await expect(messages(page)).toHaveText([/^Ask me/, 'Mine', 'Done.']);
+    await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+    await expect(page.getByLabel('Question')).toHaveValue('');
+  });
+}
+
+test('while the server cannot be reached after a lost connection nothing can be sent, and the saved answer is shown once it can; a question typed meanwhile stays', async ({ page }) => {
   const server = { messages: [], running: false };
-  await page.route('**/api/ask', (route) => {
-    if (route.request().method() !== 'POST') return route.fulfill({ json: server });
-    return route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ text: 'Do' })}\n` });
+  let drop;
+  const dropped = new Promise((resolve) => (drop = resolve));
+  await standIn(page, server, {
+    onPost: async () => {
+      await dropped;
+      Object.assign(server, { messages: exchange('Mine', 'Done.'), down: true });
+      return ndjson([{ after: 0 }, { text: 'Do' }]);
+    },
   });
   await page.goto('/ask');
   await ask(page, 'Mine');
+  await page.getByLabel('Question').fill('Next');
+  drop();
   await expect(page.locator('.ask .dialog-error')).toContainText('interrupted');
-  await expect(page.getByLabel('Question')).toHaveValue('Mine');
-  server.messages = saved;
-  await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
-  await expect(page).toHaveURL('/bookmarks');
-  await row(page).click();
+  await expect(send(page)).toBeDisabled();
+  server.down = false;
   await expect(messages(page).last()).toHaveText('Done.');
   await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
-  await expect(page.getByLabel('Question')).toHaveValue('');
+  await expect(page.getByLabel('Question')).toHaveValue('Next');
+  await expect(send(page)).toBeEnabled();
 });
 
-test('an answer that was saved although the connection was lost is shown at once, and its question leaves the input', async ({ page }) => {
-  const saved = [{ id: 1, role: 'user', content: 'Mine', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
-  const server = { messages: [], running: false };
-  await page.route('**/api/ask', (route) => {
-    if (route.request().method() !== 'POST') return route.fulfill({ json: server });
-    server.messages = saved;
-    return route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ text: 'Do' })}\n` });
+test('a question that failed is not taken for answered because the same one was answered before', async ({ page }) => {
+  const server = { messages: exchange('Mine', 'Last week.'), running: false, failing: true };
+  await standIn(page, server, {
+    onPost: () => {
+      server.failing = false;
+      return ndjson([{ after: 2 }, { error: 'The model failed' }]);
+    },
   });
   await page.goto('/ask');
   await ask(page, 'Mine');
+  await expect(messages(page).last()).toHaveText('Last week.');
+  await expect(page.locator('.ask .dialog-error')).toHaveText('The model failed');
+  await expect(page.getByLabel('Question')).toHaveValue('Mine');
+});
+
+test('clearing that is refused because another tab is waiting for an answer shows that answer once it is saved', async ({ page }) => {
+  const server = { messages: exchange('Old', 'Old answer.'), running: false };
+  await standIn(page, server, {
+    onDelete: () => {
+      server.running = true;
+      return { status: 409, json: { error: 'An answer is still being written. Wait for it to finish' } };
+    },
+  });
+  await page.goto('/ask');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await expect(page.locator('.ask .dialog-error')).toContainText('still being written');
+  await expect(page.locator('.ask .chat-status')).toBeVisible();
+  Object.assign(server, { messages: [...server.messages, ...exchange('New', 'Done.', 3)], running: false });
   await expect(messages(page).last()).toHaveText('Done.');
   await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
-  await expect(page.getByLabel('Question')).toHaveValue('');
 });
 
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {

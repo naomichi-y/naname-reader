@@ -7,7 +7,7 @@ async function checked(res) {
   }
   if (res.ok) return res;
   const data = await res.json().catch(() => ({}));
-  throw new Error(data.error || t('common.error', { status: res.status }));
+  throw Object.assign(new Error(data.error || t('common.error', { status: res.status })), { status: res.status });
 }
 
 // An error that is shown until it is closed is taken away when the same request succeeds later: each failure carries the name of its request, and each success is announced
@@ -74,10 +74,11 @@ async function askChat(id, question, onText) {
   return messages;
 }
 
-async function ask(question, { onSources, onText }) {
+async function ask(question, { onStart, onSources, onText }) {
   const interrupted = t('ask.interrupted');
   let messages = null;
   await readEvents('/ask', { question }, interrupted, (event) => {
+    if (event.after !== undefined) onStart(event);
     if (event.sources) onSources(event);
     if (event.text) onText(event.text);
     if (event.messages) messages = event.messages;

@@ -9,51 +9,52 @@ import { ChatForm, ChatMessage, useFollowedLog } from './chat.jsx';
 
 const ASK_POLL_MS = 3000;
 
-// Kept outside the screen, so that an answer goes on being written while another screen is open
-const askStore = createStore({ messages: null, running: false, pending: null, clearing: false, error: null, draft: '', changes: 0 });
+// Kept outside the screen, so that an answer goes on being written while another screen is open.
+// lost: the question that failed last, which the server may have answered all the same. stale: what the server holds is not known since a failure
+const askStore = createStore({ messages: null, running: false, pending: null, clearing: false, lost: null, stale: false, busy: false, error: null, draft: '', changes: 0 });
 const updateAsk = (change) => {
   const current = askStore.get();
   askStore.set({ ...current, ...(typeof change === 'function' ? change(current) : change) });
 };
-
-// The question whose answer was interrupted was answered after all: left in the input, it would be sent and billed again
-const answersDraft = (messages) => {
-  const now = askStore.get();
-  return Boolean(now.error) && messages.length > (now.messages?.length ?? 0) && messages.at(-2)?.content === now.draft.trim();
-};
+const blocked = ({ messages, running, pending, clearing, stale }) => !messages || running || Boolean(pending) || clearing || stale;
 
 async function loadAsk() {
   const { changes } = askStore.get();
   const { messages, running } = await api.askMessages();
+  const { changes: latest, lost, busy, draft } = askStore.get();
   // An answer that arrived, or a deletion, meanwhile is newer than this response
-  if (askStore.get().changes !== changes) return;
-  updateAsk({ messages, running, ...(answersDraft(messages) && { error: null, draft: '' }) });
+  if (latest !== changes) return;
+  const answered = lost && lost.after !== null && messages.some((m) => m.role === 'user' && m.id > lost.after && m.content === lost.question);
+  updateAsk({
+    messages,
+    running,
+    stale: false,
+    ...((answered || (busy && !running)) && { error: null, busy: false }),
+    // Left in the input, the answered question would be sent and billed again
+    ...(answered && { lost: null, draft: draft.trim() === lost.question ? '' : draft }),
+  });
 }
 
-// After a lost connection, or a question from another tab, the server may still be writing an answer, or have saved it already
-async function recoverAsk() {
-  const { changes } = askStore.get();
-  const { messages, running } = await api.askMessages();
-  if (askStore.get().changes !== changes || askStore.get().pending) return;
-  if (running) updateAsk({ running });
-  else if (answersDraft(messages)) updateAsk({ messages, error: null, draft: '' });
+// The screen asks again until the server can be reached
+function failed(err, fields) {
+  updateAsk((ask) => ({ error: err.message, busy: err.status === 409, stale: true, changes: ask.changes + 1, ...fields(ask) }));
+  loadAsk().catch(() => {});
 }
 
 async function sendAsk() {
-  const { draft, pending, messages, running, clearing } = askStore.get();
-  const question = draft.trim();
-  if (!question || pending || running || clearing || !messages) return;
-  updateAsk({ error: null, draft: '', pending: { question, text: '', sources: null, found: 0 } });
+  const question = askStore.get().draft.trim();
+  if (!question || blocked(askStore.get())) return;
+  updateAsk({ error: null, busy: false, lost: null, draft: '', pending: { question, text: '', after: null, sources: null, found: 0 } });
   const change = (fields) => updateAsk((ask) => ({ pending: { ...ask.pending, ...fields(ask.pending) } }));
   try {
     const saved = await api.ask(question, {
+      onStart: ({ after }) => change(() => ({ after })),
       onSources: ({ sources, found }) => change(() => ({ sources, found })),
       onText: (delta) => change((current) => ({ text: current.text + delta })),
     });
     updateAsk((ask) => ({ messages: saved, running: false, pending: null, changes: ask.changes + 1 }));
   } catch (err) {
-    updateAsk((ask) => ({ error: err.message, running: false, pending: null, draft: ask.draft || question, changes: ask.changes + 1 }));
-    recoverAsk().catch(() => {});
+    failed(err, ({ pending, draft }) => ({ running: false, pending: null, lost: { question, after: pending.after }, draft: draft || question }));
   }
 }
 
@@ -124,7 +125,8 @@ function Answer({ text, sources, writing = false, onOpenArticle }) {
 
 export function AskView({ me, onOpenArticle, onMenu }) {
   const language = useLanguage();
-  const { messages, running, pending, clearing, error, draft } = useStore(askStore);
+  const ask = useStore(askStore);
+  const { messages, running, pending, stale, error, draft } = ask;
   const [loadError, setLoadError] = useState(null);
   const input = useRef(null);
   const { log, onScroll, followNext } = useFollowedLog([messages, pending, error, loadError, running, language.loaded]);
@@ -144,10 +146,10 @@ export function AskView({ me, onOpenArticle, onMenu }) {
   // A question sent before a reload, or in another tab, is still being answered on the server
   const waiting = running && !pending;
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting && !stale) return;
     const timer = setInterval(() => loadAsk().catch(() => {}), ASK_POLL_MS);
     return () => clearInterval(timer);
-  }, [waiting]);
+  }, [waiting, stale]);
 
   const clear = async () => {
     if (!confirm(t('ask.clear_confirm'))) return;
@@ -155,10 +157,10 @@ export function AskView({ me, onOpenArticle, onMenu }) {
     updateAsk({ clearing: true });
     try {
       await api.clearAsk();
-      updateAsk((ask) => ({ messages: [], clearing: false, error: null, changes: ask.changes + 1 }));
+      updateAsk((current) => ({ messages: [], clearing: false, error: null, changes: current.changes + 1 }));
       input.current?.focus();
     } catch (err) {
-      updateAsk({ clearing: false, error: err.message });
+      failed(err, () => ({ clearing: false }));
     }
   };
 
@@ -167,7 +169,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
     <section className="page ask">
       <PageHeader title={t('ask.title')} onMenu={onMenu}>
         {usable && messages?.length > 0 && (
-          <button className="link ask-clear" disabled={Boolean(pending) || running || clearing} onClick={clear}>
+          <button className="link ask-clear" disabled={blocked(ask)} onClick={clear}>
             {t('ask.clear')}
           </button>
         )}
@@ -208,7 +210,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
           <ChatForm
             input={input}
             draft={draft}
-            disabled={Boolean(pending) || running || clearing || !messages}
+            disabled={blocked(ask)}
             onDraft={(text) => updateAsk({ draft: text })}
             onSend={() => {
               followNext();

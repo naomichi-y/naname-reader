@@ -53,7 +53,7 @@ The output is at most 2,000 tokens for the search terms and 4,000 for the answer
 
 ## Storage
 
-The `ask_messages` table holds the questions and the answers. An answer is saved with the articles it cites (ID, title, feed name). A number in brackets that is not the ID of an article that was sent is left as text. A question and its answer are saved together once the answer is complete; a failed question saves nothing and goes back to the input field. When only the connection was lost, the server still saves the answer; once the screen gets it, the question leaves the input field. The conversation is not deleted with old articles.
+The `ask_messages` table holds the questions and the answers. An answer is saved with the articles it cites (ID, title, feed name). A number in brackets that is not the ID of an article that was sent is left as text. A question and its answer are saved together once the answer is complete; a failed question saves nothing and goes back to the input field. When only the connection was lost, the server still saves the answer. The screen asks every 3 seconds until it reaches the server, and nothing can be sent until then. Once it gets the answer, the question leaves the input field, unless something else was typed there meanwhile. The conversation is not deleted with old articles.
 
 ## Usage records
 
@@ -64,5 +64,5 @@ The two calls are recorded in `summary_calls` with the kinds `ask_search` and `a
 | Method and path | Content |
 |---|---|
 | `GET /api/ask` | The conversation (`messages`; each has `id`, `role`, `content`, `at`, and `sources`: `id`, `title`, `feed`, and whether the article still exists, `available`), and whether an answer is being written (`running`) |
-| `POST /api/ask` | Asks `question`. The answer is `application/x-ndjson`: `{ "sources": …, "found": … }` (the articles that can be cited, and how many the search found), `{ "text": … }` for each piece, then `{ "messages": … }`, or `{ "error": … }`. Failures found before the LLM is asked are ordinary JSON errors (400, 409) |
+| `POST /api/ask` | Asks `question`. The answer is `application/x-ndjson`: `{ "after": … }` (the ID of the last message saved before the question, 0 when there is none; a screen that lost the connection finds its answer after it), `{ "sources": …, "found": … }` (the articles that can be cited, and how many the search found), `{ "text": … }` for each piece, then `{ "messages": … }`, or `{ "error": … }`. Failures found before the LLM is asked are ordinary JSON errors (400, 409) |
 | `DELETE /api/ask` | Clears the conversation. Returns the number of messages deleted (`deleted`). 409 while an answer is being written |
