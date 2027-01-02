@@ -350,6 +350,20 @@ test('the reason why the earlier messages could not be loaded goes away when the
   await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
 });
 
+test('the greeting, which begins the conversation, is not shown before the conversation is loaded', async ({ page }) => {
+  let load;
+  const ready = new Promise((resolve) => (load = resolve));
+  await page.route('**/api/ask', async (route) => {
+    await ready;
+    return route.fallback();
+  });
+  await page.goto('/ask');
+  await expect(page.locator('.ask .chat-status')).toBeVisible();
+  await expect(messages(page)).toHaveCount(0);
+  load();
+  await expect(messages(page)).toHaveText([/^Ask me/]);
+});
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');

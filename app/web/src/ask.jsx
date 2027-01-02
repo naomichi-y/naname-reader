@@ -251,7 +251,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
               {more ? (
                 <button type="button" className="link ask-earlier" disabled={earlier.loading} onClick={showEarlier}>{t('ask.earlier')}</button>
               ) : (
-                <ChatMessage role="assistant">{t('ask.greeting')}</ChatMessage>
+                messages && <ChatMessage role="assistant">{t('ask.greeting')}</ChatMessage>
               )}
               {more && earlier.error && <p className="dialog-error" role="alert">{earlier.error}</p>}
               {!messages && !loadError && <p className="chat-status loading"><Spinner />{t('common.loading')}</p>}
