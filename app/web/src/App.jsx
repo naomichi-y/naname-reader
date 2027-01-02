@@ -35,7 +35,10 @@ export default function App() {
   const [articles, setArticles] = useState([]);
   const [next, setNext] = useState(null);
   const [listLoading, setListLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState(null);
+  // The list the articles are of. Another one is drawn once before its load starts, and must not be called empty then
+  const list = useMemo(() => ({ scope, unreadOnly }), [scope, unreadOnly]);
+  const [loadedList, setLoadedList] = useState(null);
+  const [selectedId, setSelectedId] = useState(TILE_SCREENS.includes(initialLocation.scope.type) ? null : initialLocation.articleId);
   const [article, setArticle] = useState(null);
   const [fullLoading, setFullLoading] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
@@ -134,9 +137,12 @@ export default function App() {
     } catch (err) {
       if (seq === requestSeq.current) failAs('list', err);
     } finally {
-      if (seq === requestSeq.current) setListLoading(false);
+      if (seq === requestSeq.current) {
+        setListLoading(false);
+        setLoadedList(list);
+      }
     }
-  }, [scope, unreadOnly, failAs, settle]);
+  }, [list, scope, unreadOnly, failAs, settle]);
 
   useEffect(() => {
     loadArticles();
@@ -510,6 +516,9 @@ export default function App() {
         ? groups.find((g) => g.id === scope.id)?.name || UNCATEGORIZED
         : t('nav.all_articles');
 
+  // The heading keeps its height until the name arrives
+  const titleKnown = feedsLoaded || !['feed', 'category'].includes(scope.type) || scope.id == null;
+
   const changeUnreadOnly = (value) => {
     setUnreadOnly(value);
     localStorage.setItem('unreadOnly', value ? '1' : '0');
@@ -607,6 +616,7 @@ export default function App() {
           onError={fail}
           onIcon={(icon) => setMe((current) => ({ ...current, icon }))}
           groups={groups}
+          feedsLoaded={feedsLoaded}
           onMenu={() => setSidebarOpen(true)}
           onAddFeed={(categoryId) => setAdding({ categoryId })}
           onEdit={setEditing}
@@ -652,10 +662,10 @@ export default function App() {
         <>
           <ArticleList
             scope={scope}
-            title={scopeTitle}
+            title={titleKnown ? scopeTitle : '\u00a0'}
             articles={articles}
             selectedId={selectedId}
-            loading={listLoading}
+            loading={listLoading || loadedList !== list || !feedsLoaded}
             refreshing={refreshing}
             hasFeeds={feeds.length > 0}
             hasMore={Boolean(next)}
