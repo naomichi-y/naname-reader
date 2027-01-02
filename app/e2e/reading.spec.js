@@ -179,9 +179,7 @@ test('the time of reading in "Recently read" is natural in Japanese, also for a 
   read.run(Date.now() - 24 * 60 * 60 * 1000, app.ids.budget);
 
   await page.goto('/history');
-  const meta = page.locator('.list .item .item-meta');
-  await expect(meta.nth(0)).toContainText('閲覧: たった今');
-  await expect(meta.nth(1)).toContainText('閲覧: 昨日');
+  await expect(page.locator('.list .item .item-meta span:last-child')).toHaveText(['閲覧: たった今', '閲覧: 昨日']);
 });
 
 test('an article that is already read can be marked as unread while the time of opening it is still being recorded, and a failure to record it is not reported', async ({ page, app }) => {
