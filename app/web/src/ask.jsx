@@ -194,10 +194,12 @@ export function AskView({ me, onOpenArticle, onMenu }) {
   const fromEnd = useRef(null);
   const showEarlier = async () => {
     setEarlier({ loading: true, error: null });
-    const first = messages[0].id;
+    const first = messages[0];
     try {
-      const page = await api.askMessages(first);
-      if (askStore.get().messages?.[0]?.id === first) {
+      const page = await api.askMessages(first.id);
+      // Cleared in another tab, where the IDs are then used again from 1
+      if (!page.messages.length || page.messages.some((m) => m.at > first.at)) await loadAsk();
+      else if (askStore.get().messages?.[0] === first) {
         if (log.current) fromEnd.current = log.current.scrollHeight - log.current.scrollTop;
         updateAsk((current) => ({ messages: [...page.messages, ...current.messages], more: page.more }));
       }

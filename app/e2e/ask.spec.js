@@ -325,6 +325,19 @@ for (const [name, cleared] of [['were added', false], ['were added after clearin
   });
 }
 
+for (const [name, later] of [['', 0], [' and another one begun', 8]]) {
+  test(`"Show earlier messages" after the conversation was cleared in another tab${name} shows what is saved now`, async ({ page, app }) => {
+    for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+    await page.goto('/ask');
+    await expect(messages(page)).toHaveCount(40);
+    app.db.exec('DELETE FROM ask_messages');
+    for (let i = 1; i <= later; i++) save(app, `Later ${i}`, `Answer ${i}`);
+    await page.getByRole('button', { name: 'Show earlier messages' }).click();
+    await expect(messages(page)).toHaveCount(1 + later * 2);
+    await expect(page.locator('.chat-message', { hasText: /^Question/ })).toHaveCount(0);
+  });
+}
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');
