@@ -97,6 +97,7 @@ const UNFINISHED_CITATION = /\[[\d,\s]*$/;
 
 // Paragraphs and the items of a list, each shown with its own sources
 const BLOCK_BREAK = /(\n\s*\n|\n(?=\s*(?:[•*-]|\d+[.)])\s))/;
+const MAX_HEADING_CHARS = 60;
 const LIST_ITEM = /^\s*(?:[•*-]|\d+[.)])\s/;
 
 // The model cites articles by ID. The citations are taken out of the text, and each article is shown once, below the first block that cites it
@@ -118,7 +119,7 @@ function readAnswer(text, sources) {
       return titles + ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
     }).replace(pieces[i].startsWith('[') ? /^ / : '', '');
     const item = LIST_ITEM.test(shown);
-    const heading = !item && !cited.size && !shown.includes('\n') && pieces[i + 1] === '\n';
+    const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？]\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
     first.forEach((source) => listed.add(source));
     blocks.push({ text: shown, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });

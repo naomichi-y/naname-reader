@@ -56,6 +56,7 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
     '• Old news.Gone article(deleted)',
     '• Mixed [99999].',
   ]);
+  await expect(page.locator('.ask-heading')).toHaveText(['In short:']);
   await expect(page.locator('.ask-block').nth(2).getByRole('button')).toHaveCount(0);
   await shot(page, 'ask');
 });
@@ -91,6 +92,13 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
     '• 費用が減ります。',
     '• “Budget plan”: costs fall.',
   ]);
+});
+
+test('a sentence right before a list is not a heading', async ({ page, app }) => {
+  save(app, 'What matters?', 'The articles do not say.\n• Latency\n• Price');
+  await page.goto('/ask');
+  await expect(page.locator('.ask-item')).toHaveCount(2);
+  await expect(page.locator('.ask-heading')).toHaveCount(0);
 });
 
 test('a source has the thumbnail of its article; without an image, or when it cannot be loaded, only the title', async ({ page, app }) => {
