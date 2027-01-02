@@ -123,7 +123,7 @@ function readAnswer(text, sources) {
     });
     const shown = trimmed ? replaced.trimStart() : replaced;
     const item = LIST_ITEM.test(shown);
-    const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？]\s*$/.test(shown) && pieces[i + 1] === '\n';
+    const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？][)）」』"”']*\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
     first.forEach((source) => listed.add(source));
     blocks.push({ text: shown, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });

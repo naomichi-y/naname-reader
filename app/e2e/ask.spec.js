@@ -110,7 +110,7 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
 });
 
 test('a sentence right before a list is not a heading', async ({ page, app }) => {
-  save(app, 'What matters?', 'The articles do not say.\n• Latency\n• Price');
+  save(app, 'What matters?', 'The articles do not say.\n• Latency\n\n（記事にはない情報です。）\n• Price');
   await page.goto('/ask');
   await expect(page.locator('.ask-item')).toHaveCount(2);
   await expect(page.locator('.ask-heading')).toHaveCount(0);
