@@ -239,6 +239,7 @@ db.exec(`
     at      INTEGER NOT NULL,
     request_id TEXT                     -- Of a question: named by the screen that sent it
   );
+  CREATE INDEX IF NOT EXISTS idx_ask_messages_request ON ask_messages(request_id) WHERE request_id IS NOT NULL;
 `);
 
 // Drop the tables of the X feature (referencing children first)
