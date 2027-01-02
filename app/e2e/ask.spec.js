@@ -39,7 +39,7 @@ const ask = async (page, question) => {
   await page.keyboard.press('Enter');
 };
 
-test('the screen opened from the sidebar shows the saved conversation, with the cited articles numbered from 1 and listed below the paragraph or the list item that cites them; a deleted one is not a link', async ({ page, app }) => {
+test('the screen opened from the sidebar shows the saved conversation, with the titles of the cited articles below the paragraph or the list item that cites them; a deleted one is not a link', async ({ page, app }) => {
   const { lambda, budget } = app.ids;
   save(app, 'What changed?', `Two things [${budget}][${lambda}], and one more [${budget}] [99999].\n\nIn short:\n• Old news [88888].\n• Mixed [${lambda}, 99999].`, [
     sourceOf(app, budget, 'Budget plan for next year'),
@@ -49,12 +49,12 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
   await page.goto('/');
   await row(page).click();
   await expect(page).toHaveURL('/ask');
-  await expect(messages(page)).toHaveText([/^Ask me anything about the articles saved here/, 'What changed?', /^Two things 12, and one more 1 \[99999\]\./]);
+  await expect(messages(page)).toHaveText([/^Ask me anything about the articles saved here/, 'What changed?', /^Two things, and one more \[99999\]\./]);
   await expect(page.locator('.ask-block')).toHaveText([
-    'Two things 12, and one more 1 [99999].1Budget plan for next yearAlpha News2AWS Lambda updateAlpha News',
+    'Two things, and one more [99999].Budget plan for next yearAWS Lambda update',
     'In short:',
-    '• Old news 3.3Gone articleAlpha News (deleted)',
-    '• Mixed 2[99999].2AWS Lambda updateAlpha News',
+    '• Old news.Gone article (deleted)',
+    '• Mixed [99999].AWS Lambda update',
   ]);
   await expect(page.locator('.ask-block').nth(2).getByRole('button')).toHaveCount(0);
   await shot(page, 'ask');
@@ -65,7 +65,7 @@ test('a cited article opens in the full-text dialog over the conversation, with 
   app.db.prepare('UPDATE articles SET full_html = content_html WHERE id = ?').run(lambda);
   save(app, 'What changed?', `The timeout [${lambda}].`, [sourceOf(app, lambda, 'AWS Lambda update')]);
   await page.goto('/ask');
-  await page.getByRole('button', { name: 'Source 1: AWS Lambda update' }).click();
+  await messages(page).getByRole('button', { name: 'AWS Lambda update' }).click();
   const dialog = page.locator('dialog.reader');
   await expect(dialog.locator('h1')).toHaveText('AWS Lambda update');
   await expect(page).toHaveURL(`/ask/articles/${lambda}`);
@@ -88,7 +88,7 @@ test('a question is sent with Enter and replaced by the saved conversation; a fa
   await page.goto('/ask');
   await expect(send(page)).toBeDisabled();
   await ask(page, 'What changed?');
-  await expect(messages(page)).toHaveText([/^Ask me/, 'What changed?', /^The timeout 1\./]);
+  await expect(messages(page)).toHaveText([/^Ask me/, 'What changed?', /^The timeout\./]);
   await expect(page.getByLabel('Question')).toHaveValue('');
 
   await answerWith(page, [{ error: 'No saved article matched the question. Try other words or another period' }]);
@@ -281,13 +281,17 @@ test.describe('on a narrow screen', () => {
   test.use({ viewport: { width: 390, height: 800 } });
 
   test('the conversation and the input fit the width', async ({ page, app }) => {
-    save(app, 'What changed in the serverless world lately, in a few words?', `${'A long answer. '.repeat(40)}[${app.ids.lambda}]`, [sourceOf(app, app.ids.lambda, 'AWS Lambda update')]);
+    save(app, 'What changed in the serverless world lately, in a few words?', `In short:\n• ${'A long answer. '.repeat(40)}[${app.ids.lambda}]`, [sourceOf(app, app.ids.lambda, 'AWS Lambda update with a very long title '.repeat(4))]);
     await page.goto('/ask');
     await expect(messages(page)).toHaveCount(3);
     const box = await send(page).boundingBox();
     expect(box.x + box.width).toBeLessThanOrEqual(390);
     expect(box.y + box.height).toBeLessThanOrEqual(800);
     expect(await page.locator('.ask-log').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    const item = await page.locator('.ask-item').boundingBox();
+    const source = await page.locator('.ask-sources button').first().boundingBox();
+    expect(source.y).toBeGreaterThan(item.y + 20);
+    expect(source.x + source.width).toBeLessThanOrEqual(item.x + item.width + 1);
     await shot(page, 'ask-narrow');
   });
 });

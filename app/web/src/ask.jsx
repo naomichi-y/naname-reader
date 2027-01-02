@@ -59,68 +59,54 @@ async function sendAsk() {
   }
 }
 
-const CITATION = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+const CITATION = /([ \t]?)\[(\d+(?:\s*,\s*\d+)*)\]/g;
 // The end of an answer still being written can be the beginning of a citation
 const UNFINISHED_CITATION = /\[[\d,\s]*$/;
 
 // Paragraphs and the items of a list, each shown with its own sources
 const BLOCK_BREAK = /(\n\s*\n|\n(?=\s*(?:[•*-]|\d+[.)])\s))/;
+const LIST_ITEM = /^\s*(?:[•*-]|\d+[.)])\s/;
 
-// The model cites articles by ID. They are shown numbered from 1, in the order they are cited in the whole answer
+// The model cites articles by ID. The citations are taken out of the text, and their articles are shown below the block
 function readAnswer(text, sources) {
   const byId = new Map(sources.map((source) => [source.id, source]));
-  const numbers = new Map();
-  const numbered = (source) => {
-    if (!numbers.has(source)) numbers.set(source, numbers.size + 1);
-    return { source, number: numbers.get(source) };
-  };
   const pieces = text.split(BLOCK_BREAK);
   const blocks = [];
   for (let i = 0; i < pieces.length; i += 2) {
-    const block = pieces[i];
-    const parts = [];
-    let end = 0;
-    for (const match of block.matchAll(CITATION)) {
-      const ids = match[1].split(',').map(Number);
-      if (!ids.some((id) => byId.has(id))) continue;
-      parts.push(block.slice(end, match.index), ...ids.map((id) => (byId.has(id) ? numbered(byId.get(id)) : `[${id}]`)));
-      end = match.index + match[0].length;
-    }
-    parts.push(block.slice(end));
-    const cited = [...new Map(parts.filter((part) => part.source).map((part) => [part.number, part])).values()].sort((a, b) => a.number - b.number);
-    blocks.push({ parts, cited, apart: i > 0 && pieces[i - 1] !== '\n' });
+    const cited = new Set();
+    const shown = pieces[i].replace(CITATION, (citation, space, list) => {
+      const ids = list.split(',').map(Number);
+      const known = ids.filter((id) => byId.has(id));
+      if (!known.length) return citation;
+      known.forEach((id) => cited.add(byId.get(id)));
+      return ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
+    });
+    const item = LIST_ITEM.test(shown);
+    const heading = !item && !cited.size && !shown.includes('\n') && pieces[i + 1] === '\n';
+    blocks.push({ text: shown, cited: [...cited], kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });
   }
   return blocks;
 }
 
-const openable = (source) => source.available !== false;
-
-function Citation({ source, number, onOpenArticle }) {
-  if (!openable(source)) return <span className="ask-cite" title={source.title}>{number}</span>;
-  return (
-    <button type="button" className="ask-cite" title={source.title} aria-label={t('ask.open_source', { n: number, title: source.title })} onClick={() => onOpenArticle(source)}>
-      {number}
-    </button>
-  );
+function Source({ source, onOpenArticle }) {
+  const hint = `${source.title}\n${source.feed}`;
+  if (source.available === false) return <span title={hint}>{t('ask.source_deleted', { title: source.title })}</span>;
+  return <button type="button" title={hint} onClick={() => onOpenArticle(source)}>{source.title}</button>;
 }
 
 function Answer({ text, sources, writing = false, onOpenArticle }) {
   const blocks = readAnswer(writing ? text.replace(UNFINISHED_CITATION, '') : text, sources);
   return (
     <ChatMessage role="assistant">
-      {blocks.map(({ parts, cited, apart }, i) => (
-        <div key={i} className={apart ? 'ask-block apart' : 'ask-block'}>
-          {parts.map((part, k) => (typeof part === 'string' ? part : <Citation key={k} {...part} onOpenArticle={onOpenArticle} />))}
+      {blocks.map(({ text: shown, cited, kind }, i) => (
+        <div key={i} className={`ask-block ${kind}`.trim()}>
+          {shown}
           {/* The last block can still get more citations while the answer is written */}
           {cited.length > 0 && !(writing && i === blocks.length - 1) && (
             <ul className="ask-sources" aria-label={t('ask.sources')}>
-              {cited.map(({ source, number }) => (
-                <li key={number}>
-                  <span className="ask-cite" aria-hidden="true">{number}</span>
-                  <span>
-                    {openable(source) ? <button type="button" className="link ask-source-title" onClick={() => onOpenArticle(source)}>{source.title}</button> : <span className="ask-source-title">{source.title}</span>}
-                    <small>{openable(source) ? source.feed : t('ask.source_deleted', { feed: source.feed })}</small>
-                  </span>
+              {cited.map((source) => (
+                <li key={source.id}>
+                  <Source source={source} onOpenArticle={onOpenArticle} />
                 </li>
               ))}
             </ul>
