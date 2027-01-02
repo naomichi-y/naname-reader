@@ -4,6 +4,10 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../server/db.js';
 import { stubFetch } from './helpers/fetch.js';
+import { Hono } from 'hono';
+import { installAiApi } from '../server/api-ai.js';
+import { t } from '../server/i18n.js';
+import { setLlmModel } from '../server/settings.js';
 import { askArticles, askMessages, clearAsk, excerpt, findArticles, parsePlan, MAX_ARTICLES, MAX_EXCERPT_CHARS, MAX_HISTORY_EXCHANGES, MAX_KEYWORDS, MAX_OVERVIEW_ARTICLES } from '../server/ask.js';
 import { ChatError } from '../server/chat.js';
 import { usageReport } from '../server/summarize.js';
@@ -34,6 +38,13 @@ const answerReply = (text, finish = 'stop') =>
 const bodyOf = (call) => JSON.parse(call.init.body);
 const answerWith = (plan, text, finish) => stubFetch((_, init) => (JSON.parse(init.body).stream ? answerReply(text, finish) : planReply(plan)));
 const ask = (question = 'What is new in Kubernetes?', options = {}) => askArticles({ question, model: MODEL, onText: () => {}, ...options });
+const api = new Hono();
+installAiApi(api);
+api.onError((err, c) => c.json({ error: err.message }, err.status ?? 500));
+const askRoute = (model = MODEL) => {
+  setLlmModel(model);
+  return api.request('/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: 'What is new?' }) });
+};
 const calls = () => db.prepare('SELECT kind, label, input_tokens, output_tokens, error FROM summary_calls ORDER BY id').all().map((row) => ({ ...row }));
 const everything = { from: null, to: null };
 
@@ -169,7 +180,8 @@ test('the search terms are read from the answer: repeated ones, other types and 
 
 test('when no article matches, and when there are no articles, the question is refused without the calls that are not needed', async () => {
   net = answerWith({ search: true, keywords: ['Kubernetes'] }, 'never');
-  await assert.rejects(ask(), (err) => err.status === 400);
+  const refused = await askRoute();
+  assert.deepEqual([refused.status, (await refused.json()).error], [400, t('ask.no_articles')]);
   assert.equal(net.calls.length, 0);
   article('Budget plan');
   await assert.rejects(ask(), (err) => err.status === 404);

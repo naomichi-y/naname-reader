@@ -225,8 +225,9 @@ function citedSources(text, known) {
   return [...cited.values()];
 }
 
+export const hasArticles = () => Boolean(db.prepare('SELECT 1 FROM articles LIMIT 1').get());
+
 export async function askArticles({ question, model, requestId = null, onSources = () => {}, onText }) {
-  if (!db.prepare('SELECT 1 FROM articles LIMIT 1').get()) throw new HttpError(400, t('ask.no_articles'));
   const { search, ...wanted } = await plan(question, model);
   const articles = search ? await readArticles(await findArticles(wanted), wanted.keywords) : [];
   // Nothing to answer from: the second call would be billed only to say so

@@ -7,7 +7,7 @@ import { parse } from './parse.js';
 import { translateHtml, translateTitle, saveTranslatedBody, failureReason, usageReport as translateUsage } from './translate.js';
 import { summarize, SummaryError, usageReport as summaryUsage, MIN_INPUT_CHARS, MAX_INPUT_CHARS } from './summarize.js';
 import { askArticle, chatMessages, clearChats, ChatError, MAX_QUESTION_CHARS } from './chat.js';
-import { askArticles, askMessages, clearAsk } from './ask.js';
+import { askArticles, askMessages, clearAsk, hasArticles } from './ask.js';
 import { recommendations, refreshRecommendations, hideFeed, unhideFeed, RecommendError } from './recommend.js';
 import { articleRecommendations, refreshArticleRecommendations } from './recommend-articles.js';
 import { getLanguage, getLlmModel, getTranslateEngine, languageName, llmProviderName, sameLanguage, savedIn, NONE } from './settings.js';
@@ -181,6 +181,7 @@ export function installAiApi(api) {
   api.post('/ask', async (c) => {
     const { question, model, requestId } = await questionOf(c);
     if (asking) throw new HttpError(409, t('ask.busy'));
+    if (!hasArticles()) throw new HttpError(400, t('ask.no_articles'));
     asking = true;
     // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
     return ndjson(c, async (send) => {
