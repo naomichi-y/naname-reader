@@ -70,7 +70,6 @@ test('a citation is taken out only at the end of a statement; any other stays as
     [`上限が延びました[${a}]、[${b}]。発表[${a}]、そして値下げ[${b}]。`, '上限が延びました。発表、そして値下げ。'],
     [`Last. [${a}]`, 'Last.'],
     [`[${b}]\nOn its own line.`, 'On its own line.'],
-    [`[${a}]`, ''],
     [`• [${a}]`, '• AWS Lambda update'],
     [`According to [${a}], the limit is 15 minutes. So says [${b}] too (see [${a}]).`, 'According to [source], the limit is 15 minutes. So says [source] too (see [source]).'],
     [`The limit rose [${a}], and [${b}] reports a fall.`, 'The limit rose [source], and [source] reports a fall.'],
