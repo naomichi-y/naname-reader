@@ -722,7 +722,7 @@ test('asking all articles: the saved conversation is returned and cleared; a que
     insert.run('user', 'What is new?', '[]', now);
     insert.run('assistant', `This [${ids.lambda}].`, JSON.stringify([{ id: ids.lambda, title: 'Lambda', feed: 'Alpha' }]), now);
     const { data } = await call('/ask');
-    assert.deepEqual(data.messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ id: ids.lambda, title: 'Lambda', feed: 'Alpha', available: true, image_url: null }]]]);
+    assert.deepEqual(data.messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ id: ids.lambda, title: 'Lambda', feed: 'Alpha', available: true }]]]);
 
     db.exec("UPDATE settings SET value = 'none' WHERE key = 'llm_model'");
     const off = await ask('Why?');

@@ -605,9 +605,8 @@ a { color: var(--accent); }
 .ask-heading { font-weight: 600; }
 .ask-heading + .ask-item { margin-top: 6px; }
 .ask-item { padding-left: 0.65em; text-indent: -0.65em; }
-.ask-sources { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; text-indent: 0; font-size: 12px; line-height: 1.7; white-space: normal; }
+.ask-sources { display: grid; grid-template-columns: minmax(0, 1fr); margin: 2px 0 0; padding: 0; list-style: none; text-indent: 0; font-size: 12px; line-height: 1.7; white-space: normal; }
 .ask-source { display: flex; align-items: center; gap: 8px; max-width: 100%; color: var(--muted); text-align: left; }
-.ask-source-thumb { flex: none; width: 48px; height: 32px; border-radius: 3px; object-fit: cover; background: var(--hover); }
 .ask-source-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask-source-deleted { flex: none; }
 .ask-cite { color: var(--muted); font-size: 12px; }

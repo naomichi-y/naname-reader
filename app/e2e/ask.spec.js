@@ -138,23 +138,6 @@ test('a sentence right before a list is not a heading', async ({ page, app }) =>
   await expect(page.locator('.ask-heading')).toHaveText(['Main vendors (Apple Inc.)']);
 });
 
-test('a source has the thumbnail of its article; without an image, or when it cannot be loaded, only the title', async ({ page, app }) => {
-  const { lambda, budget } = app.ids;
-  const image = app.db.prepare('UPDATE articles SET image_url = ? WHERE id = ?');
-  const gone = Number(app.db.prepare("INSERT INTO articles (feed_id, guid, title, published_at, created_at, image_url) SELECT feed_id, 'broken', 'Broken', 0, 0, 'http://127.0.0.1/broken.png' FROM articles WHERE id = ?").run(lambda).lastInsertRowid);
-  image.run('http://127.0.0.1/thumb.svg', lambda);
-  image.run(null, budget);
-  await page.route('**/thumb.svg', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630"><rect width="1200" height="630" fill="teal"/></svg>' }));
-  await page.route('**/broken.png', (route) => route.fulfill({ status: 404 }));
-  save(app, 'What changed?', `Three things [${lambda}][${budget}][${gone}].`, [sourceOf(app, lambda, 'AWS Lambda update'), sourceOf(app, budget, 'Budget plan'), sourceOf(app, gone, 'Broken')]);
-  await page.goto('/ask');
-  const sources = page.locator('.ask-sources li');
-  await expect(sources).toHaveText(['AWS Lambda update', 'Budget plan', 'Broken']);
-  await expect(page.locator('.ask-sources img')).toHaveCount(1);
-  const box = await sources.first().locator('img').boundingBox();
-  expect([box.width, box.height]).toEqual([48, 32]);
-});
-
 test('a cited article opens in the full-text dialog over the conversation, with its own URL; the browser Back closes it and a reload opens it again', async ({ page, app }) => {
   const { lambda } = app.ids;
   app.db.prepare('UPDATE articles SET full_html = content_html WHERE id = ?').run(lambda);
@@ -347,24 +330,24 @@ test('clearing that is refused because another tab is waiting for an answer show
   await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
 });
 
-test('only the last 20 exchanges are shown at first; the earlier ones are added above without moving what is read, and stay when a question is answered', async ({ page, app }) => {
-  for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+test('only the last 10 exchanges are shown at first; the earlier ones are added above without moving what is read, and stay when a question is answered', async ({ page, app }) => {
+  for (let i = 1; i <= 15; i++) save(app, `Question ${i}`, `Answer ${i}`);
   await page.goto('/ask');
   const earlier = page.getByRole('button', { name: 'Show earlier messages' });
-  await expect(messages(page)).toHaveCount(40);
+  await expect(messages(page)).toHaveCount(20);
   await expect(messages(page).first()).toHaveText('Question 6');
   await earlier.scrollIntoViewIfNeeded();
   const before = (await page.locator('.chat-message', { hasText: /^Question 6$/ }).boundingBox()).y;
   await earlier.click();
-  await expect(messages(page)).toHaveCount(51);
+  await expect(messages(page)).toHaveCount(31);
   await expect(messages(page).nth(1)).toHaveText('Question 1');
   await expect(earlier).toHaveCount(0);
   expect(Math.abs((await page.locator('.chat-message', { hasText: /^Question 6$/ }).boundingBox()).y - before)).toBeLessThan(3);
 
   const last = app.db.prepare('SELECT id, role, content, at FROM ask_messages WHERE id > 12 ORDER BY id').all().map((m) => ({ ...m, sources: [] }));
-  await answerWith(page, [{ messages: [...last, ...exchange('New', 'Done.', { id: 51 })], more: true }]);
+  await answerWith(page, [{ messages: [...last, ...exchange('New', 'Done.', { id: 31 })], more: true }]);
   await ask(page, 'New');
-  await expect(messages(page)).toHaveCount(53);
+  await expect(messages(page)).toHaveCount(33);
   await expect(messages(page).last()).toHaveText('Done.');
 });
 
@@ -374,12 +357,12 @@ for (const [name, cleared] of [['were added', false], ['were added after clearin
     await page.goto('/ask');
     await expect(messages(page)).toHaveCount(11);
     if (cleared) app.db.exec('DELETE FROM ask_messages');
-    for (let i = 1; i <= 25; i++) save(app, `Later ${i}`, `Answer ${i}`);
+    for (let i = 1; i <= 15; i++) save(app, `Later ${i}`, `Answer ${i}`);
     await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
     await expect(page).toHaveURL('/bookmarks');
     await row(page).click();
-    await expect(messages(page).last()).toHaveText('Answer 25');
-    await expect(messages(page)).toHaveCount(40);
+    await expect(messages(page).last()).toHaveText('Answer 15');
+    await expect(messages(page)).toHaveCount(20);
     await expect(messages(page).first()).toHaveText('Later 6');
     await expect(page.getByRole('button', { name: 'Show earlier messages' })).toBeVisible();
   });
@@ -387,9 +370,9 @@ for (const [name, cleared] of [['were added', false], ['were added after clearin
 
 for (const [name, later] of [['', 0], [' and another one begun', 8]]) {
   test(`"Show earlier messages" after the conversation was cleared in another tab${name} shows what is saved now`, async ({ page, app }) => {
-    for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+    for (let i = 1; i <= 15; i++) save(app, `Question ${i}`, `Answer ${i}`);
     await page.goto('/ask');
-    await expect(messages(page)).toHaveCount(40);
+    await expect(messages(page)).toHaveCount(20);
     app.db.exec('DELETE FROM ask_messages');
     for (let i = 1; i <= later; i++) save(app, `Later ${i}`, `Answer ${i}`);
     await page.getByRole('button', { name: 'Show earlier messages' }).click();
@@ -399,7 +382,7 @@ for (const [name, later] of [['', 0], [' and another one begun', 8]]) {
 }
 
 test('"Show earlier messages" works also when the conversation is loaded again meanwhile', async ({ page, app }) => {
-  for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+  for (let i = 1; i <= 15; i++) save(app, `Question ${i}`, `Answer ${i}`);
   let load;
   const ready = new Promise((resolve) => (load = resolve));
   await page.route('**/api/ask?before=*', async (route) => {
@@ -413,17 +396,17 @@ test('"Show earlier messages" works also when the conversation is loaded again m
   const reopened = page.waitForResponse((res) => res.url().endsWith('/api/ask'));
   await row(page).click();
   await reopened;
-  await expect(messages(page)).toHaveCount(40);
+  await expect(messages(page)).toHaveCount(20);
   const first = page.locator('.chat-message', { hasText: /^Question 6$/ });
   await page.locator('.ask-log').evaluate((log) => (log.scrollTop = 0));
   const before = (await first.boundingBox()).y;
   load();
-  await expect(messages(page)).toHaveCount(51);
+  await expect(messages(page)).toHaveCount(31);
   expect(Math.abs((await first.boundingBox()).y - before)).toBeLessThan(40);
 });
 
 test('the reason why the earlier messages could not be loaded goes away when the conversation is cleared', async ({ page, app }) => {
-  for (let i = 1; i <= 25; i++) save(app, `Question ${i}`, `Answer ${i}`);
+  for (let i = 1; i <= 15; i++) save(app, `Question ${i}`, `Answer ${i}`);
   await page.route('**/api/ask?before=*', (route) => route.fulfill({ status: 500, json: { error: 'Broken' } }));
   await page.goto('/ask');
   await page.getByRole('button', { name: 'Show earlier messages' }).click();
