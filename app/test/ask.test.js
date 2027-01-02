@@ -155,6 +155,7 @@ test('when no article matches, and when there are no articles, the question is r
   article('Budget plan');
   await assert.rejects(ask(), (err) => err.status === 404);
   assert.equal(net.calls.length, 1);
+  assert.equal(usageReport().months[0].asks, 1, 'its search was billed, so it is counted');
   assert.deepEqual(askMessages(), []);
 });
 

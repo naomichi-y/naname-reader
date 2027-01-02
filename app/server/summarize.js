@@ -52,7 +52,7 @@ const MONTH_JST = "strftime('%Y-%m', at / 1000, 'unixepoch', '+9 hours')";
 export function usageReport() {
   const rows = db
     .prepare(`
-      SELECT ${MONTH_JST} AS month, model, SUM(kind = 'summary') AS summaries, SUM(kind = 'recommend') AS recommendations, SUM(kind = 'recommend_articles') AS article_recommendations, SUM(kind = 'chat') AS chats, SUM(kind = 'ask') AS asks, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens
+      SELECT ${MONTH_JST} AS month, model, SUM(kind = 'summary') AS summaries, SUM(kind = 'recommend') AS recommendations, SUM(kind = 'recommend_articles') AS article_recommendations, SUM(kind = 'chat') AS chats, SUM(kind = 'ask_search') AS asks, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens
       FROM summary_calls GROUP BY month, model ORDER BY month DESC
     `)
     .all();
