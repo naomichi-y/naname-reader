@@ -57,7 +57,7 @@ test('a question makes two calls: the first turns it into search terms, the seco
   assert.deepEqual(question, { role: 'user', content: 'What is new in Kubernetes?' });
 
   const source = { id: k8s, title: 'Kubernetes 1.40 released', feed: 'Tech feed' };
-  assert.deepEqual(sent, { sources: [source], found: 1 });
+  assert.deepEqual(sent, { sources: [{ ...source, available: true }], found: 1 });
   assert.equal(pieces.length, 1);
   assert.deepEqual(messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ ...source, available: true }]]]);
   assert.deepEqual(calls(), [
@@ -167,7 +167,9 @@ test(`the earlier turns go with the next question, the last ${MAX_HISTORY_EXCHAN
   }
   article('Anything');
   net = answerWith({ search: false, keywords: [] }, 'Shorter [77].');
-  const messages = await ask('Make it shorter');
+  let citable = null;
+  const messages = await ask('Make it shorter', { onSources: (event) => (citable = event.sources) });
+  assert.deepEqual(citable, [{ ...source, available: false }], 'a deleted one is not a link while the answer is being written');
   assert.match(bodyOf(net.calls[0]).messages[1].content, /<conversation>[\s\S]*assistant: a6 \[77\]\n<\/conversation>/);
   const sent = bodyOf(net.calls[1]).messages;
   assert.equal(sent.length, 1 + MAX_HISTORY_EXCHANGES * 2 + 1);

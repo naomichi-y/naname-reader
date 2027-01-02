@@ -68,11 +68,13 @@ const articleExists = db.prepare('SELECT 1 FROM articles WHERE id = ?');
 const recentMessages = (exchanges) =>
   db.prepare('SELECT role, content, sources FROM ask_messages ORDER BY id DESC LIMIT ?').all(exchanges * 2).reverse();
 
+const withAvailable = (source) => ({ ...source, available: Boolean(articleExists.get(source.id)) });
+
 export const askMessages = () =>
   db
     .prepare('SELECT id, role, content, sources, at FROM ask_messages ORDER BY id')
     .all()
-    .map((m) => ({ ...m, sources: JSON.parse(m.sources).map((s) => ({ ...s, available: Boolean(articleExists.get(s.id)) })) }));
+    .map((m) => ({ ...m, sources: JSON.parse(m.sources).map(withAvailable) }));
 
 export const clearAsk = () => Number(db.prepare('DELETE FROM ask_messages').run().changes);
 
@@ -232,7 +234,7 @@ export async function askArticles({ question, model, onSources = () => {}, onTex
   const history = recentMessages(MAX_HISTORY_EXCHANGES);
   const known = new Map(history.flatMap((m) => JSON.parse(m.sources)).map((s) => [s.id, s]));
   for (const { id, title, feed } of articles) known.set(id, { id, title, feed });
-  onSources({ sources: [...known.values()], found: articles.length });
+  onSources({ sources: [...known.values()].map(withAvailable), found: articles.length });
 
   let usage = null;
   try {
