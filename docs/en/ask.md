@@ -53,7 +53,7 @@ The output is at most 2,000 tokens for the search terms and 4,000 for the answer
 
 ## Storage
 
-The `ask_messages` table holds the questions and the answers. An answer is saved with the articles it cites (ID, title, feed name). A number in brackets that is not the ID of an article that was sent is left as text. A question and its answer are saved together once the answer is complete; a failed question saves nothing and goes back to the input field. When only the connection was lost, the server still saves the answer. The screen asks every 3 seconds until it reaches the server, and nothing can be sent until then; it does the same when the conversation cannot be loaded. Once it gets the answer, the question leaves the input field, unless something else was typed there meanwhile. The conversation is not deleted with old articles.
+The `ask_messages` table holds the questions and the answers. An answer is saved with the articles it cites (ID, title, feed name). A number in brackets that is not the ID of an article that was sent is left as text. A question and its answer are saved together once the answer is complete; a failed question saves nothing and goes back to the input field. When only the connection was lost, the server still saves the answer. The screen asks every 3 seconds until it reaches the server, and nothing can be sent until then. Once it gets the answer, the question leaves the input field, unless something else was typed there meanwhile. The conversation is not deleted with old articles.
 
 ## Usage records
 

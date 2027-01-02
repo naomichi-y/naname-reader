@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createStore, useStore } from './store.js';
 import { api } from './api.js';
 import { t } from './i18n.js';
@@ -11,7 +11,7 @@ const ASK_POLL_MS = 3000;
 
 // Kept outside the screen, so that an answer goes on being written while another screen is open.
 // lost: the question that failed last, which the server may have answered all the same. stale: what the server holds is not known since a failure
-const askStore = createStore({ messages: null, running: false, pending: null, clearing: false, lost: null, stale: false, busy: false, error: null, loadError: null, draft: '', changes: 0 });
+const askStore = createStore({ messages: null, running: false, pending: null, clearing: false, lost: null, stale: false, busy: false, error: null, draft: '', changes: 0 });
 const updateAsk = (change) => {
   const current = askStore.get();
   askStore.set({ ...current, ...(typeof change === 'function' ? change(current) : change) });
@@ -29,7 +29,6 @@ async function loadAsk() {
     messages,
     running,
     stale: false,
-    loadError: null,
     ...((answered || (busy && !running)) && { error: null, busy: false }),
     // Left in the input, the answered question would be sent and billed again
     ...(answered && { lost: null, draft: draft.trim() === lost.question ? '' : draft }),
@@ -47,7 +46,7 @@ async function sendAsk() {
   if (!question || blocked(askStore.get())) return;
   // crypto.randomUUID is missing on a plain http address
   const requestId = `${Date.now()}-${Math.random()}`;
-  updateAsk({ error: null, loadError: null, busy: false, lost: null, draft: '', pending: { question, text: '', sources: null, found: 0 } });
+  updateAsk({ error: null, busy: false, lost: null, draft: '', pending: { question, text: '', sources: null, found: 0 } });
   const change = (fields) => updateAsk((ask) => ({ pending: { ...ask.pending, ...fields(ask.pending) } }));
   try {
     const saved = await api.ask(question, requestId, {
@@ -128,12 +127,21 @@ function Answer({ text, sources, writing = false, onOpenArticle }) {
 export function AskView({ me, onOpenArticle, onMenu }) {
   const language = useLanguage();
   const ask = useStore(askStore);
-  const { messages, running, pending, stale, error, loadError, draft } = ask;
+  const { messages, running, pending, stale, error, draft } = ask;
+  const [loadError, setLoadError] = useState(null);
   const input = useRef(null);
   const { log, onScroll, followNext } = useFollowedLog([messages, pending, error, loadError, running, language.loaded]);
 
   useEffect(() => {
-    loadAsk().catch((err) => updateAsk({ stale: true, loadError: err.message }));
+    let current = true;
+    loadAsk().catch((err) => {
+      if (!current) return;
+      updateAsk((ask) => ({ messages: ask.messages ?? [] }));
+      setLoadError(err.message);
+    });
+    return () => {
+      current = false;
+    };
   }, []);
 
   // A question sent before a reload, or in another tab, is still being answered on the server
@@ -207,6 +215,7 @@ export function AskView({ me, onOpenArticle, onMenu }) {
             onDraft={(text) => updateAsk({ draft: text })}
             onSend={() => {
               followNext();
+              setLoadError(null);
               sendAsk();
             }}
           />

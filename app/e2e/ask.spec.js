@@ -199,19 +199,6 @@ test('while the server cannot be reached after a lost connection nothing can be 
   await expect(send(page)).toBeEnabled();
 });
 
-test('a conversation that could not be loaded is asked for again, and nothing can be sent until it is there', async ({ page }) => {
-  const server = { messages: exchange('Mine', 'Done.'), running: false, failing: true };
-  await standIn(page, server, {});
-  await page.goto('/ask');
-  await expect(page.locator('.ask .dialog-error')).toHaveText('Broken');
-  await page.getByLabel('Question').fill('Next');
-  await expect(send(page)).toBeDisabled();
-  server.failing = false;
-  await expect(messages(page).last()).toHaveText('Done.');
-  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
-  await expect(send(page)).toBeEnabled();
-});
-
 test('a question that failed is not taken for answered because the same one was answered before', async ({ page }) => {
   const server = { messages: exchange('Mine', 'Last week.'), running: false, failing: true };
   await standIn(page, server, {
