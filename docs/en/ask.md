@@ -39,7 +39,7 @@ Naname Reader answers a question from all the saved articles, with links to the 
 | Latin letters | Upper and lower case are the same. A term matches from the start of a word, and one of 3 characters or less only as a whole word ("AI" does not match "said") |
 | Period | By the publication time, widened by 14 hours on each side, because the dates the LLM gives have no time zone |
 | Categories left out of Home | Searched too |
-| Load | The articles are read 200 at a time (`SEARCH_BATCH`), with other requests served in between |
+| Load | The articles are read one at a time, and other requests are served every 50 milliseconds (`SEARCH_TURN_MS`) |
 
 ### What is sent for the answer
 

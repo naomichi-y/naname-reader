@@ -21,7 +21,7 @@ const MAX_PLAN_EXCHANGES = 3;
 const MAX_PLAN_ANSWER_CHARS = 1000;
 const PIECE_CHARS = 500;
 const MAX_TITLE_CHARS = 200;
-const SEARCH_BATCH = 200;
+const SEARCH_TURN_MS = 50;
 const PLAN_MAX_TOKENS = 2000;
 const ANSWER_MAX_TOKENS = 4000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -126,30 +126,31 @@ export async function findArticles({ keywords, from, to }) {
       .map((row) => row.id);
   }
   const matchers = keywords.map(matcher);
-  const batch = db.prepare(`
+  const ids = db.prepare('SELECT id FROM articles WHERE published_at BETWEEN ? AND ? ORDER BY id').all(since, until);
+  const read = db.prepare(`
     SELECT a.id, a.title, a.translated_title, a.author, a.snippet, a.summary, a.published_at, COALESCE(a.full_html, a.content_html) AS html, f.title AS feed
-    FROM articles a JOIN feeds f ON f.id = a.feed_id
-    WHERE a.id > ? AND a.published_at BETWEEN ? AND ?
-    ORDER BY a.id LIMIT ${SEARCH_BATCH}
+    FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE a.id = ?
   `);
   const found = [];
   const matched = keywords.map(() => 0);
   let searched = 0;
-  for (let last = 0; ; ) {
-    const rows = batch.all(last, since, until);
-    for (const row of rows) {
-      const title = `${row.title}\n${row.translated_title ?? ''}`;
-      const about = [row.feed, row.author, row.snippet, row.summary].join('\n');
-      const body = withoutTags(row.html);
-      const hits = matchers.map((m) => (m.test(title) ? WEIGHTS.title : m.test(about) ? WEIGHTS.about : m.test(body) ? WEIGHTS.body : 0));
-      hits.forEach((hit, i) => hit && matched[i]++);
-      if (hits.some(Boolean)) found.push({ id: row.id, published: row.published_at, hits });
+  let turnStarted = performance.now();
+  for (const { id } of ids) {
+    // The search runs on the main thread: let other requests in between. By time, because a body can hold millions of characters
+    if (performance.now() - turnStarted >= SEARCH_TURN_MS) {
+      await nextTurn();
+      turnStarted = performance.now();
     }
-    searched += rows.length;
-    if (rows.length < SEARCH_BATCH) break;
-    last = rows.at(-1).id;
-    // SQLite is read on the main thread: let other requests in between
-    await nextTurn();
+    const row = read.get(id);
+    // Deleted since the search began
+    if (!row) continue;
+    searched++;
+    const title = `${row.title}\n${row.translated_title ?? ''}`;
+    const about = [row.feed, row.author, row.snippet, row.summary].join('\n');
+    const body = withoutTags(row.html);
+    const hits = matchers.map((m) => (m.test(title) ? WEIGHTS.title : m.test(about) ? WEIGHTS.about : m.test(body) ? WEIGHTS.body : 0));
+    hits.forEach((hit, i) => hit && matched[i]++);
+    if (hits.some(Boolean)) found.push({ id, published: row.published_at, hits });
   }
   // A keyword that few articles have says more than one that many have
   const rarity = matched.map((n) => Math.log(1 + searched / Math.max(1, n)));

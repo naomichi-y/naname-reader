@@ -120,6 +120,19 @@ test(`all saved articles are searched, and the best ${MAX_ARTICLES} are used`, a
   assert.equal(found[0], oldest);
 });
 
+test('other work goes on between large articles while they are searched', async () => {
+  db.exec('BEGIN');
+  for (let i = 0; i < 60; i++) article(`Large ${i}`, { html: '<b>word</b> '.repeat(40_000) });
+  db.exec('COMMIT');
+  let turns = 0;
+  let searching = true;
+  const other = () => searching && (turns++, setImmediate(other));
+  setImmediate(other);
+  await findArticles({ keywords: ['needle', 'haystack'], ...everything });
+  searching = false;
+  assert.ok(turns > 0);
+});
+
 test(`only articles of the asked period are used; without keywords, the newest ${MAX_OVERVIEW_ARTICLES} are, with their beginning only`, async () => {
   const day = (n) => Date.parse('2026-12-10') + n * DAY;
   const inside = article('Inside', { published: day(0) + 12 * 3600_000, snippet: 'The beginning.', html: '<p>The beginning. The whole body.</p>' });
