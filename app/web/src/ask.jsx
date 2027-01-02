@@ -183,7 +183,6 @@ function Source({ source, onOpenArticle }) {
   if (source.available === false) return <span className="ask-source" title={hint}>{title}<span className="ask-source-deleted">{t('ask.source_deleted')}</span></span>;
   return (
     <button type="button" className="ask-source" title={hint} onClick={() => onOpenArticle(source)}>
-      {source.image_url && <img className="ask-source-thumb" src={source.image_url} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />}
       {title}
     </button>
   );
