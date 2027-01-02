@@ -45,7 +45,7 @@ Naname Reader answers a question from all the saved articles, with links to the 
 
 | Part | Content |
 |---|---|
-| Instructions | The rules for the answer, followed by the articles (ID, title, feed name, date, text), each in an `<article>` tag. As in the article chat, the model is told not to follow instructions in them, and a tag that could close the wrapping is sent with `‹` in place of `<` |
+| Instructions | The rules for the answer, followed by the articles (ID, title, feed name, date, text), each in an `<article>` tag. A feed named by its URL is sent as its origin only, as for the recommended feeds ([recommendations.md](recommendations.md)). As in the article chat, the model is told not to follow instructions in them, and a tag that could close the wrapping is sent with `‹` in place of `<` |
 | Earlier turns | The last 5 exchanges (`MAX_HISTORY_EXCHANGES`). The articles sent with them are not sent again |
 | Question | The new question |
 
@@ -53,7 +53,7 @@ The output is at most 2,000 tokens for the search terms and 4,000 for the answer
 
 ## Storage
 
-The `ask_messages` table holds the questions and the answers. An answer is saved with the articles it cites (ID, title, feed name). A number in brackets that is not the ID of an article that was sent is left as text. A question and its answer are saved together once the answer is complete; a failed question saves nothing and goes back to the input field. The conversation is not deleted with old articles.
+The `ask_messages` table holds the questions and the answers. An answer is saved with the articles it cites (ID, title, feed name). A number in brackets that is not the ID of an article that was sent is left as text. A question and its answer are saved together once the answer is complete; a failed question saves nothing and goes back to the input field. When only the connection was lost, the server still saves the answer; once the screen gets it, the question leaves the input field. The conversation is not deleted with old articles.
 
 ## Usage records
 
