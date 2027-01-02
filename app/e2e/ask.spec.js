@@ -61,56 +61,30 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
   await shot(page, 'ask');
 });
 
-test('taking the citations out of an answer leaves whole sentences: what joins them goes too, and one used as a word becomes the title', async ({ page, app }) => {
+test('a citation is taken out only at the end of a statement; any other stays as a small link, so that no sentence gets a gap', async ({ page, app }) => {
   const { lambda: a, budget: b } = app.ids;
-  save(app, 'What changed?', [
-    `The timeout was raised [${a}], [${b}].`,
-    `Costs fall [${a}] and [${b}]. Prices ([${a}]) too.`,
-    `According to [${a}], the limit is 15 minutes.`,
-    `上限が延びました[${a}]、[${b}]。料金も変わりました[${a}]が、少額です。`,
-    `[${b}]によると、費用は減ります。`,
-    `The limit is 15 minutes, according to [${a}]. Prices fell (see [${b}]).`,
-    `It rose [${a}], [${b}], and [${a}]. It is fast. [${a}] says so.`,
-    `詳細は[${a}]を参照してください。上限の延長[${a}]を発表しました[${b}]ので、増えます。`,
-    `[${a}] The timeout was raised.`,
-    `• [${b}] 費用が減ります。`,
-    `• [${b}]: costs fall.`,
-    `It rose [${a}], and [${b}] reports that prices fell. Both [${a}] and [${b}] say so.`,
-    `It was raised, [${a}] and prices fell. It shipped. [${b}] iOS users get it first. You must opt in [${a}].`,
-    `延びたこと[${a}]が発表されました。[${b}]ところが、料金は上がりました。[${a}]では、次です。一方[${b}]によると、減ります。`,
-    `They fell, while [${a}], published on Monday, says they rose.`,
-    `([${a}]) In parentheses.`,
-    `[${b}]\nOn its own line.`,
-    `Last.\n\n[${a}]`,
-    `[${a}] and [${b}] report that it rose. In 2026, [${b}] reported a fall. It rose and [${a}] AWS cut prices.`,
-    `• [${a}]`,
-  ].join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
+  const cases = [
+    [`The timeout was raised [${a}], [${b}].`, 'The timeout was raised.'],
+    [`Costs fall [${a}] and [${b}]. It rose ([${a}]).`, 'Costs fall. It rose.'],
+    [`It rose [${a}], [${b}], and [${a}]. You must opt now [${a}]; it is late.`, 'It rose. You must opt now; it is late.'],
+    [`上限が延びました[${a}]、[${b}]。発表[${a}]、そして値下げ[${b}]。`, '上限が延びました。発表、そして値下げ。'],
+    [`Last. [${a}]`, 'Last.'],
+    [`[${b}]\nOn its own line.`, 'On its own line.'],
+    [`[${a}]`, ''],
+    [`• [${a}]`, '• AWS Lambda update'],
+    [`According to [${a}], the limit is 15 minutes. So says [${b}] too (see [${a}]).`, 'According to [source], the limit is 15 minutes. So says [source] too (see [source]).'],
+    [`The limit rose [${a}], and [${b}] reports a fall.`, 'The limit rose [source], and [source] reports a fall.'],
+    [`[${a}] and [${b}] found it. In [${a}], AWS said so. [${b}], published on Monday, agrees.`, '[source] and [source] found it. In [source], AWS said so. [source], published on Monday, agrees.'],
+    [`詳細は[${a}]を参照。発表[${b}]によると増えます。[${a}]も同様です。`, '詳細は[source]を参照。発表[source]によると増えます。[source]も同様です。'],
+    [`• [${b}]: costs fall.`, '• [source]: costs fall.'],
+  ];
+  save(app, 'What changed?', cases.map(([answer]) => answer).join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
   await page.goto('/ask');
-  await expect(page.locator('.ask-block')).toHaveCount(21);
-  const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild?.nodeType === Node.TEXT_NODE ? block.firstChild.textContent : ''));
-  expect(text).toEqual([
-    'The timeout was raised.',
-    'Costs fall. Prices too.',
-    'According to “AWS Lambda update”, the limit is 15 minutes.',
-    '上限が延びました。料金も変わりましたが、少額です。',
-    '“Budget plan”によると、費用は減ります。',
-    'The limit is 15 minutes, according to “AWS Lambda update”. Prices fell (see “Budget plan”).',
-    'It rose. It is fast. “AWS Lambda update” says so.',
-    '詳細は“AWS Lambda update”を参照してください。上限の延長を発表しましたので、増えます。',
-    'The timeout was raised.',
-    '• 費用が減ります。',
-    '• “Budget plan”: costs fall.',
-    'It rose, and “Budget plan” reports that prices fell. Both “AWS Lambda update” and “Budget plan” say so.',
-    'It was raised, and prices fell. It shipped. iOS users get it first. You must opt in.',
-    '延びたことが発表されました。ところが、料金は上がりました。では、次です。一方“Budget plan”によると、減ります。',
-    'They fell, while “AWS Lambda update”, published on Monday, says they rose.',
-    'In parentheses.',
-    'On its own line.',
-    'Last.',
-    '',
-    '“AWS Lambda update” and “Budget plan” report that it rose. In 2026, “Budget plan” reported a fall. It rose and AWS cut prices.',
-    '• AWS Lambda update',
-  ]);
+  await expect(page.locator('.ask-block')).toHaveCount(cases.length);
+  const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => [...block.childNodes].filter((node) => node.nodeName !== 'UL').map((node) => node.textContent).join('')));
+  expect(text).toEqual(cases.map(([, shown]) => shown));
+  await page.locator('.ask-cite').first().click();
+  await expect(page.locator('dialog.reader h1')).toHaveText('AWS Lambda update');
 });
 
 test('a long group of citations whose parenthesis is never closed does not freeze the screen', async ({ page, app }) => {

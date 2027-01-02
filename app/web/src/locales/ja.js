@@ -126,7 +126,7 @@ export default {
   'articles.text_error': '本文を取得できませんでした。タイトルの下のアイコンから元記事を開いてご覧ください。',
   'articles.unread_only': '未読のみ',
   'articles.url_copied': 'コピーしました',
-  'ask.cited_title': '「{title}」',
+  'ask.cite': '[出典]',
   'ask.clear': '会話を消去',
   'ask.clear_confirm': 'この会話を消去しますか？記事は残ります。',
   'ask.earlier': '以前の会話を表示',

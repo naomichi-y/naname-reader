@@ -78,7 +78,7 @@ The estimated cost is calculated with the rates of the model used at the time. U
 
 | Part | Content |
 |---|---|
-| Numbers at the top | The number of uses and the estimated cost this month, both for the summaries, the searches for recommended feeds, the AI picks, the chat, and the questions to all articles together |
+| Numbers at the top | The number of uses and the estimated cost this month, both for the summaries, the searches for recommended feeds, the AI picks, the chat, and the questions to all articles together. A question to all articles counts as one use, although it can make two calls; the history lists both |
 | Usage by month | Number of summaries, number of searches for recommended feeds, number of AI picks, number of chat questions, number of questions to all articles, numbers of input and output tokens, and estimated cost. The tokens and the cost are the total of all of them |
 | AI feature history | The latest 100, summaries, searches for recommended feeds, AI picks, chat questions, and questions to all articles together. Date and time, type (Summary / Recommended feeds / Recommended articles / Chat / Question to all articles / Search for a question), target article (the question for questions to all articles; empty except for these, summaries, and chat), numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
 

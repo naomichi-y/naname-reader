@@ -74,26 +74,17 @@ async function sendAsk() {
 }
 
 const IDS = '\\[\\d+(?:\\s*,\\s*\\d+)*\\]';
-const SAYS = '\\s+(?:also\\s+)?(?:says?|said|reports?|reported|shows?|showed|describes?|explains?|notes?|states?|argues?|mentions?|adds?|announce[sd]?)\\b';
 // Each space can be matched in one way only: otherwise a long group without its end takes exponential time
-const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:(?:(?:and|or)(?![ \\t]?${IDS}${SAYS})|と|や|および|または)[ \\t]?)?${IDS})*`;
+const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:(?:and|or|と|や|および|または)[ \\t]?)?${IDS})*`;
 // One or more citations in a row, with what joins them and the parentheses around them
-const CITATIONS = new RegExp(`([ \\t]?)(?:[(（](${CITED})[)）]|(${CITED}))`, 'g');
-// A citation used as a word ("According to [12], …", 「詳細は[12]を参照」) leaves a hole in the sentence when it is taken out.
-// The model is told not to write one, so only what is surely one counts: a title in the middle of a whole sentence is worse
-const LEAD_IN = /\b(?:according to|see|both|(?:reported|described|mentioned|covered|stated|explained|announced|noted|shown) (?:in|by))\s*$/i;
-const CONJUNCTION = /\b(?:and|but|while|that)\s*$/i;
-const SENTENCE_START = /(?:^|[.!?。！？]\s*)$/;
-const SUBJECT = new RegExp(`^(?:${SAYS}|\\s?(?:は|が|では)(?![、，]))`);
-const SUBJECT_PAIR = new RegExp(`^ (?:and|or) ${IDS}${SAYS}`);
-const SOURCE_PHRASE = /^\s?(?:によ(?:ると|れば)|を(?:参照|ご覧))/;
-function usedAsWord(before, after) {
-  const line = before.replace(/^\s*(?:[•*-]|\d+[.)])\s*/, '');
-  if (LEAD_IN.test(line) || SOURCE_PHRASE.test(after)) return true;
-  if (!line.trim() && /^\s*[:：]/.test(after)) return true;
-  if (CONJUNCTION.test(line) && /^[\s,]*\p{Ll}/u.test(after)) return true;
-  return (SENTENCE_START.test(line) || /[,、，]\s*$/.test(line)) && (SUBJECT.test(after) || SUBJECT_PAIR.test(after));
-}
+const CITATIONS = new RegExp(`([ \\t]?)([(（]${CITED}[)）]|${CITED})`, 'g');
+// Only a citation at the end of a statement is taken out. Any other may be a word of its sentence ("According to [12], …"),
+// which cannot be told for sure: it becomes a small link, which reads well either way
+const STATEMENT_END = /^[ \t]*(?:$|[\n.,;:!?。、，．；：！？)）」』])/;
+const LINE_END = /^[ \t]*(?:$|[\n)）」』])/;
+const STATEMENT_START = /(?:^\s*(?:[•*-]|\d+[.)])?|[.,;:!?。、，．；：！？])\s*$/;
+const UNFINISHED_PHRASE = /(?:\b(?:according to|see|via|in|on|at|for|from|by|per|of|to|with|than|as|both|and|or|but|while|that)|[はがを])\s*$/i;
+const endsStatement = (before, after) => STATEMENT_END.test(after) && !UNFINISHED_PHRASE.test(before) && (LINE_END.test(after) || !STATEMENT_START.test(before));
 // The end of an answer still being written can be the beginning of a citation
 const UNFINISHED_CITATION = /\[[\d,\s]*$/;
 
@@ -102,7 +93,7 @@ const BLOCK_BREAK = /(\n\s*\n|\n(?=\s*(?:[•*-]|\d+[.)])\s))/;
 const MAX_HEADING_CHARS = 60;
 const LIST_ITEM = /^\s*(?:[•*-]|\d+[.)])\s/;
 
-// The model cites articles by ID. The citations are taken out of the text, and each article is shown once, below the first block that cites it
+// The model cites articles by ID. The text is shown without them where they end a statement, and each article is shown once, below the first block that cites it
 function readAnswer(text, sources) {
   const byId = new Map(sources.map((source) => [source.id, source]));
   const pieces = text.split(BLOCK_BREAK);
@@ -110,27 +101,32 @@ function readAnswer(text, sources) {
   const listed = new Set();
   for (let i = 0; i < pieces.length; i += 2) {
     const cited = new Set();
-    let trimmed = false;
-    const replaced = pieces[i].replace(CITATIONS, (citation, space, inParentheses, bare, at) => {
-      const ids = (inParentheses ?? bare).match(/\d+/g).map(Number);
+    const parts = [];
+    let end = 0;
+    for (const { 0: citation, 1: space, 2: group, index } of pieces[i].matchAll(CITATIONS)) {
+      const ids = group.match(/\d+/g).map(Number);
       const known = ids.filter((id) => byId.has(id));
-      if (!known.length) return citation;
+      if (!known.length) continue;
       known.forEach((id) => cited.add(byId.get(id)));
-      const after = pieces[i].slice(at + citation.length);
-      const asWord = bare && usedAsWord(pieces[i].slice(0, at), after);
-      const titles = asWord ? space + [...new Set(known)].map((id) => t('ask.cited_title', { title: byId.get(id).title })).join(', ') : '';
-      const shown = titles + ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
-      if (at === 0 && !shown) trimmed = true;
-      return shown;
-    });
+      parts.push(pieces[i].slice(end, index));
+      end = index + citation.length;
+      if (endsStatement(pieces[i].slice(0, index), pieces[i].slice(end))) {
+        parts.push(...ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`));
+        continue;
+      }
+      parts.push(space);
+      for (const part of group.split(/(\[[^\]]*\])/)) parts.push(...(part.startsWith('[') ? part.match(/\d+/g).map((id) => byId.get(Number(id)) ?? `[${id}]`) : [part]));
+    }
+    parts.push(pieces[i].slice(end));
+    if (parts.length === 2 && !parts[0]) parts[1] = parts[1].trimStart();
+    const shown = parts.map((part) => (typeof part === 'string' ? part : part.title)).join('');
     const item = LIST_ITEM.test(pieces[i]);
     // An item that was nothing but citations would be an empty bullet
-    const empty = item && cited.size && !/[\p{L}\p{N}]/u.test(replaced.replace(LIST_ITEM, ''));
-    const shown = empty ? `${replaced.trimEnd()} ${[...cited].map(({ title }) => title).join(', ')}` : trimmed ? replaced.trimStart() : replaced;
+    if (item && cited.size && !/[\p{L}\p{N}]/u.test(shown.replace(LIST_ITEM, ''))) parts.push(` ${[...cited].map(({ title }) => title).join(', ')}`);
     const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？]\s*$|^\s*[(（「『"“'].*[.。!！?？][)）」』"”']+\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
     first.forEach((source) => listed.add(source));
-    blocks.push({ text: shown, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });
+    blocks.push({ parts, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });
   }
   return blocks;
 }
@@ -148,13 +144,18 @@ function Source({ source, onOpenArticle }) {
   );
 }
 
+function Citation({ source, onOpenArticle }) {
+  if (source.available === false) return <span className="ask-cite" title={source.title}>{t('ask.cite')}</span>;
+  return <button type="button" className="ask-cite" title={source.title} onClick={() => onOpenArticle(source)}>{t('ask.cite')}</button>;
+}
+
 function Answer({ text, sources, writing = false, onOpenArticle }) {
   const blocks = readAnswer(writing ? text.replace(UNFINISHED_CITATION, '') : text, sources);
   return (
     <ChatMessage role="assistant">
-      {blocks.map(({ text: shown, cited, kind }, i) => (
+      {blocks.map(({ parts, cited, kind }, i) => (
         <div key={i} className={`ask-block ${kind}`.trim()}>
-          {shown}
+          {parts.map((part, j) => (typeof part === 'string' ? part : <Citation key={j} source={part} onOpenArticle={onOpenArticle} />))}
           {/* The last block can still get more citations while the answer is written */}
           {cited.length > 0 && !(writing && i === blocks.length - 1) && (
             <ul className="ask-sources" aria-label={t('ask.sources')}>
