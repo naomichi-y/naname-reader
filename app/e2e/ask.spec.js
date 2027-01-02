@@ -82,6 +82,9 @@ test('a citation is taken out only at the end of a statement; any other stays as
     [`The best articles are [${a}] and [${b}]. It fell ([${a}], published Monday; e.g. [${b}]).`, 'The best articles are [source] and [source]. It fell ([source], published Monday; e.g. [source]).'],
     [`詳細は記事[${a}]。「[${b}]」です。`, '詳細は記事[source]。「[source]」です。'],
     [`Latest reports\n[${a}]: costs fall.`, 'Latest reports\n[source]: costs fall.'],
+    [`He said "costs fall" [${a}]. AWS released reports [${b}].`, 'He said "costs fall". AWS released reports.'],
+    [`Meanwhile [${a}] "strongly" denies it, see "[${b}]".`, 'Meanwhile [source] "strongly" denies it, see "[source]".'],
+    [`料金は上がったが[${a}]、利用は増えた[${b}]。`, '料金は上がったが、利用は増えた。'],
     [`• [${b}]: costs fall.`, '• [source]: costs fall.'],
   ];
   save(app, 'What changed?', cases.map(([answer]) => answer).join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);

@@ -80,11 +80,11 @@ const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:(?:and|or|と|や|お
 const CITATIONS = new RegExp(`([ \\t]?)([(（]${CITED}[)）]|${CITED})`, 'g');
 // Only a citation at the end of a statement is taken out. Any other may be a word of its sentence ("According to [12], …"),
 // which cannot be told for sure: it becomes a small link, which reads well either way
-const STATEMENT_END = /^[ \t]*(?:$|[\n.,;:!?。、，．；：！？)）」』”"])/;
+const STATEMENT_END = /^(?:"|[ \t]*(?:$|[\n.,;:!?。、，．；：！？)）」』”]))/;
 const LINE_END = /^[ \t]*(?:$|[\n)）」』])/;
 const ALONE = /(?:^|\n)[ \t]*(?:(?:[•*-]|\d+[.)])[ \t]*)?$/;
 // After these a citation begins something, or completes it
-const OPENED = /(?:^|[\n(（「『“"'[,;:、，；：]|\b(?:e\.g\.|i\.e\.|according to|see|via|in|on|at|for|from|by|per|of|to|with|than|as|both|and|or|but|while|that|is|are|was|were|be|includes?|articles?|reports?|sources?)|[はがを]|記事|出典)[ \t]*$/i;
+const OPENED = /(?:^|[\n(（「『“[,;:、，；：]|(?:^|[\s(（「『“])["']|\b(?:e\.g\.|i\.e\.|according to|see|via|in|on|at|for|from|by|per|of|to|with|than|as|both|and|or|but|while|that|is|are|was|were|be|includes?|(?:see|in|from|by|per|to) (?:the )?(?:article|report|source)s?)|[はを]|(?<![ただるいす])が|記事|出典)[ \t]*$/i;
 const SENTENCE_END = /(?:^\s*(?:[•*-]|\d+[.)])|[.!?。．！？][)）」』”"']*)\s*$/;
 function endsStatement(before, after) {
   if (ALONE.test(before) && /^[ \t]*(?:$|\n)/.test(after)) return true;
