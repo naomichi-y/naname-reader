@@ -57,6 +57,7 @@ const chatFailure = (err) =>
 
 const answering = new Set();
 let asking = false;
+const MAX_REQUEST_ID_CHARS = 100;
 const translating = new Map();
 
 // Even when the excerpt and full-text translations are requested at the same time, the title is translated only once
@@ -129,7 +130,7 @@ async function questionOf(c) {
   if (model === NONE) throw new HttpError(400, t('chat.no_model'));
   if (!question) throw new HttpError(400, t('chat.no_question'));
   if (question.length > MAX_QUESTION_CHARS) throw new HttpError(400, t('chat.too_long', { n: MAX_QUESTION_CHARS }));
-  return { question, model };
+  return { question, model, requestId: typeof body.request_id === 'string' ? body.request_id.slice(0, MAX_REQUEST_ID_CHARS) : null };
 }
 
 export function installAiApi(api) {
@@ -178,13 +179,13 @@ export function installAiApi(api) {
   api.get('/ask', (c) => c.json({ messages: askMessages(), running: asking }));
 
   api.post('/ask', async (c) => {
-    const { question, model } = await questionOf(c);
+    const { question, model, requestId } = await questionOf(c);
     if (asking) throw new HttpError(409, t('ask.busy'));
     asking = true;
     // The answer is finished and saved even when the browser goes away partway: what was generated is billed either way
     return ndjson(c, async (send) => {
       try {
-        const messages = await askArticles({ question, model, onStart: send, onSources: send, onText: (delta) => send({ text: delta }) });
+        const messages = await askArticles({ question, model, requestId, onSources: send, onText: (delta) => send({ text: delta }) });
         await send({ messages });
       } catch (err) {
         await send({ error: chatFailure(err).message });

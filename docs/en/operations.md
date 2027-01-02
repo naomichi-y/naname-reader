@@ -282,6 +282,6 @@ The SQLite tables are as follows. They are defined in `app/server/db.js`.
 | `translate_calls` | The record of translations (translation engine, number of characters, number of requests. For the LLM, also the model and the input and output token counts) |
 | `summary_calls` | The record of summaries, searches for recommended feeds, AI picks, chat questions, and questions to all articles requested from the LLM (kind, model, input and output token counts) |
 | `chat_messages` | The saved chat of each article (article, `user` or `assistant`, text, time). Deleted with the article |
-| `ask_messages` | The conversation of the questions to all articles (`user` or `assistant`, text, the cited articles, time; [ask.md](ask.md)) |
+| `ask_messages` | The conversation of the questions to all articles (`user` or `assistant`, text, the cited articles, time, the name the screen gave a question; [ask.md](ask.md)) |
 
 The tables from when the X feature existed (`x_keywords`, `x_posts`, `x_api_calls`) are deleted at startup.

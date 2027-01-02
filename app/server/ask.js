@@ -62,7 +62,7 @@ ${articles}
 // A cut can leave half of an emoji, which an API may refuse: toWellFormed replaces it
 const inert = (text) => String(text ?? '').toWellFormed().replace(/<(?=\s*\/?\s*(?:articles?|title|feed|date|conversation|question)\b)/gi, '‹');
 
-const insertMessage = db.prepare('INSERT INTO ask_messages (role, content, sources, at) VALUES (?, ?, ?, ?)');
+const insertMessage = db.prepare('INSERT INTO ask_messages (role, content, sources, at, request_id) VALUES (?, ?, ?, ?, ?)');
 const articleExists = db.prepare('SELECT 1 FROM articles WHERE id = ?');
 
 const recentMessages = (exchanges) =>
@@ -72,7 +72,7 @@ const withAvailable = (source) => ({ ...source, available: Boolean(articleExists
 
 export const askMessages = () =>
   db
-    .prepare('SELECT id, role, content, sources, at FROM ask_messages ORDER BY id')
+    .prepare('SELECT id, role, content, sources, at, request_id FROM ask_messages ORDER BY id')
     .all()
     .map((m) => ({ ...m, sources: JSON.parse(m.sources).map(withAvailable) }));
 
@@ -224,10 +224,8 @@ function citedSources(text, known) {
   return [...cited.values()];
 }
 
-export async function askArticles({ question, model, onStart = () => {}, onSources = () => {}, onText }) {
+export async function askArticles({ question, model, requestId = null, onSources = () => {}, onText }) {
   if (!db.prepare('SELECT 1 FROM articles LIMIT 1').get()) throw new HttpError(400, t('ask.no_articles'));
-  // A screen that loses the connection finds its answer among the messages after this one
-  onStart({ after: db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM ask_messages').get().id });
   const { search, ...wanted } = await plan(question, model);
   const articles = search ? await readArticles(await findArticles(wanted), wanted.keywords) : [];
   // Nothing to answer from: the second call would be billed only to say so
@@ -254,8 +252,9 @@ export async function askArticles({ question, model, onStart = () => {}, onSourc
     if (!result.text) throw new ChatError(t('chat.empty'));
     const now = Date.now();
     transaction(() => {
-      insertMessage.run('user', question, '[]', now);
-      insertMessage.run('assistant', result.text, JSON.stringify(citedSources(result.text, known)), now);
+      // A screen that lost the connection finds its question by this ID
+      insertMessage.run('user', question, '[]', now, requestId);
+      insertMessage.run('assistant', result.text, JSON.stringify(citedSources(result.text, known)), now, null);
     });
     recordCall({ kind: 'ask', label: question, model, usage });
     return askMessages();

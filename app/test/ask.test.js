@@ -175,11 +175,8 @@ test(`the earlier turns go with the next question, the last ${MAX_HISTORY_EXCHAN
   article('Anything');
   net = answerWith({ search: false, keywords: [] }, 'Shorter [77].');
   let citable = null;
-  const last = askMessages().at(-1).id;
-  let started = null;
-  const messages = await ask('Make it shorter', { onStart: (event) => (started = event), onSources: (event) => (citable = event.sources) });
-  assert.deepEqual(started, { after: last }, 'the saved exchange comes after this message');
-  assert.equal(messages.at(-2).id > last, true);
+  const messages = await ask('Make it shorter', { requestId: 'r1', onSources: (event) => (citable = event.sources) });
+  assert.deepEqual(messages.slice(-3).map((m) => m.request_id), [null, 'r1', null], 'the question is saved with the ID the screen gave it');
   assert.deepEqual(citable, [{ ...source, available: false }], 'a deleted one is not a link while the answer is being written');
   assert.match(bodyOf(net.calls[0]).messages[1].content, /<conversation>[\s\S]*assistant: a6 \[77\]\n<\/conversation>/);
   const sent = bodyOf(net.calls[1]).messages;

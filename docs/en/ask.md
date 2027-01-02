@@ -63,6 +63,6 @@ The two calls are recorded in `summary_calls` with the kinds `ask_search` and `a
 
 | Method and path | Content |
 |---|---|
-| `GET /api/ask` | The conversation (`messages`; each has `id`, `role`, `content`, `at`, and `sources`: `id`, `title`, `feed`, and whether the article still exists, `available`), and whether an answer is being written (`running`) |
-| `POST /api/ask` | Asks `question`. The answer is `application/x-ndjson`: `{ "after": … }` (the ID of the last message saved before the question, 0 when there is none; a screen that lost the connection finds its answer after it), `{ "sources": …, "found": … }` (the articles that can be cited, and how many the search found), `{ "text": … }` for each piece, then `{ "messages": … }`, or `{ "error": … }`. Failures found before the LLM is asked are ordinary JSON errors (400, 409) |
+| `GET /api/ask` | The conversation (`messages`; each has `id`, `role`, `content`, `at`, `request_id`, and `sources`: `id`, `title`, `feed`, and whether the article still exists, `available`), and whether an answer is being written (`running`) |
+| `POST /api/ask` | Asks `question`. `request_id` is a name the screen gives the question: it is saved with it, so that a screen that lost the connection can tell whether its question was answered. The answer is `application/x-ndjson`: `{ "sources": …, "found": … }` (the articles that can be cited, and how many the search found), `{ "text": … }` for each piece, then `{ "messages": … }`, or `{ "error": … }`. Failures found before the LLM is asked are ordinary JSON errors (400, 409) |
 | `DELETE /api/ask` | Clears the conversation. Returns the number of messages deleted (`deleted`). 409 while an answer is being written |

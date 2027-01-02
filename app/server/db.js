@@ -236,7 +236,8 @@ db.exec(`
     role    TEXT NOT NULL,              -- user / assistant
     content TEXT NOT NULL,              -- An answer cites articles by ID, as in [123]
     sources TEXT NOT NULL DEFAULT '[]', -- The cited articles (JSON: id, title, feed), kept after an article is deleted
-    at      INTEGER NOT NULL
+    at      INTEGER NOT NULL,
+    request_id TEXT                     -- Of a question: named by the screen that sent it
   );
 `);
 

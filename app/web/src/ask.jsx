@@ -24,7 +24,7 @@ async function loadAsk() {
   const { changes: latest, lost, busy, draft } = askStore.get();
   // An answer that arrived, or a deletion, meanwhile is newer than this response
   if (latest !== changes) return;
-  const answered = lost && lost.after !== null && messages.some((m) => m.role === 'user' && m.id > lost.after && m.content === lost.question);
+  const answered = lost && messages.some((m) => m.request_id === lost.requestId);
   updateAsk({
     messages,
     running,
@@ -44,17 +44,18 @@ function failed(err, fields) {
 async function sendAsk() {
   const question = askStore.get().draft.trim();
   if (!question || blocked(askStore.get())) return;
-  updateAsk({ error: null, busy: false, lost: null, draft: '', pending: { question, text: '', after: null, sources: null, found: 0 } });
+  // crypto.randomUUID is missing on a plain http address
+  const requestId = `${Date.now()}-${Math.random()}`;
+  updateAsk({ error: null, busy: false, lost: null, draft: '', pending: { question, text: '', sources: null, found: 0 } });
   const change = (fields) => updateAsk((ask) => ({ pending: { ...ask.pending, ...fields(ask.pending) } }));
   try {
-    const saved = await api.ask(question, {
-      onStart: ({ after }) => change(() => ({ after })),
+    const saved = await api.ask(question, requestId, {
       onSources: ({ sources, found }) => change(() => ({ sources, found })),
       onText: (delta) => change((current) => ({ text: current.text + delta })),
     });
     updateAsk((ask) => ({ messages: saved, running: false, pending: null, changes: ask.changes + 1 }));
   } catch (err) {
-    failed(err, ({ pending, draft }) => ({ running: false, pending: null, lost: { question, after: pending.after }, draft: draft || question }));
+    failed(err, ({ draft }) => ({ running: false, pending: null, lost: { question, requestId }, draft: draft || question }));
   }
 }
 

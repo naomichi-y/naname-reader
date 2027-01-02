@@ -282,6 +282,6 @@ SQLite のテーブルは次のとおりです。定義は `app/server/db.js` �
 | `translate_calls` | 翻訳の記録（翻訳エンジン、文字数、通信回数。LLM ではモデルと入出力のトークン数も） |
 | `summary_calls` | LLM に頼んだ要約、おすすめフィードの検索、AI のおすすめ、チャットの質問、全記事への質問の記録（種別、モデル、入出力のトークン数） |
 | `chat_messages` | 記事ごとの保存済みのチャット（記事、`user` か `assistant`、本文、時刻）。記事と一緒に消える |
-| `ask_messages` | 全記事への質問の会話（`user` か `assistant`、本文、出典の記事、時刻。[ask.md](ask.md)） |
+| `ask_messages` | 全記事への質問の会話（`user` か `assistant`、本文、出典の記事、時刻、画面が質問に付けた名前。[ask.md](ask.md)） |
 
 X の機能があったころのテーブル（`x_keywords`、`x_posts`、`x_api_calls`）は、起動時に消します。

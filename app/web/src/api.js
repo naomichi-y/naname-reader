@@ -74,11 +74,10 @@ async function askChat(id, question, onText) {
   return messages;
 }
 
-async function ask(question, { onStart, onSources, onText }) {
+async function ask(question, requestId, { onSources, onText }) {
   const interrupted = t('ask.interrupted');
   let messages = null;
-  await readEvents('/ask', { question }, interrupted, (event) => {
-    if (event.after !== undefined) onStart(event);
+  await readEvents('/ask', { question, request_id: requestId }, interrupted, (event) => {
     if (event.sources) onSources(event);
     if (event.text) onText(event.text);
     if (event.messages) messages = event.messages;

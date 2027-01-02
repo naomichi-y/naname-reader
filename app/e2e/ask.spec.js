@@ -16,12 +16,15 @@ const answerWith = (page, lines, onAsked = () => {}) =>
     onAsked();
     return route.fulfill(ndjson(lines));
   });
-const exchange = (question, answer, id = 1) => [{ id, role: 'user', content: question, sources: [] }, { id: id + 1, role: 'assistant', content: answer, sources: [] }];
+const exchange = (question, answer, { id = 1, request = null } = {}) => [{ id, role: 'user', content: question, sources: [], request_id: request }, { id: id + 1, role: 'assistant', content: answer, sources: [] }];
 // Stands in for the whole server: GET answers with the state, the others with what the test gives
 const standIn = async (page, state, { onPost, onDelete }) =>
   page.route('**/api/ask', async (route) => {
     const method = route.request().method();
-    if (method === 'POST') return route.fulfill(await onPost());
+    if (method === 'POST') {
+      const reply = await onPost(route.request().postDataJSON().request_id);
+      return reply ? route.fulfill(reply) : route.abort();
+    }
     if (method === 'DELETE') return route.fulfill(await onDelete());
     if (state.down) return route.abort();
     if (state.failing) return route.fulfill({ status: 500, json: { error: 'Broken' } });
@@ -155,13 +158,13 @@ test('a question refused because another tab is waiting for an answer shows that
   await expect(page.getByLabel('Question')).toHaveValue('Mine');
 });
 
-for (const [name, before] of [['', []], [' also when another tab cleared the conversation meanwhile', exchange('Old', 'Old answer.', 7)]]) {
+for (const [name, before, reply] of [['', [], ndjson([{ text: 'Do' }])], [' also when nothing of the answer had arrived', [], null], [' also when another tab cleared the conversation meanwhile', exchange('Old', 'Old answer.', { id: 7 }), ndjson([{ text: 'Do' }])]]) {
   test(`an answer that was saved although the connection was lost is shown, and its question leaves the input${name}`, async ({ page }) => {
     const server = { messages: before, running: false };
     await standIn(page, server, {
-      onPost: () => {
-        server.messages = exchange('Mine', 'Done.');
-        return ndjson([{ after: 0 }, { text: 'Do' }]);
+      onPost: (request) => {
+        server.messages = exchange('Mine', 'Done.', { request });
+        return reply;
       },
     });
     await page.goto('/ask');
@@ -177,10 +180,10 @@ test('while the server cannot be reached after a lost connection nothing can be 
   let drop;
   const dropped = new Promise((resolve) => (drop = resolve));
   await standIn(page, server, {
-    onPost: async () => {
+    onPost: async (request) => {
       await dropped;
-      Object.assign(server, { messages: exchange('Mine', 'Done.'), down: true });
-      return ndjson([{ after: 0 }, { text: 'Do' }]);
+      Object.assign(server, { messages: exchange('Mine', 'Done.', { request }), down: true });
+      return ndjson([{ text: 'Do' }]);
     },
   });
   await page.goto('/ask');
@@ -201,7 +204,7 @@ test('a question that failed is not taken for answered because the same one was 
   await standIn(page, server, {
     onPost: () => {
       server.failing = false;
-      return ndjson([{ after: 2 }, { error: 'The model failed' }]);
+      return ndjson([{ error: 'The model failed' }]);
     },
   });
   await page.goto('/ask');
@@ -224,7 +227,7 @@ test('clearing that is refused because another tab is waiting for an answer show
   await page.getByRole('button', { name: 'Clear conversation' }).click();
   await expect(page.locator('.ask .dialog-error')).toContainText('still being written');
   await expect(page.locator('.ask .chat-status')).toBeVisible();
-  Object.assign(server, { messages: [...server.messages, ...exchange('New', 'Done.', 3)], running: false });
+  Object.assign(server, { messages: [...server.messages, ...exchange('New', 'Done.', { id: 3 })], running: false });
   await expect(messages(page).last()).toHaveText('Done.');
   await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
 });
