@@ -139,20 +139,28 @@ function readAnswer(text, sources) {
       if (endsStatement(pieces[i].slice(0, index), pieces[i].slice(end))) {
         const unknown = ids.filter((id) => !byId.has(id));
         parts.push(...unknown.map((id) => `${space}[${id}]`));
-        if (index === 0 && !unknown.length) leads = true;
+        if (unknown.length) continue;
+        const before = pieces[i].slice(0, index);
+        if (!before.trim()) leads = true;
+        // A line that held nothing else goes with its line break
+        if (/(?:^|\n)$/.test(before)) end += pieces[i].slice(end).match(/^[ \t]*\n|/)[0].length;
         continue;
       }
       parts.push(space);
       for (const part of group.split(/(\[[^\]]*\])/)) parts.push(...(part.startsWith('[') ? part.match(/\d+/g).map((id) => byId.get(Number(id)) ?? `[${id}]`) : [part]));
     }
     parts.push(pieces[i].slice(end));
-    if (leads) parts[1] = parts[1].trimStart();
+    for (let j = 0; leads && typeof parts[j] === 'string'; j++) {
+      parts[j] = parts[j].trimStart();
+      if (parts[j]) break;
+    }
     const shown = parts.map((part) => (typeof part === 'string' ? part : part.title)).join('');
     const item = LIST_ITEM.test(pieces[i]);
     // An item that was nothing but citations would be an empty bullet
     if (item && cited.size && !/[\p{L}\p{N}]/u.test(shown.replace(/^\s*(?:[•*-]|\d+[.)])(?:\s|$)/, ''))) parts.push(` ${[...cited].map(({ title }) => title).join(', ')}`);
     const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？][」』"”']*\s*$|^\s*[(（].*[.。!！?？][)）]\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));
+    if (cited.size && !first.length && !shown.trim()) continue;
     first.forEach((source) => listed.add(source));
     blocks.push({ parts, cited: first, kind: item ? 'ask-item' : heading ? 'ask-heading' : '' });
   }

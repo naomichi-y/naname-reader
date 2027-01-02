@@ -85,6 +85,8 @@ test('a citation is taken out only at the end of a statement; any other stays as
     [`He said "costs fall" [${a}]. AWS released reports [${b}].`, 'He said "costs fall". AWS released reports.'],
     [`Meanwhile [${a}] "strongly" denies it, see "[${b}]".`, 'Meanwhile [source] "strongly" denies it, see "[source]".'],
     [`料金は上がったが[${a}]、利用は増えた[${b}]。`, '料金は上がったが、利用は増えた。'],
+    [`It rose.\n[${a}]\nIt fell.`, 'It rose.\nIt fell.'],
+    [`  [${a}]\n[${b}]\nIt fell.`, 'It fell.'],
     [`• [${b}]: costs fall.`, '• [source]: costs fall.'],
   ];
   save(app, 'What changed?', cases.map(([answer]) => answer).join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
@@ -117,6 +119,13 @@ test('citations without their closing bracket do not freeze an answer while it i
   await page.goto('/ask');
   await ask(page, 'What changed?');
   await expect(messages(page).last()).toHaveText(/^Broken .*text\. The timeout rose$/, { timeout: 5000 });
+});
+
+test('a paragraph of nothing but articles already listed leaves no gap', async ({ page, app }) => {
+  const { lambda } = app.ids;
+  save(app, 'What changed?', `It rose [${lambda}].\n\n[${lambda}]\n\nNext`, [sourceOf(app, lambda, 'AWS Lambda update')]);
+  await page.goto('/ask');
+  await expect(page.locator('.ask-block')).toHaveText([/^It rose\./, 'Next']);
 });
 
 test('a sentence right before a list is not a heading', async ({ page, app }) => {
