@@ -180,7 +180,7 @@ export default {
   'feeds.stale_warning': 'No new articles for {months}+ months (latest: {date})',
   'feeds.title': 'Feeds',
   'feeds.uncategorized': 'Uncategorized',
-  'history.empty': 'No articles read yet. An article you open is listed here, the last one opened first.',
+  'history.empty': 'No articles read yet. An article you open is listed here, the last one read first.',
   'history.read_at': 'Read {time}',
   'history.read_now': 'Read just now',
   'home.empty': 'No recent articles.',

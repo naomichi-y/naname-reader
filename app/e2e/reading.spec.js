@@ -143,9 +143,9 @@ test('a bookmarked article appears under "Bookmarks" and disappears when the boo
   await expect(page.locator('.list .empty')).toContainText('No bookmarked articles.');
 });
 
-test('"Recently read" lists the opened articles, the last one opened first, and an article opened again moves to the top', async ({ page, app }) => {
+test('"Recently read" lists the opened articles, the last one read first, and an article opened again moves to the top', async ({ page, app }) => {
   await page.goto('/history');
-  await expect(page.locator('.list .empty')).toContainText('No articles read yet.');
+  await expect(page.locator('.list .empty')).toHaveText('No articles read yet. An article you open is listed here, the last one read first.');
 
   await page.goto(`/feeds/${app.ids.alpha}`);
   for (const title of ['Budget plan for next year', 'AWS Lambda update']) {
@@ -170,6 +170,19 @@ test('"Recently read" lists the opened articles, the last one opened first, and 
   await expect(feedRow(page, 'Alpha News').locator('.count')).toHaveCount(0);
   await page.reload();
   await expect(items(page)).toHaveText(['Budget plan for next year', 'AWS Lambda update']);
+});
+
+test('"Recently read" in Japanese: the empty state, and a time of reading that is natural also for a day that has a word of its own', async ({ page, app }) => {
+  app.db.exec("INSERT INTO settings (key, value) VALUES ('display_language', 'ja') ON CONFLICT (key) DO UPDATE SET value = 'ja'");
+  await page.goto('/history');
+  await expect(page.locator('.list .empty')).toHaveText('まだ読んだ記事はありません。開いた記事が、最後に読んだものから順にここに並びます。');
+
+  const read = app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE id = ?");
+  read.run(Date.now(), app.ids.lambda);
+  read.run(Date.now() - 24 * 60 * 60 * 1000, app.ids.budget);
+
+  await page.goto('/history');
+  await expect(page.locator('.list .item .item-meta span:last-child')).toHaveText(['閲覧: たった今', '閲覧: 昨日']);
 });
 
 test('an article that is already read can be marked as unread while the time of opening it is still being recorded, and a failure to record it is not reported', async ({ page, app }) => {
