@@ -180,8 +180,13 @@ export function excerpt(text, keywords) {
   if (text.length <= MAX_EXCERPT_CHARS) return text;
   let ranges = [[0, PIECE_CHARS]];
   let chars = PIECE_CHARS;
-  for (const keyword of keywords) {
+  const isIn = (keyword, [start, end]) => new RegExp(matcher(keyword), 'i').test(text.slice(start, end));
+  // The later places of a keyword that is in the beginning come last, when there is room left
+  const inBeginning = keywords.filter((keyword) => isIn(keyword, ranges[0]));
+  const missing = keywords.filter((keyword) => !inBeginning.includes(keyword));
+  for (const keyword of [...missing, ...inBeginning]) {
     if (chars >= MAX_EXCERPT_CHARS) break;
+    if (missing.includes(keyword) && ranges.some((range) => isIn(keyword, range))) continue;
     const search = new RegExp(matcher(keyword), 'gi');
     // From the first place that does not fit into the beginning
     search.lastIndex = Math.max(0, PIECE_CHARS - keyword.length + 1);

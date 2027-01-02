@@ -198,6 +198,13 @@ test('a keyword that the excerpt already covers does not take the place of anoth
   assert.ok(cut.length <= MAX_EXCERPT_CHARS + 20, String(cut.length));
 });
 
+test('a keyword that is in the beginning and again later does not take the place of one that is not in the excerpt yet', () => {
+  const text = [['first', 100], ['first', 900], ['second', 2000], ['third', 4000]].reduce((all, [word, at]) => all.padEnd(at, '. ') + word, '').padEnd(6000, '. ');
+  const cut = excerpt(text, ['first', 'second', 'third']);
+  assert.deepEqual(['first', 'second', 'third'].filter((word) => !cut.includes(word)), []);
+  assert.equal(excerpt(text, ['first', 'second']).match(/first/g).length, 2);
+});
+
 test('the search terms are read from the answer: repeated ones, other types and impossible dates are dropped, their number is limited, and a day after the end of a month is its last day', () => {
   assert.deepEqual(parsePlan('Here: {"search": true, "keywords": ["K8s", "k8s", 5, " ", "a  b"], "from": "2026-13-40", "to": "2026-12-01"}'), { search: true, keywords: ['k8s', 'a b'], from: null, to: Date.parse('2026-12-01') });
   assert.equal(parsePlan(JSON.stringify({ keywords: Array.from({ length: 50 }, (_, i) => `w${i}`) })).keywords.length, MAX_KEYWORDS);

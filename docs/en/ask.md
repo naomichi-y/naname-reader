@@ -27,7 +27,7 @@ Naname Reader answers a question from all the saved articles, with links to the 
 
 | Case | What happens |
 |---|---|
-| The question names topics | The best 20 articles (`MAX_ARTICLES`), each with up to about 1,500 characters (`MAX_EXCERPT_CHARS`): the beginning, and the places where the terms are |
+| The question names topics | The best 20 articles (`MAX_ARTICLES`), each with up to about 1,500 characters (`MAX_EXCERPT_CHARS`): the beginning, and the places where the terms are, first those of the terms that are not in the beginning |
 | It names only a period, or nothing ("What happened this week?") | The newest 100 articles of the period (`MAX_OVERVIEW_ARTICLES`), each with its excerpt from the beginning |
 | It can be answered from the conversation ("Make it shorter") | No search. Only the conversation is sent |
 | No article matches, or there is no article at all | A message saying so. The second call is not made; with no article at all, neither is the first |
