@@ -57,7 +57,7 @@ The `ask_messages` table holds the questions and the answers. An answer is saved
 
 ## Usage records
 
-The two calls are recorded in `summary_calls` with the kinds `ask_search` and `ask`, with the question as the label, failures included. They are on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
+The two calls are recorded in `summary_calls` with the kinds `ask_search` and `ask`, with the question as the label, failures included. They are on the "AI features" tab of Analytics ([analytics.md](analytics.md)).
 
 ## API
 

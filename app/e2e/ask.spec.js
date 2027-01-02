@@ -277,6 +277,16 @@ test('with no LLM model chosen, the sidebar has no row for it and the screen ask
   await expect(row(page)).toHaveCount(0);
 });
 
+test('the "AI features" tab of Analytics counts the questions together with the other uses of the LLM, a search for an answered question not twice', async ({ page, app }) => {
+  const add = app.db.prepare("INSERT INTO summary_calls (at, label, model, input_tokens, output_tokens, kind) VALUES (?, 'x', 'global.anthropic.claude-sonnet-5-6', 1, 1, ?)");
+  for (const kind of ['summary', 'recommend', 'recommend_articles', 'chat', 'ask_search', 'ask']) add.run(Date.now(), kind);
+  await page.goto('/analytics');
+  await page.getByRole('tab', { name: 'AI features' }).click();
+  await expect(page).toHaveURL('/analytics/summary');
+  await expect(page.locator('.stat strong').first()).toHaveText('5');
+  await shot(page, 'analytics');
+});
+
 test.describe('on a narrow screen', () => {
   test.use({ viewport: { width: 390, height: 800 } });
 

@@ -80,7 +80,7 @@ On a failure the reason is shown in the panel in the error color, nothing is sav
 
 ## Usage records
 
-Every question is recorded in `summary_calls` with the kind `chat`: the title of the article, the ID of the requested model, and the numbers of input and output tokens. Failures are recorded too (with 0 tokens when the call failed before the usage was known). The totals are on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
+Every question is recorded in `summary_calls` with the kind `chat`: the title of the article, the ID of the requested model, and the numbers of input and output tokens. Failures are recorded too (with 0 tokens when the call failed before the usage was known). The totals are on the "AI features" tab of Analytics ([analytics.md](analytics.md)).
 
 ## API
 

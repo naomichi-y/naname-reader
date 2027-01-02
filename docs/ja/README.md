@@ -18,7 +18,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | [chat.md](chat.md) | 開いている記事についてのチャット（LLM）。記事ごとに保存する |
 | [ask.md](ask.md) | 保存されているすべての記事への質問（LLM）。使った記事へのリンクを付けて答える |
 | [recommendations.md](recommendations.md) | おすすめフィード（最近開いた記事をもとに、LLM がフィードを提案する） |
-| [analytics.md](analytics.md) | アナリティクス（フィード・翻訳・要約） |
+| [analytics.md](analytics.md) | アナリティクス（フィード・翻訳・AI 機能） |
 | [operations.md](operations.md) | ログイン、環境変数、デプロイ、セキュリティ上の決まり |
 
 ## 構成
@@ -107,7 +107,7 @@ Naname Reader は、RSS/Atom フィードの記事をまとめて読むための
 | `/history` | 最近読んだ記事 |
 | `/ask` | AI に質問 |
 | `/recommendations` | おすすめフィード |
-| `/analytics`、`/analytics/translate`、`/analytics/summary` | アナリティクス（フィード・翻訳・要約） |
+| `/analytics`、`/analytics/translate`、`/analytics/summary` | アナリティクス（フィード・翻訳・AI 機能） |
 | `/settings`、`/settings/feeds`、`/settings/account` | 設定（全般・フィード・アカウント。タブはこの順で、最初に開くのは全般） |
 
 - 記事の一覧では、開いている記事があると末尾に `/articles/<記事 ID>` が付きます（例: `/feeds/articles/12`）。

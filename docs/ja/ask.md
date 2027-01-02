@@ -57,7 +57,7 @@ Naname Reader は、保存されているすべての記事をもとに質問に
 
 ## 使用量の記録
 
-2 回の呼び出しは、種別 `ask_search` と `ask` として、質問の文と一緒に `summary_calls` に記録します。失敗したときも記録します。アナリティクスの「要約」タブに出ます（[analytics.md](analytics.md)）。
+2 回の呼び出しは、種別 `ask_search` と `ask` として、質問の文と一緒に `summary_calls` に記録します。失敗したときも記録します。アナリティクスの「AI 機能」タブに出ます（[analytics.md](analytics.md)）。
 
 ## API
 

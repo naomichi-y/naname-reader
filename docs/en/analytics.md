@@ -1,12 +1,12 @@
 # Analytics
 
-This screen shows the usage of external services and the fetch status of feeds. The tabs are in the order "Feeds, Translation, Summary".
+This screen shows the usage of external services and the fetch status of feeds. The tabs are in the order "Feeds, Translation, AI features".
 
 | Tab | URL |
 |---|---|
 | Feeds | `/analytics` |
 | Translation | `/analytics/translate` |
-| Summary | `/analytics/summary` |
+| AI features | `/analytics/summary` |
 
 The former `/analytics/feeds` also opens "Feeds". The maximum width of the content is 960px. A table that is wider than the screen (on a narrow screen) scrolls sideways by itself, and the rest of the page stays in place.
 
@@ -65,7 +65,7 @@ The rates of Anthropic API models are not in the price list, so they come from t
 
 The usage API returns the rates and the time they were last fetched (`prices_fetched_at`; null if not yet).
 
-## Summary
+## AI features
 
 This is the usage of summaries and of searches for recommended feeds ([recommendations.md](recommendations.md)), of AI picks on Home ([home-search.md](home-search.md)), of questions in the article chat ([chat.md](chat.md)), and of questions to all articles ([ask.md](ask.md)), by the LLM. The amounts are estimates of "number of input tokens × rate + number of output tokens × rate".
 
@@ -74,13 +74,13 @@ This is the usage of summaries and of searches for recommended feeds ([recommend
 | Input | Fetched from the price list (the default for Claude Sonnet 5.6 is 2 dollars / 1 million tokens) |
 | Output | Fetched from the price list (likewise, 10 dollars / 1 million tokens) |
 
-The estimated cost is calculated with the rates of the model used when the article was summarized. Usage on models with unknown rates (models other than Claude on Amazon Bedrock) is shown as "—" and is not included in the monthly total either. The description shows the rates of the model currently chosen under "LLM model" in the settings. Translation by the LLM is not included here; it appears on the "Translation" tab.
+The estimated cost is calculated with the rates of the model used at the time. Usage on models with unknown rates (models other than Claude on Amazon Bedrock) is shown as "—" and is not included in the monthly total either. The description shows the rates of the model currently chosen under "LLM model" in the settings. Translation by the LLM is not included here; it appears on the "Translation" tab.
 
 | Part | Content |
 |---|---|
-| Numbers at the top | The number of summaries and the estimated cost this month. The cost includes the searches for recommended feeds, the AI picks, the chat, and the questions to all articles |
+| Numbers at the top | The number of uses and the estimated cost this month, both for the summaries, the searches for recommended feeds, the AI picks, the chat, and the questions to all articles together |
 | Usage by month | Number of summaries, number of searches for recommended feeds, number of AI picks, number of chat questions, number of questions to all articles, numbers of input and output tokens, and estimated cost. The tokens and the cost are the total of all of them |
-| Summary history | The latest 100, summaries, searches for recommended feeds, AI picks, chat questions, and questions to all articles together. Date and time, type (Summary / Recommended feeds / Recommended articles / Chat / Question to all articles / Search for a question), target article (the question for questions to all articles; empty except for these, summaries, and chat), numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
+| AI feature history | The latest 100, summaries, searches for recommended feeds, AI picks, chat questions, and questions to all articles together. Date and time, type (Summary / Recommended feeds / Recommended articles / Chat / Question to all articles / Search for a question), target article (the question for questions to all articles; empty except for these, summaries, and chat), numbers of input and output tokens, and estimated cost. A failed one gets a "Failed" mark, with the reason (the recorded error text) below it |
 
 - Only the period since this app started recording is counted (months are divided in Japan time).
 - The default rates are the prices of each model on the Anthropic API. Bedrock prices are set separately, so the values fetched from the price list are used.
@@ -92,4 +92,4 @@ The estimated cost is calculated with the rates of the model used when the artic
 |---|---|
 | `GET /api/feeds/status` | Fetch status of each feed, the automatic fetch interval (minutes), and whether a fetch is in progress |
 | `GET /api/translate/usage` | Translation usage |
-| `GET /api/summary/usage` | Summary usage. Each month has `summaries`, `recommendations`, `article_recommendations`, `chats`, and `asks` (the numbers of each), and each record of the history has `kind` (`summary`, `recommend`, `recommend_articles`, `chat`, `ask`, or `ask_search`) |
+| `GET /api/summary/usage` | Usage of the AI features. Each month has `summaries`, `recommendations`, `article_recommendations`, `chats`, and `asks` (the numbers of each), and each record of the history has `kind` (`summary`, `recommend`, `recommend_articles`, `chat`, `ask`, or `ask_search`) |

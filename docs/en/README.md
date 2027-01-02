@@ -18,7 +18,7 @@ The same content in Japanese is in [../ja/](../ja/README.md). Always update both
 | [chat.md](chat.md) | Chat about the open article (LLM), saved for each article |
 | [ask.md](ask.md) | Questions to all the saved articles (LLM), answered with links to the articles used |
 | [recommendations.md](recommendations.md) | Recommended feeds (the LLM suggests feeds from the articles opened recently) |
-| [analytics.md](analytics.md) | Analytics (feeds, translation, summary) |
+| [analytics.md](analytics.md) | Analytics (feeds, translation, AI features) |
 | [operations.md](operations.md) | Login, environment variables, deployment, security rules |
 
 ## Architecture
@@ -107,7 +107,7 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 | `/history` | Recently read |
 | `/ask` | Ask your articles |
 | `/recommendations` | Recommended feeds |
-| `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, summary) |
+| `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, AI features) |
 | `/settings`, `/settings/feeds`, `/settings/account` | Settings (General, Feeds, Account. The tabs are in this order, and the one opened first is General) |
 
 - In an article list, when an article is open, `/articles/<article ID>` is appended to the end (example: `/feeds/articles/12`).
