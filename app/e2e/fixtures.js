@@ -75,7 +75,8 @@ export const test = base.extend({
     let server;
     try {
       server = await startServer({ DB_PATH: dbPath, SESSION_SECRET: SECRET });
-      const db = new DatabaseSync(dbPath);
+      // The server writes to the same file: without a wait, a write that meets one of its own fails with "database is locked"
+      const db = new DatabaseSync(dbPath, { timeout: 5000 });
       const ids = seed(db);
       await use({ url: `http://127.0.0.1:${server.port}`, ids, db });
       db.close();
