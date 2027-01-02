@@ -89,12 +89,14 @@ function TileView({ title, note, tabs, lead, data, empty, resetKey, openId, onOp
 export function HomeView({ view, onView, feedCount, onAddFeed, onImported, ...props }) {
   const language = useLanguage();
   const recommended = view === 'recommended';
-  const tabs = (
+  // Until the settings arrive the row only keeps its height, so that the tiles do not move down when it appears
+  const tabs = (!language.loaded || language.canSummarize) && (
     <Tabs
+      pending={!language.loaded}
       label={t('home.view.aria')}
       tabs={[
         ['newest', t('home.view.newest')],
-        ['recommended', t('home.view.recommended'), language.loaded && !language.canSummarize ? t('home.view.recommended_unavailable') : null],
+        ['recommended', t('home.view.recommended')],
       ]}
       tab={recommended ? 'recommended' : 'newest'}
       onTab={(id) => onView(id === 'recommended' ? 'recommended' : null)}

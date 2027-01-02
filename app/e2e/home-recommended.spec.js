@@ -66,26 +66,19 @@ test('the button is disabled until enough articles have been opened', async ({ p
   await expect(page.getByText('You have opened 0 articles so far. At least 5 are needed.')).toBeVisible();
 });
 
-test('with no LLM model chosen, the tab of the AI picks is shown but cannot be used and says why, and the AI picks opened by URL ask to choose a model', async ({ page, app }) => {
+test('with no LLM model chosen, Home has no tabs, and the AI picks opened by URL ask to choose a model', async ({ page, app }) => {
   chooseLlm(app.db, 'none', 'none');
   await page.goto('/');
   await expect(page.locator('.tile')).toHaveCount(4);
-  const picks = page.getByRole('tab', { name: 'AI picks' });
-  await expect(picks).toHaveAttribute('aria-disabled', 'true');
-  await expect(picks).toHaveAttribute('title', 'Choose an LLM model in the settings to use the AI picks');
-  await shot(page, 'home-picks-unavailable');
-  // Playwright waits for an enabled element; the press is forced to see that the tab itself ignores it
-  await picks.click({ force: true });
-  await picks.focus();
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/');
-  await expect(page.locator('.tile')).toHaveCount(4);
+  await expect(page.locator('.tabs')).toHaveCount(0);
+  await shot(page, 'home-no-model');
   await page.goto('/recommended');
   await expect(page.getByText('No LLM model is chosen.')).toBeVisible();
-  await expect(picks).toHaveAttribute('aria-selected', 'true');
-  await expect(picks).not.toHaveAttribute('aria-disabled', 'true');
-  await page.getByRole('tab', { name: 'Latest', exact: true }).click();
+  await expect(page.locator('.tabs')).toHaveCount(0);
+  await shot(page, 'home-picks-no-model');
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page).toHaveURL('/');
+  await expect(page.locator('.tile')).toHaveCount(4);
 });
 
 test('on a narrow screen the AI picks fit the width', async ({ page, app }) => {
@@ -99,7 +92,7 @@ test('on a narrow screen the AI picks fit the width', async ({ page, app }) => {
   await shot(page, 'home-picks-narrow');
 });
 
-test('until the settings arrive, the tab of the AI picks is not shown as unavailable', async ({ page }) => {
+test('until the settings arrive, the tabs are not shown but keep their place, so the tiles do not move', async ({ page }) => {
   let release;
   const held = new Promise((resolve) => (release = resolve));
   await page.route('**/api/settings', async (route) => {
@@ -108,9 +101,13 @@ test('until the settings arrive, the tab of the AI picks is not shown as unavail
   });
   await page.goto('/');
   const picks = page.getByRole('tab', { name: 'AI picks' });
-  await expect(picks).toBeVisible();
-  await expect(picks).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('.tile')).toHaveCount(4);
+  await expect(picks).toHaveCount(0);
+  const top = async () => (await page.locator('.home-body').boundingBox()).y;
+  const before = await top();
   release();
+  await expect(picks).toBeVisible();
+  expect(await top()).toBe(before);
   await picks.click();
   await expect(page).toHaveURL('/recommended');
 });
