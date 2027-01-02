@@ -143,7 +143,9 @@ test('a cited article opens in the full-text dialog over the conversation, with 
   app.db.prepare('UPDATE articles SET full_html = content_html WHERE id = ?').run(lambda);
   save(app, 'What changed?', `The timeout [${lambda}].`, [sourceOf(app, lambda, 'AWS Lambda update')]);
   await page.goto('/ask');
-  await messages(page).getByRole('button', { name: 'AWS Lambda update' }).click();
+  const source = messages(page).getByRole('button', { name: 'AWS Lambda update' });
+  expect((await source.boundingBox()).height, 'high enough to press on a phone').toBeGreaterThanOrEqual(24);
+  await source.click();
   const dialog = page.locator('dialog.reader');
   await expect(dialog.locator('h1')).toHaveText('AWS Lambda update');
   await expect(page).toHaveURL(`/ask/articles/${lambda}`);
