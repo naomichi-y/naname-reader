@@ -72,26 +72,23 @@ async function sendAsk() {
 }
 
 const IDS = '\\[\\d+(?:\\s*,\\s*\\d+)*\\]';
-const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:and|or|と|や|および|または)?[ \\t]?${IDS})*`;
+const SAYS = '\\s+(?:also\\s+)?(?:says?|said|reports?|reported|shows?|showed|describes?|explains?|notes?|states?|argues?|mentions?|adds?|announce[sd]?)\\b';
+const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:(?:and|or)(?![ \\t]?${IDS}${SAYS})|と|や|および|または)?[ \\t]?${IDS})*`;
 // One or more citations in a row, with what joins them and the parentheses around them
 const CITATIONS = new RegExp(`([ \\t]?)(?:[(（](${CITED})[)）]|(${CITED}))`, 'g');
-// A citation used as a word ("According to [12], …", 「詳細は[12]を参照」) leaves a hole in the sentence when it is taken out
-const LEAD_IN = /\b(?:according to|see|in|from|by|per|of|to|with|as|both)\s*$/i;
+// A citation used as a word ("According to [12], …", 「詳細は[12]を参照」) leaves a hole in the sentence when it is taken out.
+// The model is told not to write one, so only what is surely one counts: a title in the middle of a whole sentence is worse
+const LEAD_IN = /\b(?:according to|see|both|(?:reported|described|mentioned|covered|stated|explained|announced|noted|shown) (?:in|by))\s*$/i;
+const CONJUNCTION = /\b(?:and|but|while|that)\s*$/i;
 const SENTENCE_START = /(?:^|[.!?。！？]\s*)$/;
-const CLAUSE_START = /(?:[,、，]|\b(?:and|but|while|that))\s*$/i;
-const PARTICLE = /^\s?(?:は|が|を|の(?!で)|に|で|と|も|から|より)/;
-// A particle after a noun or a verb belongs to that word: 「延長[12]を発表」, 「延びました[12]が、」
-const AFTER_PARTICLE = /[はがをにでとものへ]\s?$/;
-const SOURCE_PHRASE = /^\s?によ(?:ると|れば)/;
-const NOUN_END = /[\p{Script=Han}\p{Script=Katakana}ー\w]\s?$/u;
+const SUBJECT = new RegExp(`^(?:${SAYS}|\\s?(?:は|が|では)(?![、，]))`);
+const SOURCE_PHRASE = /^\s?(?:によ(?:ると|れば)|を(?:参照|ご覧))/;
 function usedAsWord(before, after) {
   const line = before.replace(/^\s*(?:[•*-]|\d+[.)])\s*/, '');
-  if (LEAD_IN.test(line)) return true;
-  if (!line.trim() && /^\s*(?:$|[:：,、，])/.test(after)) return true;
-  const start = SENTENCE_START.test(line) || CLAUSE_START.test(line);
-  if (start && /^\s+\p{Ll}/u.test(after)) return true;
-  if (SOURCE_PHRASE.test(after)) return !NOUN_END.test(line);
-  return PARTICLE.test(after) && (start || AFTER_PARTICLE.test(line));
+  if (LEAD_IN.test(line) || SOURCE_PHRASE.test(after)) return true;
+  if (!line.trim() && /^\s*[:：]/.test(after)) return true;
+  if (CONJUNCTION.test(line) && /^[\s,]*\p{L}/u.test(after)) return true;
+  return (SENTENCE_START.test(line) || /[、，]\s*$/.test(line)) && SUBJECT.test(after);
 }
 // The end of an answer still being written can be the beginning of a citation
 const UNFINISHED_CITATION = /\[[\d,\s]*$/;
@@ -109,7 +106,8 @@ function readAnswer(text, sources) {
   const listed = new Set();
   for (let i = 0; i < pieces.length; i += 2) {
     const cited = new Set();
-    const shown = pieces[i].replace(CITATIONS, (citation, space, inParentheses, bare, at) => {
+    let trimmed = false;
+    const replaced = pieces[i].replace(CITATIONS, (citation, space, inParentheses, bare, at) => {
       const ids = (inParentheses ?? bare).match(/\d+/g).map(Number);
       const known = ids.filter((id) => byId.has(id));
       if (!known.length) return citation;
@@ -117,8 +115,11 @@ function readAnswer(text, sources) {
       const after = pieces[i].slice(at + citation.length);
       const asWord = bare && usedAsWord(pieces[i].slice(0, at), after);
       const titles = asWord ? space + [...new Set(known)].map((id) => t('ask.cited_title', { title: byId.get(id).title })).join(', ') : '';
-      return titles + ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
-    }).replace(pieces[i].startsWith('[') ? /^ / : '', '');
+      const shown = titles + ids.filter((id) => !byId.has(id)).map((id) => `${space}[${id}]`).join('');
+      if (at === 0 && !shown) trimmed = true;
+      return shown;
+    });
+    const shown = trimmed ? replaced.trimStart() : replaced;
     const item = LIST_ITEM.test(shown);
     const heading = !item && !cited.size && shown.length <= MAX_HEADING_CHARS && !/\n|[.。!！?？]\s*$/.test(shown) && pieces[i + 1] === '\n';
     const first = [...cited].filter((source) => !listed.has(source));

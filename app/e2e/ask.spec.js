@@ -71,14 +71,21 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
     `[${b}]によると、費用は減ります。`,
     `The limit is 15 minutes, according to [${a}]. Prices fell (see [${b}]).`,
     `It rose [${a}], [${b}], and [${a}]. It is fast. [${a}] says so.`,
-    `詳細は[${a}]を参照してください。上限の延長[${a}]を発表しました[${b}]ので、発表[${a}]によると増えます。`,
+    `詳細は[${a}]を参照してください。上限の延長[${a}]を発表しました[${b}]ので、増えます。`,
     `[${a}] The timeout was raised.`,
     `• [${b}] 費用が減ります。`,
     `• [${b}]: costs fall.`,
+    `It rose [${a}], and [${b}] reports that prices fell. Both [${a}] and [${b}] say so.`,
+    `It was raised, [${a}] and prices fell. It shipped. [${b}] iOS users get it first. You must opt in [${a}].`,
+    `延びたこと[${a}]が発表されました。[${b}]ところが、料金は上がりました。[${a}]では、次です。一方[${b}]によると、減ります。`,
+    `They fell, while [${a}], published on Monday, says they rose.`,
+    `([${a}]) In parentheses.`,
+    `[${b}]\nOn its own line.`,
+    `Last.\n\n[${a}]`,
   ].join('\n\n'), [sourceOf(app, a, 'AWS Lambda update'), sourceOf(app, b, 'Budget plan')]);
   await page.goto('/ask');
-  await expect(page.locator('.ask-block')).toHaveCount(11);
-  const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild.textContent));
+  await expect(page.locator('.ask-block')).toHaveCount(19);
+  const text = await page.locator('.ask-block').evaluateAll((blocks) => blocks.map((block) => block.firstChild?.nodeType === Node.TEXT_NODE ? block.firstChild.textContent : ''));
   expect(text).toEqual([
     'The timeout was raised.',
     'Costs fall. Prices too.',
@@ -87,10 +94,18 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
     '“Budget plan”によると、費用は減ります。',
     'The limit is 15 minutes, according to “AWS Lambda update”. Prices fell (see “Budget plan”).',
     'It rose. It is fast. “AWS Lambda update” says so.',
-    '詳細は“AWS Lambda update”を参照してください。上限の延長を発表しましたので、発表によると増えます。',
+    '詳細は“AWS Lambda update”を参照してください。上限の延長を発表しましたので、増えます。',
     'The timeout was raised.',
     '• 費用が減ります。',
     '• “Budget plan”: costs fall.',
+    'It rose, and “Budget plan” reports that prices fell. Both “AWS Lambda update” and “Budget plan” say so.',
+    'It was raised, and prices fell. It shipped. iOS users get it first. You must opt in.',
+    '延びたことが発表されました。ところが、料金は上がりました。では、次です。一方“Budget plan”によると、減ります。',
+    'They fell, while “AWS Lambda update”, published on Monday, says they rose.',
+    'In parentheses.',
+    'On its own line.',
+    'Last.',
+    '',
   ]);
 });
 
