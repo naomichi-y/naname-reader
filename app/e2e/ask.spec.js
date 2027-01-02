@@ -26,7 +26,7 @@ const ask = async (page, question) => {
 
 test('the screen opened from the sidebar shows the saved conversation, with the cited articles numbered from 1 and listed below the answer; a deleted one is not a link', async ({ page, app }) => {
   const { lambda, budget } = app.ids;
-  save(app, 'What changed?', `Two things [${budget}][${lambda}], and one more [${budget}] [99999]. Old news [88888].`, [
+  save(app, 'What changed?', `Two things [${budget}][${lambda}], and one more [${budget}] [99999]. Old news [88888]. Mixed [${lambda}, 99999].`, [
     sourceOf(app, budget, 'Budget plan for next year'),
     sourceOf(app, lambda, 'AWS Lambda update'),
     sourceOf(app, 88888, 'Gone article'),
@@ -34,7 +34,7 @@ test('the screen opened from the sidebar shows the saved conversation, with the 
   await page.goto('/');
   await row(page).click();
   await expect(page).toHaveURL('/ask');
-  await expect(messages(page)).toHaveText([/^Ask me anything about the articles saved here/, 'What changed?', 'Two things 12, and one more 1 [99999]. Old news 3.']);
+  await expect(messages(page)).toHaveText([/^Ask me anything about the articles saved here/, 'What changed?', 'Two things 12, and one more 1 [99999]. Old news 3. Mixed 2[99999].']);
   await expect(page.locator('.ask-sources li')).toHaveText(['Budget plan for next yearAlpha News', 'AWS Lambda updateAlpha News', 'Gone articleAlpha News (deleted)']);
   await expect(page.locator('.ask-sources li').nth(2).getByRole('button')).toHaveCount(0);
   await shot(page, 'ask');

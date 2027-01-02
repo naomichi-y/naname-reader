@@ -68,11 +68,15 @@ function numberCitations(text, sources) {
   const parts = [];
   let end = 0;
   for (const match of text.matchAll(CITATION)) {
-    const known = match[1].split(',').map(Number).filter((id) => byId.has(id));
-    if (!known.length) continue;
+    const ids = match[1].split(',').map(Number);
+    if (!ids.some((id) => byId.has(id))) continue;
     parts.push(text.slice(end, match.index));
-    for (const id of known) {
+    for (const id of ids) {
       const source = byId.get(id);
+      if (!source) {
+        parts.push(`[${id}]`);
+        continue;
+      }
       if (!cited.includes(source)) cited.push(source);
       parts.push({ source, number: cited.indexOf(source) + 1 });
     }
