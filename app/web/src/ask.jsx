@@ -84,9 +84,12 @@ const STATEMENT_END = /^(?:"|[ \t]*(?:$|[\n.,;:!?。、，．；：！？)）」
 const LINE_END = /^[ \t]*(?:$|[\n)）」』])/;
 const ALONE = /(?:^|\n)[ \t]*(?:(?:[•*-]|\d+[.)])[ \t]*)?$/;
 // After these a citation begins something, or completes it
-const OPENED = /(?:^|[\n(（「『“[,;:、，；：]|(?:^|[\s(（「『“])["']|\b(?:e\.g\.|i\.e\.|according to|see|via|in|on|at|for|from|by|per|of|to|with|than|as|both|and|or|but|while|that|is|are|was|were|be|includes?|(?:see|in|from|by|per|to) (?:the )?(?:article|report|source)s?)|[はを]|(?<![ただるいす])が|記事|出典)[ \t]*$/i;
+const OPENED = /(?:^|[\n(（「『“[,;:、，；：]|(?:^|[\s(（「『“])["']|\b(?:e\.g\.|i\.e\.|according to|see|via|in|on|at|for|from|by|per|of|to|with|than|as|both|and|or|but|while|that|is|are|was|were|be|includes?|see also|cf\.)|(?:^|[\n(（]|\b(?:see|in|from|by|per|to) (?:the )?)(?:article|report|source)s?|[はがを]|記事|出典)[ \t]*$/i;
 const SENTENCE_END = /(?:^\s*(?:[•*-]|\d+[.)])|[.!?。．！？][)）」』”"']*)\s*$/;
 function endsStatement(before, after) {
+  if (/["']$/.test(before) && after[0] === before.at(-1)) return false;
+  // が after a verb or an adjective is "but", and ends a clause
+  if (/[ただるいすん]が$/.test(before) && /^[、，]/.test(after)) return true;
   if (ALONE.test(before) && /^[ \t]*(?:$|\n)/.test(after)) return true;
   return STATEMENT_END.test(after) && !OPENED.test(before) && (LINE_END.test(after) || !SENTENCE_END.test(before));
 }
