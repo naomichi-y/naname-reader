@@ -19,6 +19,8 @@ const cases = [
   ['/bookmarks/articles/7', { type: 'bookmarks' }, 7],
   ['/history', { type: 'history' }, null],
   ['/history/articles/7', { type: 'history' }, 7],
+  ['/ask', { type: 'ask' }, null],
+  ['/ask/articles/12', { type: 'ask' }, 12],
   ['/recommendations', { type: 'recommendations' }, null],
   ['/analytics', { type: 'analytics', id: null }, null],
   ['/analytics/translate', { type: 'analytics', id: 'translate' }, null],

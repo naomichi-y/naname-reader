@@ -37,7 +37,7 @@ The preview and the dialog of the same article use the same summary.
 
 ## LLM model
 
-The model used for summaries is chosen under "LLM model" on the "General" tab of "Settings" (`/settings`). The same model is also used for chat about an article ([chat.md](chat.md)), for translation when the translation engine is LLM ([translation.md](translation.md)), for recommended feeds ([recommendations.md](recommendations.md)), and for the AI picks on Home ([home-search.md](home-search.md)). It used to be called "Summary model" (the value that was chosen is carried over).
+The model used for summaries is chosen under "LLM model" on the "General" tab of "Settings" (`/settings`). The same model is also used for chat about an article ([chat.md](chat.md)), for questions to all articles ([ask.md](ask.md)), for translation when the translation engine is LLM ([translation.md](translation.md)), for recommended feeds ([recommendations.md](recommendations.md)), and for the AI picks on Home ([home-search.md](home-search.md)). It used to be called "Summary model" (the value that was chosen is carried over).
 
 | Item | Specification |
 |---|---|
@@ -45,7 +45,7 @@ The model used for summaries is chosen under "LLM model" on the "General" tab of
 | Vendor | Amazon Bedrock models are grouped by vendor inside the model field (Anthropic, Amazon, OpenAI, and so on). The vendor is read from the second part of the ID (`global.openai.…` → OpenAI; `VENDOR_NAMES` in `settings.js`) |
 | Initial value of the provider field | The provider of the currently selected model, or "Do not use" when none is chosen. Switching the provider alone does not save; saving happens when a model is chosen. Choosing "Do not use" saves at once |
 | Initial value | "Do not use" (`none`). Nothing is called, and nothing is billed, until a model is chosen. An install that already had feeds when this became the initial value keeps Claude Sonnet 5.6 on Amazon Bedrock, the former initial value (it is written to the settings once at startup; `db.js`) |
-| While it is "Do not use" | The "Summary" icon is not shown, saved summaries cannot be opened, and "Test" is not shown. The chat icon is not shown either ([chat.md](chat.md)). The model field is hidden. The translation engine cannot be LLM ([translation.md](translation.md)) |
+| While it is "Do not use" | The "Summary" icon is not shown, saved summaries cannot be opened, and "Test" is not shown. The chat icon ([chat.md](chat.md)), the tabs of Home ([home-search.md](home-search.md)), and "Ask your articles" ([ask.md](ask.md)) and "Recommended feeds" ([recommendations.md](recommendations.md)) in the sidebar are not shown either. The model field is hidden. The translation engine cannot be LLM ([translation.md](translation.md)) |
 | Models of a provider without an API key | Shown with "no API key set" added to the provider name, but cannot be chosen |
 | Stored in | The `settings` table on the server. One for the whole app, not per browser |
 | When changed | The new model is used from the next summary and translation created. Summaries and translations created until then are used as they are and are not recreated |
@@ -179,8 +179,8 @@ When the model refuses to summarize (`stop_reason` is `refusal`), the summary is
 
 ## Usage records
 
-Every time a summary is requested, the target article, the ID of the requested model, and the numbers of input and output tokens are recorded in `summary_calls` (the model name in the response can have a different form, which would make it impossible to look up the rates by ID, so the requested ID is kept). Failures are recorded too. A summary is recorded with the kind `summary`; the same table also holds the searches for recommended feeds, with the kind `recommend` ([recommendations.md](recommendations.md)). The AI picks on Home have the kind `recommend_articles` ([home-search.md](home-search.md)). Questions in the article chat have the kind `chat` ([chat.md](chat.md)).
-The totals can be seen on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
+Every time a summary is requested, the target article, the ID of the requested model, and the numbers of input and output tokens are recorded in `summary_calls` (the model name in the response can have a different form, which would make it impossible to look up the rates by ID, so the requested ID is kept). Failures are recorded too. A summary is recorded with the kind `summary`; the same table also holds the searches for recommended feeds, with the kind `recommend` ([recommendations.md](recommendations.md)). The AI picks on Home have the kind `recommend_articles` ([home-search.md](home-search.md)). Questions in the article chat have the kind `chat` ([chat.md](chat.md)), and questions to all articles the kinds `ask` and `ask_search` ([ask.md](ask.md)).
+The totals can be seen on the "AI features" tab of Analytics ([analytics.md](analytics.md)).
 
 ## API
 
@@ -188,7 +188,7 @@ The totals can be seen on the "Summary" tab of Analytics ([analytics.md](analyti
 |---|---|
 | `POST /api/articles/:id/summarize` | Creates and saves a summary, and returns the article. If one is already saved, returns it as is. When no LLM model is chosen and none is saved, 400 |
 | `DELETE /api/cache/summaries` | Deletes all saved summaries, and returns the number of articles that had one (`deleted`) ([translation.md](translation.md)) |
-| `GET /api/summary/usage` | Summary usage |
+| `GET /api/summary/usage` | Usage of the AI features ([analytics.md](analytics.md)) |
 | `GET /api/settings` | The LLM model (`llm_model`; `none` when none is chosen), the saved model that can no longer be used (`llm_model_unavailable`; null if there is none), the list of models (`llm_models`; each model has `provider` for its provider and `available` for whether it can be chosen), and the list of providers (`llm_providers`; each provider has `models_fetched_at` for the time its model list was last fetched (null if not yet) and `models_error` for the failure of the latest attempt to fetch it). Returned together with the translation language |
 | `PUT /api/settings` | Changes the LLM model (`llm_model`; `none` for "Do not use"). A model not in the list, and a model of a provider without an API key, get a 400 |
 | `POST /api/settings/models` | Fetches the model list of the provider in `provider` again and returns the settings. Only `bedrock` is accepted; anything else gets a 400 |

@@ -218,7 +218,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS summary_calls_at ON summary_calls (at);
 `);
 if (!db.prepare('PRAGMA table_info(summary_calls)').all().some((c) => c.name === 'kind')) {
-  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations) / recommend_articles (articles chosen for Home) / chat (questions about an article)
+  db.exec("ALTER TABLE summary_calls ADD COLUMN kind TEXT NOT NULL DEFAULT 'summary'"); // summary / recommend (feed recommendations) / recommend_articles (articles chosen for Home) / chat (questions about an article) / ask, ask_search (questions to all articles: the answer, and the search terms for it)
 }
 
 db.exec(`
@@ -230,7 +230,18 @@ db.exec(`
     at         INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS chat_messages_article ON chat_messages (article_id, id);
+
+  CREATE TABLE IF NOT EXISTS ask_messages (
+    id      INTEGER PRIMARY KEY,
+    role    TEXT NOT NULL,              -- user / assistant
+    content TEXT NOT NULL,              -- An answer cites articles by ID, as in [123]
+    sources TEXT NOT NULL DEFAULT '[]', -- The cited articles (JSON: id, title, feed), kept after an article is deleted
+    at      INTEGER NOT NULL,
+    request_id TEXT                     -- Of a question: named by the screen that sent it
+  );
 `);
+if (!db.prepare('PRAGMA table_info(ask_messages)').all().some((c) => c.name === 'request_id')) db.exec('ALTER TABLE ask_messages ADD COLUMN request_id TEXT');
+db.exec('DROP INDEX IF EXISTS idx_ask_messages_request; CREATE INDEX IF NOT EXISTS ask_messages_request ON ask_messages (request_id) WHERE request_id IS NOT NULL');
 
 // Drop the tables of the X feature (referencing children first)
 for (const table of ['x_api_calls', 'x_posts', 'x_keywords']) db.exec(`DROP TABLE IF EXISTS ${table}`);

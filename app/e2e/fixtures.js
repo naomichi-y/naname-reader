@@ -75,7 +75,8 @@ export const test = base.extend({
     let server;
     try {
       server = await startServer({ DB_PATH: dbPath, SESSION_SECRET: SECRET });
-      const db = new DatabaseSync(dbPath);
+      // The server writes to the same file: without a wait, a write that meets one of its own fails with "database is locked"
+      const db = new DatabaseSync(dbPath, { timeout: 5000 });
       const ids = seed(db);
       await use({ url: `http://127.0.0.1:${server.port}`, ids, db });
       db.close();
@@ -99,8 +100,8 @@ export const test = base.extend({
     ]);
     // Never let E2E call the billed translation, summary and chat APIs; fail the test if it tries
     const paid = [];
-    await context.route((url) => /\/api\/articles\/[^/]+\/(translate|summarize|chat)/.test(url.pathname) || ['/api/recommendations', '/api/home/recommended'].includes(url.pathname), (route) => {
-      if (route.request().method() === 'GET') return route.continue();
+    await context.route((url) => /\/api\/articles\/[^/]+\/(translate|summarize|chat)/.test(url.pathname) || ['/api/ask', '/api/recommendations', '/api/home/recommended'].includes(url.pathname), (route) => {
+      if (['GET', 'DELETE'].includes(route.request().method())) return route.continue();
       paid.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
       return route.fulfill({ status: 503, json: { error: 'Not called in E2E' } });
     });

@@ -166,7 +166,7 @@ export function RecommendationsView({ feeds, onAdd, onMenu, onError }) {
       <PageHeader title={t('recommendations.title')} onMenu={onMenu} />
       <div className="page-body" ref={body} tabIndex={-1}>
         <p className="hint settings-note">{t('recommendations.hint')}</p>
-        {!data ? (
+        {!data || !language.loaded ? (
           <Loading />
         ) : !language.canSummarize ? (
           <p className="dialog-error settings-note">{t('recommendations.no_model')}</p>

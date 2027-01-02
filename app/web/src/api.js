@@ -7,7 +7,7 @@ async function checked(res) {
   }
   if (res.ok) return res;
   const data = await res.json().catch(() => ({}));
-  throw new Error(data.error || t('common.error', { status: res.status }));
+  throw Object.assign(new Error(data.error || t('common.error', { status: res.status })), { status: res.status });
 }
 
 // An error that is shown until it is closed is taken away when the same request succeeds later: each failure carries the name of its request, and each success is announced
@@ -74,6 +74,18 @@ async function askChat(id, question, onText) {
   return messages;
 }
 
+async function ask(question, requestId, { onSources, onText }) {
+  const interrupted = t('ask.interrupted');
+  let saved = null;
+  await readEvents('/ask', { question, request_id: requestId }, interrupted, (event) => {
+    if (event.sources) onSources(event);
+    if (event.text) onText(event.text);
+    if (event.messages) saved = event;
+  });
+  if (!saved) throw new Error(interrupted);
+  return saved;
+}
+
 // onPartial gets the title and the beginning of the body (each time the whole of it so far) until the saved article arrives
 async function translate(id, full, onPartial) {
   const interrupted = t('translation.interrupted');
@@ -131,6 +143,9 @@ export const api = {
   summarize: (id) => request(`/articles/${id}/summarize`, { method: 'POST' }),
   chat: (id) => request(`/articles/${id}/chat`),
   askChat,
+  askMessages: ({ before, requestId } = {}) => request(before ? `/ask?before=${before}` : requestId ? `/ask?request=${encodeURIComponent(requestId)}` : '/ask'),
+  ask,
+  clearAsk: () => request('/ask', { method: 'DELETE' }),
   summaryUsage: () => request('/summary/usage'),
   recommendations: () => request('/recommendations'),
   findRecommendations: () => request('/recommendations', { method: 'POST' }),

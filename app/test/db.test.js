@@ -47,6 +47,21 @@ test('an account created before the profile icon existed is kept, and gets the i
   db.close();
 });
 
+test('a conversation with all articles from before its questions had an ID is kept, and the server starts', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
+  const before = new DatabaseSync(file);
+  before.exec(`
+    CREATE TABLE ask_messages (id INTEGER PRIMARY KEY, role TEXT NOT NULL, content TEXT NOT NULL, sources TEXT NOT NULL DEFAULT '[]', at INTEGER NOT NULL);
+    INSERT INTO ask_messages (role, content, at) VALUES ('user', 'What changed?', 1);
+  `);
+  before.close();
+  startWith(file);
+  startWith(file);
+  const db = new DatabaseSync(file, { readOnly: true });
+  assert.deepEqual({ ...db.prepare('SELECT content, request_id FROM ask_messages').get() }, { content: 'What changed?', request_id: null });
+  db.close();
+});
+
 test('articles read before the way of reading was recorded are sorted once at startup: those sharing one read time were read with "mark all as read", the others one at a time', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'naname-reader-db-')), 'naname-reader.db');
   startWith(file);

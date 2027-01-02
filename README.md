@@ -4,7 +4,7 @@ A self-hosted RSS/Atom reader with AI chat, summaries, and translation built in.
 
 ![Asking a question about an article in the chat panel and watching the answer being written](docs/images/screenshot-chat.gif)
 
-**Chat, the feature to try first.** Open the chat on any article and ask what a term means, what the numbers add up to, or what the author left out. The answer appears as it is written, in the language you asked in, with the article still in view. The conversation is saved with the article and is there when you come back.
+**Chat, the feature to try first.** Open the chat on any article and ask what a term means, what the numbers add up to, or what the author left out. The answer appears as it is written, in the language you asked in, with the article still in view. The conversation is saved with the article and is there when you come back. **Ask your articles** in the sidebar answers from everything you have saved, with links to the articles it used.
 
 ![Opening an article from Home and summarizing it](docs/images/screenshot-summary.gif)
 
@@ -63,13 +63,13 @@ Set what you have in `.env`, a file next to `compose.yaml`, then run `docker com
 
 | Engine | Used for | How to enable |
 |---|---|---|
-| Amazon Bedrock | Translation, summaries, chat | Allow `bedrock:InvokeModel` (and `bedrock:InvokeModelWithResponseStream` for the chat) on the instance role (off EC2, on the IAM user whose access key is set in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`). `bedrock:ListInferenceProfiles` adds the model list, and `pricing:GetProducts` adds live prices |
+| Amazon Bedrock | Translation, summaries, chat | Allow `bedrock:InvokeModel` (and `bedrock:InvokeModelWithResponseStream` for the chat and Ask your articles) on the instance role (off EC2, on the IAM user whose access key is set in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`). `bedrock:ListInferenceProfiles` adds the model list, and `pricing:GetProducts` adds live prices |
 | Anthropic API | Translation, summaries, chat | `ANTHROPIC_API_KEY` |
 | DeepL | Translation | `DEEPL_API_KEY` |
 | Google Cloud Translation | Translation | `GOOGLE_TRANSLATE_API_KEY` |
 | OpenAI API | Translation, summaries, chat | `OPENAI_API_KEY` |
 
-Nothing is chosen at first, so nothing is billed until you pick an LLM model and a translation engine in the settings; until then the summary, chat, and translation icons are hidden. Bedrock is called in the region set by `BEDROCK_REGION`. The Anthropic API, the OpenAI API, Google, and DeepL receive the text of the articles you translate, summarize, or ask about. Details are in [docs/en/translation.md](docs/en/translation.md), [docs/en/summary.md](docs/en/summary.md), and [docs/en/chat.md](docs/en/chat.md).
+Nothing is chosen at first, so nothing is billed until you pick an LLM model and a translation engine in the settings; until then the summary, chat, and translation icons, the tabs of Home ("AI picks"), and "Ask your articles" and "Recommended feeds" in the sidebar are hidden. Bedrock is called in the region set by `BEDROCK_REGION`. The Anthropic API, the OpenAI API, Google, and DeepL receive the text of the articles you translate, summarize, or ask about. Details are in [docs/en/translation.md](docs/en/translation.md), [docs/en/summary.md](docs/en/summary.md), and [docs/en/chat.md](docs/en/chat.md).
 
 ## Documentation
 

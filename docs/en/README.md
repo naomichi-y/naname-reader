@@ -16,8 +16,9 @@ The same content in Japanese is in [../ja/](../ja/README.md). Always update both
 | [translation.md](translation.md) | The translation language setting, and translating articles |
 | [summary.md](summary.md) | Summarizing articles (LLM), and the LLM model setting |
 | [chat.md](chat.md) | Chat about the open article (LLM), saved for each article |
+| [ask.md](ask.md) | Questions to all the saved articles (LLM), answered with links to the articles used |
 | [recommendations.md](recommendations.md) | Recommended feeds (the LLM suggests feeds from the articles opened recently) |
-| [analytics.md](analytics.md) | Analytics (feeds, translation, summary) |
+| [analytics.md](analytics.md) | Analytics (feeds, translation, AI features) |
 | [operations.md](operations.md) | Login, environment variables, deployment, security rules |
 
 ## Architecture
@@ -40,7 +41,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/index.js` | Startup, serving the screen, starting the scheduled jobs |
 | `app/server/api-feeds.js` | API: feeds, categories, OPML |
 | `app/server/api-articles.js` | API: articles, Home, search, bookmarks, the articles read recently |
-| `app/server/api-ai.js` | API: summaries, chat, translation, recommendations, usage, deleting saved translations, summaries, and chats |
+| `app/server/api-ai.js` | API: summaries, chat, questions to all articles, translation, recommendations, usage, deleting saved translations, summaries, and chats |
 | `app/server/api-settings.js` | API: settings, model lists, connection tests |
 | `app/server/db.js` | Definition of the tables, and the migration that adds columns |
 | `app/server/feeds.js` | Discovering and fetching feeds, saving articles |
@@ -61,6 +62,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/server/pricing.js` | The unit prices for the estimated cost (taken from the AWS price list. Google Cloud Translation and DeepL use fixed values) |
 | `app/server/summarize.js` | Summarization by an LLM and recording usage |
 | `app/server/chat.js` | Chat about an article: asking the LLM as a stream, saving the conversation, recording usage |
+| `app/server/ask.js` | Questions to all articles: the search terms, the search, asking the LLM, saving the conversation |
 | `app/server/recommend.js` | Recommended feeds: asking the LLM, checking the suggested feeds, saving the result |
 | `app/server/recommend-articles.js` | AI picks on Home: choosing the unread articles to send, asking the LLM, saving the result |
 | `app/server/llm-usage.js` | Recording the LLM calls |
@@ -74,6 +76,7 @@ Browser ── app (Node.js, 127.0.0.1:3100) ── SQLite (/data/naname-reader.
 | `app/web/src/article-list.jsx`, `app/web/src/article-preview.jsx`, `app/web/src/reader-dialog.jsx` | The article list, the preview, and the full-text dialog |
 | `app/web/src/panes.jsx`, `app/web/src/article-actions.jsx` | The panes of the original and the translation, and the buttons of an article (summary, bookmark, and so on), shared by the preview and the dialog |
 | `app/web/src/chat.jsx` | Chat about an article |
+| `app/web/src/ask.jsx` | Questions to all articles |
 | `app/web/src/home.jsx` | Home, the AI picks, and the search results |
 | `app/web/src/recommendations.jsx` | Recommended feeds |
 | `app/web/src/analytics.jsx` | Analytics |
@@ -102,18 +105,19 @@ The UI is a single-page app, and the location shown is expressed by the path of 
 | `/categories/<category ID>`, `/categories/none` | The articles of a category (`none` is Uncategorized) |
 | `/bookmarks` | Bookmarks |
 | `/history` | Recently read |
+| `/ask` | Ask your articles |
 | `/recommendations` | Recommended feeds |
-| `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, summary) |
+| `/analytics`, `/analytics/translate`, `/analytics/summary` | Analytics (feeds, translation, AI features) |
 | `/settings`, `/settings/feeds`, `/settings/account` | Settings (General, Feeds, Account. The tabs are in this order, and the one opened first is General) |
 
 - In an article list, when an article is open, `/articles/<article ID>` is appended to the end (example: `/feeds/articles/12`).
-- On Home, the AI picks, and the search results, the same is appended while the full-text modal of a tile is open (`/articles/12`, `/recommended/articles/12`, `/search/<search term>/articles/12`; for a search term of only dots, `/search?q=<search term>&article=12`). Opening such a URL shows the tiles with the modal of that article over them ("Tiles" in [home-search.md](home-search.md)).
+- On Home, the AI picks, the search results, and "Ask your articles", the same is appended while the full-text modal of a tile (or of a cited article) is open (`/articles/12`, `/recommended/articles/12`, `/ask/articles/12`, `/search/<search term>/articles/12`; for a search term of only dots, `/search?q=<search term>&article=12`). Opening such a URL shows the tiles with the modal of that article over them ("Tiles" in [home-search.md](home-search.md)).
 - `/articles/<article ID>` was once the URL of an article in "All articles". It now opens the article over Home.
 - The X feature has been removed. The former `/x…` opens as "All articles", `/settings/x` as "General" in the settings, and `/analytics/feeds` as "Feeds" in Analytics.
 
 ## Sidebar
 
-From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recently read, Recommended feeds (only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
+From the top, it shows the logo (pressing it goes to Home), the search field, Home, All articles, Bookmarks, Recently read, Ask your articles and Recommended feeds (both only while an LLM model is chosen; [recommendations.md](recommendations.md)), and the categories and feeds.
 The footer has "Refresh all", "+ Add feed" (it opens the dialog for adding a feed from any screen, with the category that is open already chosen, and the feed that was added is then opened; [feeds.md](feeds.md)), and the account menu (Analytics, Settings, Keyboard shortcuts, Log out). The button of the account menu shows the profile icon, or the first letter of the ID when none is set ([operations.md](operations.md)).
 
 - Feeds and categories can be reordered by dragging. Dropping a feed onto another category moves it to that category.
@@ -124,6 +128,14 @@ The footer has "Refresh all", "+ Add feed" (it opens the dialog for adding a fee
 - A category that has feeds has a button before its name that collapses it (hides its feeds) and opens it again. The row of the category stays, with its unread count, and still takes a feed dropped on it. Which categories are collapsed is kept in the browser, so it is separate for each browser, and every category starts open. A collapsed category whose feed is open is marked as the place that is open. The state of a category is forgotten once it has no feeds (it was deleted, or its last feed left), so that a feed put into it later is not hidden; a browser that was not open then forgets it the next time it loads the feeds.
 - Hovering the row of a feed or a category shows its full name (a long name is cut off in the row), with the hint for reordering on the line below. "Uncategorized" cannot be reordered, so it shows only its name.
 - At a screen width of 1100px or less, the sidebar becomes a drawer and is opened with the ☰ button. At 720px or less, the article list and the preview are shown one at a time, switching between them.
+
+## While loading
+
+| What has not arrived | What is shown |
+|---|---|
+| The content of a screen | "Loading…", only once it has taken 0.3 seconds (the article list stays blank, also when the load fails). A load that ends sooner shows no message, because it would only flash |
+| The feeds | No text that depends on them: not that there is no feed or no article, and the heading of a feed or a category stays blank until its name is known ("Mark all read", which asks with that name, cannot be pressed until then) |
+| The settings | The place of what depends on the LLM model ("Ask your articles" and "Recommended feeds" in the sidebar, the tabs of Home) is kept empty, so that nothing below it moves. It closes up when no model is chosen |
 
 ## Notices
 
@@ -144,12 +156,13 @@ The specification is kept as tests in `app/test/`. How to run them is in `README
 | `api.test.js` | The whole API (lists, filtering, Home, search, categories, sort order, OPML, display language, translation language, translation engine, LLM model, deleting the saved translations, summaries and chats, the chat of an article (the saved conversation, the questions that are refused), how an article became read, the articles read recently, recommended feeds, and so on) | "API" in each document |
 | `feeds.test.js` | Discovering feeds, taking in articles, titles, unchanged feeds (`304`), the behavior and the wait on failure | [feeds.md](feeds.md) |
 | `thumbnails-favicons.test.js` | How thumbnails and icons are found | [feeds.md](feeds.md) |
-| `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read" | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md) |
+| `db.test.js` | That a new install starts with no LLM model and no translation engine, and that an install that already has feeds keeps the former initial values. That an account created before the profile icon existed is kept. That articles read before the way of reading was recorded are sorted into "one at a time" and "mark all read". That a conversation with all articles saved before its questions had an ID is kept | [operations.md](operations.md), [summary.md](summary.md), [translation.md](translation.md), [articles.md](articles.md), [ask.md](ask.md) |
 | `cleanup.test.js` | The conditions for deleting old articles and usage records, the limits on the size of a feed and on the records of deleted articles, and that deleted articles are not taken in again | [operations.md](operations.md) |
 | `opml.test.js` | Reading OPML, and writing it (the order, escaping, that the written file can be read back) | [feeds.md](feeds.md) |
 | `translate.test.js` | How the translation engine is chosen and how each engine is called, the target language, automatic detection of the source language, the rules for splitting and sending, passing on the translation so far, recording usage and the estimated cost | [translation.md](translation.md) |
 | `summarize.test.js` | How the LLM model and the provider are chosen, fetching the lists of Bedrock, Anthropic, and OpenAI models, the content sent to Bedrock (the form of the Messages API, the Converse API) and to the Anthropic API and the OpenAI API, the handling of a refusal, recording usage | [summary.md](summary.md) |
 | `chat.test.js` | Article chat: what is sent as a stream to Bedrock (the Messages API shape, the Converse API), the Anthropic API and the OpenAI API, the turns sent with a question, saving the conversation, answers that are not saved (cut off, refused, empty), recording usage, deletion with the article | [chat.md](chat.md) |
+| `ask.test.js` | Questions to all articles: the two calls, the search (the order, short words, Japanese, the period), the excerpts, the turns sent, the saved sources, the conditions under which the LLM is not called, failures, recording usage | [ask.md](ask.md) |
 | `recommend.test.js` | Recommended feeds: which articles and feeds are sent, checking the suggested feeds, the hidden feeds, the conditions under which the LLM is not called, failures, recording usage | [recommendations.md](recommendations.md) |
 | `recommend-articles.test.js` | AI picks on Home: which articles are sent, reading the answer, the summary, which saved articles are shown, the conditions under which the LLM is not called, failures, recording usage | [home-search.md](home-search.md) |
 | `connection-test.test.js` | The results and failure reasons that "Test" in the settings returns, recording to usage | [summary.md](summary.md), [translation.md](translation.md) |
@@ -183,8 +196,10 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | `translate-progress.spec.js` | Showing the translation as it is made, in the preview and in the full-text dialog: the title and the paragraphs so far, the scrolling of the two panes meanwhile, a failure and a broken connection partway, and the reading position with "Show translation only" | [translation.md](translation.md) |
 | `llm-choice.spec.js` | That the summary and translation icons are hidden while nothing is chosen, and that choosing a model and an engine in the settings shows them. The message for a model that can no longer be used, and the order of the choices in the General tab | [summary.md](summary.md), [translation.md](translation.md) |
 | `chat.spec.js` | Article chat: the icon and the panel in the preview and in the full-text dialog, the saved conversation, staying open on the next article, moving the panel by dragging, sending a question and showing the answer or the failure, no icon while no LLM model is chosen, deleting the saved chats in the settings, a narrow screen; an answer in progress when the panel is closed and opened again, a broken connection, the focus and the shortcuts, scrolling up, the Enter of an input method | [chat.md](chat.md) |
+| `ask.spec.js` | Questions to all articles: the saved conversation, the titles of the cited articles, opening a cited article (its URL, a reload, Back), sending a question and showing the answer or the failure, an answer in progress while another screen is open, clearing, no LLM model chosen, a narrow screen | [ask.md](ask.md) |
 | `recommendations.spec.js` | The recommended feeds screen: the saved result, "Add", hiding a feed and showing it again, the disabled search button, the screen with no LLM model chosen, a narrow screen | [recommendations.md](recommendations.md) |
 | `home-recommended.spec.js` | AI picks on Home: the tabs and their URLs, the saved result and its summary, choosing, the disabled button, no LLM model chosen, a narrow screen | [home-search.md](home-search.md) |
+| `loading.spec.js` | What is shown before the feeds, the settings, a list, or an article arrives: no message that turns out to be wrong, not even for a moment, and no "Loading…" for a short load | "While loading" in this document |
 | `display-language.spec.js` | That changing the display language switches the UI text | [display-language.md](display-language.md) |
 | `theme.spec.js` | That choosing a theme from the color samples switches the color scheme on the spot, and that it remains after reloading | [theme.md](theme.md) |
 | `narrow.spec.js` | The drawer sidebar on a narrow screen, switching between the list and the preview, the buttons for the previous and the next article, the tables of Analytics, that no screen scrolls sideways at 390px (every screen is opened; add a new screen to its list) | "Sidebar" in this document, [articles.md](articles.md), [analytics.md](analytics.md) |
@@ -200,7 +215,7 @@ The tests that check the UI by operating it in a real browser (Chromium) are in 
 | Login | Put a test account into the database, and set a signed cookie directly |
 | Communication to the outside | Make the feed URLs internal addresses, so that fetching is always rejected |
 | LLM model and translation engine | Claude Sonnet 5.6 on Amazon Bedrock and LLM are chosen in the data (`chooseLlm`), so that the icons are shown |
-| Translation, summarization, chat, recommended feeds, and AI picks | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`, `POST …/chat`, `POST /api/recommendations`, `POST /api/home/recommended`), that test fails (to avoid charges). `chat.spec.js` answers `POST …/chat` in the browser, so the question never reaches the server, and `translate-progress.spec.js` does the same for `…/translate` |
+| Translation, summarization, chat, recommended feeds, and AI picks | Not called. If the UI tries to call the API (`…/translate`, `…/summarize`, `POST …/chat`, `POST /api/ask`, `POST /api/recommendations`, `POST /api/home/recommended`), that test fails (to avoid charges). `chat.spec.js` answers `POST …/chat` in the browser, so the question never reaches the server, `ask.spec.js` does the same for `POST /api/ask`, and `translate-progress.spec.js` does the same for `…/translate` |
 | Screen width | 1280px (a width at which the sidebar is always shown). Only the narrow-screen tests use 390px |
 
 - When you change the operation or the text of the UI, fix the corresponding E2E tests as well.

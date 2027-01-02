@@ -112,13 +112,63 @@ export function ChatPanel({ article, me }) {
   return <ChatBox key={article.id} article={article} me={me} />;
 }
 
-function ChatMessage({ role, me, status = false, children }) {
+export function ChatMessage({ role, me, status = false, children }) {
   const user = role === 'user';
   return (
     <div className={`chat-row ${user ? 'user' : 'assistant'}`}>
       {user ? me && <AccountPhoto me={me} /> : <span className="chat-avatar"><BrandMark /></span>}
-      <p className={status ? 'chat-status' : `chat-message ${user ? 'user' : 'assistant'}`}>{children}</p>
+      <div className={status ? 'chat-status' : `chat-message ${user ? 'user' : 'assistant'}`}>{children}</div>
     </div>
+  );
+}
+
+// The log follows the answer only while its end is in view, so that the start can be read meanwhile
+export function useFollowedLog(shown) {
+  const log = useRef(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    if (follow.current && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, shown);
+  return {
+    log,
+    onScroll: (e) => {
+      const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
+      follow.current = scrollHeight - scrollTop - clientHeight < CHAT_FOLLOW_PX;
+    },
+    followNext: () => {
+      follow.current = true;
+    },
+  };
+}
+
+export function ChatForm({ input, draft, disabled, onDraft, onSend }) {
+  return (
+    <form
+      className="chat-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSend();
+      }}
+    >
+      <textarea
+        ref={input}
+        rows={2}
+        maxLength={CHAT_MAX_QUESTION_CHARS}
+        aria-label={t('chat.question')}
+        placeholder={t('chat.placeholder')}
+        value={draft}
+        onChange={(e) => onDraft(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter also confirms a conversion in an input method, and that must not send. Safari marks it with keyCode 229 only
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+          e.preventDefault();
+          onSend();
+        }}
+      />
+      <button type="submit" className="primary" disabled={!draft.trim() || disabled}>
+        {t('chat.send')}
+      </button>
+    </form>
   );
 }
 
@@ -149,7 +199,6 @@ async function sendChat(id) {
 function ChatBox({ article, me }) {
   const { messages, pending, error, draft } = useStore(chatsStore, () => chatOf(article.id));
   const [loadError, setLoadError] = useState(null);
-  const log = useRef(null);
   const input = useRef(null);
   const panel = useRef(null);
   const move = useChatMove(panel);
@@ -179,19 +228,10 @@ function ChatBox({ article, me }) {
     focusChat = false;
   }, []);
 
-  // The log follows the answer only while its end is in view, so that the start can be read meanwhile
-  const follow = useRef(true);
-  const onScroll = (e) => {
-    const { scrollHeight, scrollTop, clientHeight } = e.currentTarget;
-    follow.current = scrollHeight - scrollTop - clientHeight < CHAT_FOLLOW_PX;
-  };
-
-  useEffect(() => {
-    if (follow.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages, pending, error, loadError]);
+  const { log, onScroll, followNext } = useFollowedLog([messages, pending, error, loadError]);
 
   const send = () => {
-    follow.current = true;
+    followNext();
     setLoadError(null);
     sendChat(article.id);
   };
@@ -206,7 +246,7 @@ function ChatBox({ article, me }) {
       </header>
       <div className="chat-log" ref={log} onScroll={onScroll} aria-live="polite">
         <ChatMessage role="assistant">{t('chat.greeting', { title: article.title })}</ChatMessage>
-        {!messages && <p className="chat-status"><Spinner />{t('common.loading')}</p>}
+        {!messages && <p className="chat-status loading"><Spinner />{t('common.loading')}</p>}
         {messages?.map((m) => (
           <ChatMessage key={m.id} role={m.role} me={me}>{m.content}</ChatMessage>
         ))}
@@ -218,32 +258,13 @@ function ChatBox({ article, me }) {
         )}
         {(error || loadError) && <p className="dialog-error">{error || loadError}</p>}
       </div>
-      <form
-        className="chat-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <textarea
-          ref={input}
-          rows={2}
-          maxLength={CHAT_MAX_QUESTION_CHARS}
-          aria-label={t('chat.question')}
-          placeholder={t('chat.placeholder')}
-          value={draft}
-          onChange={(e) => updateChat(article.id, { draft: e.target.value })}
-          onKeyDown={(e) => {
-            // Enter also confirms a conversion in an input method, and that must not send. Safari marks it with keyCode 229 only
-            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
-            e.preventDefault();
-            send();
-          }}
-        />
-        <button type="submit" className="primary" disabled={!draft.trim() || Boolean(pending) || !messages}>
-          {t('chat.send')}
-        </button>
-      </form>
+      <ChatForm
+        input={input}
+        draft={draft}
+        disabled={Boolean(pending) || !messages}
+        onDraft={(text) => updateChat(article.id, { draft: text })}
+        onSend={send}
+      />
     </aside>
   );
 }

@@ -91,7 +91,7 @@ The call goes through `complete()` in `llm-client.js`, the same as summaries ("L
 
 ## Usage records
 
-Every search is recorded in `summary_calls` with the kind `recommend` (the requested model and the numbers of input and output tokens). Failures are recorded too. The totals are on the "Summary" tab of Analytics ([analytics.md](analytics.md)).
+Every search is recorded in `summary_calls` with the kind `recommend` (the requested model and the numbers of input and output tokens). Failures are recorded too. The totals are on the "AI features" tab of Analytics ([analytics.md](analytics.md)).
 
 ## API
 

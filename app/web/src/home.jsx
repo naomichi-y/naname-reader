@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 import { useLanguage } from './language.js';
 import { dateTime, timeAgo } from './format.js';
-import { OpmlButton, PageHeader, Tabs } from './ui.jsx';
+import { Loading, OpmlButton, PageHeader, Tabs } from './ui.jsx';
 import { RecommendActions, useRecommendations } from './recommendations.jsx';
 
 const HOME_PAGE_SIZE = 24;
@@ -51,7 +51,7 @@ function TileView({ title, note, tabs, lead, data, empty, resetKey, openId, onOp
       {tabs}
 
       <div className="home-body" ref={bodyRef} role={tabs ? 'tabpanel' : undefined}>
-        {!data && <p className="empty">{t('common.loading')}</p>}
+        {!data && <Loading />}
         {lead}
         {data && !tiles.length && empty && (typeof empty === 'string' ? <p className="empty">{empty}</p> : empty)}
         <div className="tiles">
@@ -89,12 +89,14 @@ function TileView({ title, note, tabs, lead, data, empty, resetKey, openId, onOp
 export function HomeView({ view, onView, feedCount, onAddFeed, onImported, ...props }) {
   const language = useLanguage();
   const recommended = view === 'recommended';
-  const tabs = (
+  // Until the settings arrive the row only keeps its height, so that the tiles do not move down when it appears
+  const tabs = (!language.loaded || language.canSummarize) && (
     <Tabs
+      pending={!language.loaded}
       label={t('home.view.aria')}
       tabs={[
         ['newest', t('home.view.newest')],
-        ['recommended', t('home.view.recommended'), language.loaded && !language.canSummarize ? t('home.view.recommended_unavailable') : null],
+        ['recommended', t('home.view.recommended')],
       ]}
       tab={recommended ? 'recommended' : 'newest'}
       onTab={(id) => onView(id === 'recommended' ? 'recommended' : null)}
@@ -165,7 +167,7 @@ function RecommendedArticles({ refreshing, onError, ...view }) {
   const language = useLanguage();
   const { data, busy, find } = useRecommendations(api.recommendedArticles, api.findRecommendedArticles, refreshing, onError);
   if (!language.canSummarize) {
-    return <TileView {...view} title={t('nav.home')} data={{ articles: [] }} empty={t('home.recommended.no_model')} />;
+    return <TileView {...view} title={t('nav.home')} data={language.loaded ? { articles: [] } : null} empty={t('home.recommended.no_model')} />;
   }
   const enough = data && data.opened >= data.min_opened;
   const status = !data

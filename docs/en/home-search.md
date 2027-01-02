@@ -21,7 +21,7 @@ Articles from the last 1 day (within 24 hours) are laid out as tiles, newest fir
 - Deleting a category removes it from the saved list. Its feeds move to "Uncategorized" and follow the checkbox of "Uncategorized".
 - With every checkbox off, Home is empty.
 - While there are no feeds at all, "Latest" shows a short guide in place of "No recent articles.", with two buttons: "+ Add feed" opens the dialog for adding a feed, and "Import OPML" opens the file chooser and imports the chosen file ([feeds.md](feeds.md)). With feeds but no articles in the period, "No recent articles." is shown.
-- Below the heading there are two tabs, "Latest" (the articles above) and "AI picks" (below), in the same form as the tabs of the settings. Home always opens with "Latest"; the choice is not saved. While no LLM model is chosen ([summary.md](summary.md)), the tab of "AI picks" is shown dimmed and does nothing when pressed; pointing at it says to choose a model in the settings.
+- Below the heading there are two tabs, "Latest" (the articles above) and "AI picks" (below), in the same form as the tabs of the settings. Home always opens with "Latest"; the choice is not saved. While no LLM model is chosen ([summary.md](summary.md)), the tabs are not shown, and Home is only the latest articles. Until the settings have loaded, the row of the tabs is left empty, so that the tiles do not move when the tabs appear.
 
 ## AI picks (`/recommended`)
 
@@ -40,7 +40,7 @@ The LLM chooses, from the unread articles, the ones close to the articles opened
 | Above the tiles | One row: the button, the number of unread articles to choose from, and at the right end the time of the last choice ("Last updated"). A one-sentence explanation is shown above the row only until the first choice is made |
 | While choosing | The button is disabled and shows "Choosing…". A request made meanwhile waits for the one in progress, so the LLM is called once. If the screen is opened again, it asks every 3 seconds and waits |
 | When the button is disabled | Fewer than 5 opened articles, or no unread article to choose from |
-| When no LLM model is chosen | The tab cannot be used (above). The screen opened by its URL asks to choose a model |
+| When no LLM model is chosen | The tabs are not shown (above). The screen opened by its URL asks to choose a model |
 
 - The LLM answers with a JSON object: the numbers given to the articles (`picks`) and the summary (`summary`). Numbers that were not sent and repeated ones are dropped. An answer that is only the array of numbers is accepted too, without a summary. The numbers are read apart from the summary, so a summary that is cut off or is not valid JSON leaves the choice without a summary and does not fail it.
 - The summary describes the choice at the time it was made, and is shown as it was saved until the next choice. It stays in the language it was written in after the translation language is changed (that language is saved with it, and marks the text on the screen), and it still mentions the topics of chosen articles that are no longer shown (deleted, or in a category left out of Home later), as long as at least one chosen article is shown.

@@ -713,6 +713,32 @@ test('chat: the saved conversation of an article is returned in order; a questio
   }
 });
 
+test('asking all articles: the saved conversation is returned and cleared; a question with no LLM model chosen, an empty one and one that is too long are refused with 400 without calling the LLM', async () => {
+  const saved = db.prepare("SELECT value FROM settings WHERE key = 'llm_model'").get().value;
+  const insert = db.prepare('INSERT INTO ask_messages (role, content, sources, at) VALUES (?, ?, ?, ?)');
+  const ask = (question) => call('/ask', { method: 'POST', json: { question } });
+  try {
+    assert.deepEqual((await call('/ask')).data, { messages: [], more: false, running: false });
+    insert.run('user', 'What is new?', '[]', now);
+    insert.run('assistant', `This [${ids.lambda}].`, JSON.stringify([{ id: ids.lambda, title: 'Lambda', feed: 'Alpha' }]), now);
+    const { data } = await call('/ask');
+    assert.deepEqual(data.messages.map((m) => [m.role, m.sources]), [['user', []], ['assistant', [{ id: ids.lambda, title: 'Lambda', feed: 'Alpha', available: true }]]]);
+
+    db.exec("UPDATE settings SET value = 'none' WHERE key = 'llm_model'");
+    const off = await ask('Why?');
+    assert.deepEqual([off.status, off.data.error], [400, 'No LLM model is chosen. Choose one in the settings']);
+    chooseLlm();
+    assert.deepEqual([(await ask('  ')).status, (await ask('a'.repeat(2001))).status], [400, 400]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM summary_calls WHERE kind IN ('ask', 'ask_search')").get().n, 0);
+
+    assert.deepEqual((await call('/ask', { method: 'DELETE' })).data, { deleted: 2 });
+    assert.deepEqual((await call('/ask')).data.messages, []);
+  } finally {
+    db.exec('DELETE FROM ask_messages');
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'llm_model'").run(saved);
+  }
+});
+
 test('summary of a nonexistent article returns 404', async () => {
   assert.equal((await call('/articles/999999/summarize', { method: 'POST' })).status, 404);
 });
