@@ -188,7 +188,7 @@ OpenAI のモデルの一覧は、OpenAI の Models API（`GET /v1/models`）か
 |---|---|
 | `POST /api/articles/:id/summarize` | 要約を作って保存し、記事を返す。保存済みならそのまま返す。LLM のモデルを選んでおらず、保存済みでもなければ 400 |
 | `DELETE /api/cache/summaries` | 保存済みの要約をすべて削除し、要約のあった記事の数（`deleted`）を返す（[translation.md](translation.md)） |
-| `GET /api/summary/usage` | 要約の使用量 |
+| `GET /api/summary/usage` | AI 機能の使用量（[analytics.md](analytics.md)） |
 | `GET /api/settings` | LLM のモデル（`llm_model`。選んでいなければ `none`）、保存してあるが使えなくなったモデル（`llm_model_unavailable`。なければ null）、モデルの一覧（`llm_models`。各モデルに提供元の `provider` と、選べるかどうかの `available` が付く）、提供元の一覧（`llm_providers`。各提供元に、モデルの一覧を最後に取れた時刻の `models_fetched_at`（まだなら null）と、最後に取りに行ったときの失敗の `models_error` が付く）。翻訳の言語と一緒に返す |
 | `PUT /api/settings` | LLM のモデルを変える（`llm_model`。「使わない」は `none`）。一覧にないモデルと、API キーのない提供元のモデルは 400 |
 | `POST /api/settings/models` | `provider` の提供元のモデルの一覧を取り直し、設定を返す。受け付けるのは `bedrock` だけで、ほかは 400 |
