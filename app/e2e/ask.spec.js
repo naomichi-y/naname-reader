@@ -109,6 +109,13 @@ test('taking the citations out of an answer leaves whole sentences: what joins t
   ]);
 });
 
+test('a long group of citations whose parenthesis is never closed does not freeze the screen', async ({ page, app }) => {
+  const { lambda } = app.ids;
+  save(app, 'What changed?', `Many things (${`[${lambda}] `.repeat(40)}and more`, [sourceOf(app, lambda, 'AWS Lambda update')]);
+  await page.goto('/ask');
+  await expect(messages(page).last()).toContainText('Many things', { timeout: 5000 });
+});
+
 test('a sentence right before a list is not a heading', async ({ page, app }) => {
   save(app, 'What matters?', 'The articles do not say.\n• Latency\n\n（記事にはない情報です。）\n• Price');
   await page.goto('/ask');

@@ -75,7 +75,8 @@ async function sendAsk() {
 
 const IDS = '\\[\\d+(?:\\s*,\\s*\\d+)*\\]';
 const SAYS = '\\s+(?:also\\s+)?(?:says?|said|reports?|reported|shows?|showed|describes?|explains?|notes?|states?|argues?|mentions?|adds?|announce[sd]?)\\b';
-const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:(?:and|or)(?![ \\t]?${IDS}${SAYS})|と|や|および|または)?[ \\t]?${IDS})*`;
+// Each space can be matched in one way only: otherwise a long group without its end takes exponential time
+const CITED = `${IDS}(?:[ \\t]?(?:[,、，;・][ \\t]?)?(?:(?:(?:and|or)(?![ \\t]?${IDS}${SAYS})|と|や|および|または)[ \\t]?)?${IDS})*`;
 // One or more citations in a row, with what joins them and the parentheses around them
 const CITATIONS = new RegExp(`([ \\t]?)(?:[(（](${CITED})[)）]|(${CITED}))`, 'g');
 // A citation used as a word ("According to [12], …", 「詳細は[12]を参照」) leaves a hole in the sentence when it is taken out.
