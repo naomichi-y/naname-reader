@@ -270,7 +270,7 @@ export default {
   'settings.llm.api_key_required': '{name}（API キーが必要）',
   'settings.llm.bedrock_permission_error': 'Amazon Bedrock のモデルの一覧を取得する権限がありません。インスタンスロール（またはアクセスキーの IAM ユーザー）に bedrock:ListInferenceProfiles を許可してください。それまでは、前に取得した一覧（なければ既定のモデル）を出します。',
   'settings.llm.choose_model': 'モデルを選んでください',
-  'settings.llm.hint': '記事の要約、記事についてのチャット、ホームの「AI のおすすめ」、おすすめフィード、翻訳エンジンが LLM のときの翻訳に使います。「使わない」のあいだは、LLM が必要な機能を表示しません。モデルを変えても、保存済みの要約と訳はそのまま使います。Amazon Bedrock は、インスタンスロール（またはアクセスキーの IAM ユーザー）で呼び出しを許可したモデルだけが動きます。Anthropic と OpenAI は、サーバーの環境変数（{anthropic}、{openai}）に API キーが必要です。',
+  'settings.llm.hint': '記事の要約、記事についてのチャット、ホームの「AI のおすすめ」、おすすめフィード、翻訳エンジンが LLM のときの翻訳に使います。「使わない」のあいだは、要約とチャットのアイコン、ホームのタブ、サイドバーの「おすすめフィード」を表示しません。モデルを変えても、保存済みの要約と訳はそのまま使います。Amazon Bedrock は、インスタンスロール（またはアクセスキーの IAM ユーザー）で呼び出しを許可したモデルだけが動きます。Anthropic と OpenAI は、サーバーの環境変数（{anthropic}、{openai}）に API キーが必要です。',
   'settings.llm.list_error': '{name} のモデルの一覧を取得できませんでした。前に取得した一覧（なければ既定のモデル）を出しています。',
   'settings.llm.none': '使わない',
   'settings.llm.permission_error': '{name} のモデルの一覧を取得する権限がありません。API キーを確かめてください。',
