@@ -668,7 +668,7 @@ export default function App() {
             title={titleKnown ? scopeTitle : '\u00a0'}
             articles={articles}
             selectedId={selectedId}
-            loading={listLoading || loadedList !== list || !feedsLoaded}
+            loading={listLoading || loadedList !== list || (!feedsLoaded && !['bookmarks', 'history'].includes(scope.type))}
             refreshing={refreshing}
             hasFeeds={feeds.length > 0}
             hasMore={Boolean(next)}

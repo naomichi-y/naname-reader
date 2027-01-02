@@ -130,3 +130,10 @@ test('Back leads to the list after the URL of an article was opened directly', a
   await expect(page).toHaveURL(`/feeds/${app.ids.alpha}`);
   await expect(page.getByText('Select an article to preview it here.')).toBeVisible();
 });
+
+test('empty bookmarks say so without waiting for the feeds', async ({ page }) => {
+  const release = await hold(page, FEEDS);
+  await page.goto('/bookmarks');
+  await expect(page.getByText(/^No bookmarked articles/)).toBeVisible();
+  release();
+});
