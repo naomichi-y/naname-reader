@@ -172,6 +172,18 @@ test('"Recently read" lists the opened articles, the last one opened first, and 
   await expect(items(page)).toHaveText(['Budget plan for next year', 'AWS Lambda update']);
 });
 
+test('the time of reading in "Recently read" is natural in Japanese, also for a day that has a word of its own', async ({ page, app }) => {
+  app.db.exec("INSERT INTO settings (key, value) VALUES ('display_language', 'ja') ON CONFLICT (key) DO UPDATE SET value = 'ja'");
+  const read = app.db.prepare("UPDATE articles SET read_at = ?, read_by = 'article' WHERE id = ?");
+  read.run(Date.now(), app.ids.lambda);
+  read.run(Date.now() - 24 * 60 * 60 * 1000, app.ids.budget);
+
+  await page.goto('/history');
+  const meta = page.locator('.list .item .item-meta');
+  await expect(meta.nth(0)).toContainText('閲覧: たった今');
+  await expect(meta.nth(1)).toContainText('閲覧: 昨日');
+});
+
 test('an article that is already read can be marked as unread while the time of opening it is still being recorded, and a failure to record it is not reported', async ({ page, app }) => {
   let failing = false;
   let answered = 0;
