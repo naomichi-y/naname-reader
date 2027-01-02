@@ -142,6 +142,26 @@ test('a question refused because another tab is waiting for an answer shows that
   await expect(page.getByLabel('Question')).toHaveValue('Mine');
 });
 
+test('a question whose answer was interrupted but saved leaves the input, and its error goes away', async ({ page }) => {
+  const saved = [{ id: 1, role: 'user', content: 'Mine', sources: [] }, { id: 2, role: 'assistant', content: 'Done.', sources: [] }];
+  const server = { messages: [], running: false };
+  await page.route('**/api/ask', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: server });
+    return route.fulfill({ contentType: 'application/x-ndjson', body: `${JSON.stringify({ text: 'Do' })}\n` });
+  });
+  await page.goto('/ask');
+  await ask(page, 'Mine');
+  await expect(page.locator('.ask .dialog-error')).toContainText('interrupted');
+  await expect(page.getByLabel('Question')).toHaveValue('Mine');
+  server.messages = saved;
+  await sidebar(page).getByRole('button', { name: 'Bookmarks' }).click();
+  await expect(page).toHaveURL('/bookmarks');
+  await row(page).click();
+  await expect(messages(page).last()).toHaveText('Done.');
+  await expect(page.locator('.ask .dialog-error')).toHaveCount(0);
+  await expect(page.getByLabel('Question')).toHaveValue('');
+});
+
 test('"Clear conversation" deletes the conversation after a confirmation', async ({ page, app }) => {
   save(app, 'What changed?', 'Nothing.');
   await page.goto('/ask');

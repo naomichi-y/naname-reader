@@ -19,8 +19,12 @@ const updateAsk = (change) => {
 async function loadAsk() {
   const { changes } = askStore.get();
   const { messages, running } = await api.askMessages();
+  const now = askStore.get();
   // An answer that arrived, or a deletion, meanwhile is newer than this response
-  if (askStore.get().changes === changes) updateAsk({ messages, running });
+  if (now.changes !== changes) return;
+  // The question whose answer was interrupted was answered after all: left in the input, it would be sent and billed again
+  const answered = now.error && messages.length > (now.messages?.length ?? 0) && messages.at(-2)?.content === now.draft.trim();
+  updateAsk({ messages, running, ...(answered && { error: null, draft: '' }) });
 }
 
 async function sendAsk() {
