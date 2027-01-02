@@ -111,3 +111,21 @@ test('until the settings arrive, the tabs are not shown but keep their place, so
   await picks.click();
   await expect(page).toHaveURL('/recommended');
 });
+
+for (const path of ['/recommended', '/recommendations']) {
+  test(`until the settings arrive, ${path} shows that it is loading, not that no LLM model is chosen`, async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    await page.route('**/api/settings', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    const loaded = page.waitForResponse((r) => /\/api\/(home\/recommended|recommendations)$/.test(r.url()));
+    await page.goto(path);
+    await loaded;
+    await expect(page.locator('.page').getByText('Loading…')).toBeVisible();
+    await expect(page.getByText('No LLM model is chosen.')).toHaveCount(0);
+    release();
+    await expect(page.getByText('You have opened 0 articles so far.')).toBeVisible();
+  });
+}

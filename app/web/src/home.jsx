@@ -167,7 +167,7 @@ function RecommendedArticles({ refreshing, onError, ...view }) {
   const language = useLanguage();
   const { data, busy, find } = useRecommendations(api.recommendedArticles, api.findRecommendedArticles, refreshing, onError);
   if (!language.canSummarize) {
-    return <TileView {...view} title={t('nav.home')} data={{ articles: [] }} empty={t('home.recommended.no_model')} />;
+    return <TileView {...view} title={t('nav.home')} data={language.loaded ? { articles: [] } : null} empty={t('home.recommended.no_model')} />;
   }
   const enough = data && data.opened >= data.min_opened;
   const status = !data
